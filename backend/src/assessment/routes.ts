@@ -1,84 +1,257 @@
-import {Router} from "express";
-import {rateLimit} from "express-rate-limit";
-import {createHash} from "node:crypto";
-import {z} from "zod";
-import {type ExamView, type Memory} from "@bfsi/validation";
-import {Student} from "../student";
-import {attempts,bankFor,cohortId,ExamError,finalise,startAttempt,stimuli} from "./store";
-import {locked,publicItem,schedule,types,type Attempt} from "./domain";
+import { Router } from "express";
+import { rateLimit } from "express-rate-limit";
+import { createHash } from "node:crypto";
+import { z } from "zod";
+import { type ExamView, type Memory } from "@bfsi/validation";
+import { Student } from "../student";
+import {
+  attempts,
+  bankFor,
+  cohortId,
+  ExamError,
+  finalise,
+  startAttempt,
+  stimuli,
+} from "./store";
+import { locked, publicItem, schedule, types, type Attempt } from "./domain";
 import mongoose from "mongoose";
 
-const action=z.discriminatedUnion("action",[
-  z.object({action:z.literal("visit"),index:z.number().int().min(0).max(49),revision:z.number().int().nonnegative()}).strict(),
-  z.object({action:z.literal("save"),id:z.string().regex(/^[ABC]-\d{3}$/),revision:z.number().int().nonnegative(),response:z.object({answer:z.string().max(300),marked:z.boolean(),eliminated:z.array(z.string().max(2)).max(6)}).strict()}).strict()
+const action = z.discriminatedUnion("action", [
+  z
+    .object({
+      action: z.literal("visit"),
+      index: z.number().int().min(0).max(49),
+      revision: z.number().int().nonnegative(),
+    })
+    .strict(),
+  z
+    .object({
+      action: z.literal("save"),
+      id: z.string().regex(/^[ABC]-\d{3}$/),
+      revision: z.number().int().nonnegative(),
+      response: z
+        .object({
+          answer: z.string().max(300),
+          marked: z.boolean(),
+          eliminated: z.array(z.string().max(2)).max(6),
+        })
+        .strict(),
+    })
+    .strict(),
 ]);
-type Identity={fullName:string;rollNumber:string;college:string};
-async function present(student:Identity,a:Attempt|null):Promise<ExamView>{
-  if(!a)return {student,stage:"instructions",serverNow:Date.now()};
-  a=await finalise(a);
-  const active=a.status==="in_progress";
-  const qs=active?await bankFor(a.bankVersion,a.setId):[];
-  const now=Date.now();
-  const exposure=types.find(t=>(a.memory[t].end??0)>now);
-  return {student,serverNow:now,stage:active?"exam":"result",attempt:{
-    id:a._id,setId:a.setId,startedAt:a.startedAt,expiresAt:a.expiresAt,index:a.index,revision:a.revision,showAnswers:a.showAnswers,
-    questions:active?a.order.map(id=>publicItem(qs.find(q=>q.id===id)!,a,a.showAnswers)):[],responses:active?a.responses:{},
-    locked:types.filter(t=>locked(a,t)).map(t=>schedule[t].recall),
-    ...(active&&exposure?{exposure:{type:exposure,value:a.memory[exposure].value,until:a.memory[exposure].end!}}:{}),
-    ...(active?{}:{result:a.result,qualification:a.qualification,submittedAt:a.submittedAt})
-  }};
+type Identity = { fullName: string; rollNumber: string; college: string };
+async function present(
+  student: Identity,
+  a: Attempt | null,
+): Promise<ExamView> {
+  if (!a) return { student, stage: "instructions", serverNow: Date.now() };
+  a = await finalise(a);
+  const active = a.status === "in_progress";
+  const qs = active ? await bankFor(a.bankVersion, a.setId) : [];
+  const now = Date.now();
+  const exposure = types.find((t) => (a.memory[t].end ?? 0) > now);
+  return {
+    student,
+    serverNow: now,
+    stage: active ? "exam" : "result",
+    attempt: {
+      id: a._id,
+      setId: a.setId,
+      startedAt: a.startedAt,
+      expiresAt: a.expiresAt,
+      index: a.index,
+      revision: a.revision,
+      showAnswers: a.showAnswers,
+      questions: active
+        ? a.order.map((id) =>
+            publicItem(qs.find((q) => q.id === id)!, a, a.showAnswers),
+          )
+        : [],
+      responses: active ? a.responses : {},
+      locked: types.filter((t) => locked(a, t)).map((t) => schedule[t].recall),
+      ...(active && exposure
+        ? { exposure: { type: exposure, until: a.memory[exposure].end! } }
+        : {}),
+      ...(active
+        ? {}
+        : {
+            result: a.result,
+            qualification: a.qualification,
+            submittedAt: a.submittedAt,
+          }),
+    },
+  };
 }
-export function examRoutes(mode:string,version:string){
-  const router=Router();
-  router.use(rateLimit({windowMs:60000,limit:300,standardHeaders:"draft-7",legacyHeaders:false}),async(req,res,next)=>{
-    res.set("Cache-Control","no-store");
-    const token=req.get("Idempotency-Key")??"";
-    if(!z.string().uuid().safeParse(token).success)throw new ExamError(403,"Complete Stage 1 to enter this assessment.");
-    const student=await Student.findOne({ownerHash:createHash("sha256").update(token).digest("hex"),"academicQualifications.undergraduate.completed":true,
-      "screening.stage1.canProceedToStage2":true,"screening.stage1.screeningMode":mode,"screening.stage1.ruleVersion":version},"fullName rollNumber college").lean();
-    if(!student)throw new ExamError(403,"Stage 1 eligibility and a completed undergraduate degree are required.");
-    res.locals.studentId=String(student._id);res.locals.student={fullName:student.fullName,rollNumber:student.rollNumber,college:student.college};next();
-  });
-  router.get("/session",async(_req,res)=>{
-    const a=await attempts().findOne({studentId:res.locals.studentId,cohort:cohortId()});res.json(await present(res.locals.student,a));
-  });
-  router.post("/start",async(req,res)=>{
-    const parsed=z.object({setId:z.enum(["A","B","C"])}).strict().safeParse(req.body);
-    if(!parsed.success)throw new ExamError(422,"Choose Set A, B or C.");
-    const a=await startAttempt(res.locals.studentId,parsed.data.setId);res.json(await present(res.locals.student,a));
-  });
-  router.patch("/:id",async(req,res)=>{
-    const parsed=action.safeParse(req.body);if(!parsed.success)throw new ExamError(422,"Invalid assessment change.");
-    const change=parsed.data;
-    const a=await attempts().findOne({_id:req.params.id,studentId:res.locals.studentId,cohort:cohortId()});
-    if(!a)throw new ExamError(404,"Attempt unavailable.");
-    const now=Date.now();
-    if(a.status==="submitted" || now>=a.expiresAt){res.json(await present(res.locals.student,a));return;}
-    if(change.revision!==a.revision)throw new ExamError(409,"Your attempt changed in another window. Reload before editing.");
-    if(types.some(t=>(a.memory[t].end??0)>now))throw new ExamError(409,"The memory display is still active.");
-    let exposing:Memory|undefined;
-    if(change.action==="save"){
-      if(change.id!==a.order[a.index])throw new ExamError(409,"Question has changed. Reload to continue.");
-      const t=types.find(t=>schedule[t].recall===a.index);
-      if(t&&locked(a,t))throw new ExamError(409,"This recall question is locked.");
-      const r=change.response,ids=a.options[change.id];
-      if(r.eliminated.some(v=>!ids.includes(v)) || (ids.length && r.answer && (!ids.includes(r.answer)||r.eliminated.includes(r.answer))))throw new ExamError(422,"Invalid answer option.");
-      a.responses[change.id]=r;
-    }else{
-      let i=change.index;
-      exposing=types.find(t=>i>=schedule[t].expose && !a.memory[t].start);
-      if(exposing){i=schedule[exposing].expose;a.memory[exposing].start=now;a.memory[exposing].end=now+4000;}
-      const recall=types.find(t=>i===schedule[t].recall);
-      if(recall && locked(a,recall))throw new ExamError(409,"Visit 20 distinct intervening questions to unlock recall.");
-      a.index=i;
-      for(const t of types)if(a.memory[t].start && i>=schedule[t].expose && i<schedule[t].recall && !a.memory[t].visits.includes(i))a.memory[t].visits.push(i);
-    }
-    await mongoose.connection.transaction(async session=>{
-      const update=await attempts().updateOne({_id:a._id,revision:a.revision,status:"in_progress",expiresAt:{$gt:Date.now()}},{$set:{index:a.index,memory:a.memory,responses:a.responses},$inc:{revision:1}},{session});
-      if(!update.modifiedCount)throw new ExamError(409,"The attempt changed or expired. Reload to continue.");
-      if(exposing)await stimuli().updateOne({_id:a.memory[exposing].stimulusId,attemptId:a._id},{$set:{status:"used",exposedAt:now}},{session});
+export function examRoutes(mode: string, version: string) {
+  const router = Router();
+  router.use(
+    rateLimit({
+      windowMs: 60000,
+      limit: 300,
+      standardHeaders: "draft-7",
+      legacyHeaders: false,
+    }),
+    async (req, res, next) => {
+      res.set("Cache-Control", "no-store");
+      const token = req.get("Idempotency-Key") ?? "";
+      if (!z.string().uuid().safeParse(token).success)
+        throw new ExamError(403, "Complete Stage 1 to enter this assessment.");
+      const student = await Student.findOne(
+        {
+          ownerHash: createHash("sha256").update(token).digest("hex"),
+          "academicQualifications.undergraduate.completed": true,
+          "screening.stage1.canProceedToStage2": true,
+          "screening.stage1.screeningMode": mode,
+          "screening.stage1.ruleVersion": version,
+        },
+        "fullName rollNumber college",
+      ).lean();
+      if (!student)
+        throw new ExamError(
+          403,
+          "Stage 1 eligibility and a completed undergraduate degree are required.",
+        );
+      res.locals.studentId = String(student._id);
+      res.locals.student = {
+        fullName: student.fullName,
+        rollNumber: student.rollNumber,
+        college: student.college,
+      };
+      next();
+    },
+  );
+  router.get("/session", async (_req, res) => {
+    const a = await attempts().findOne({
+      studentId: res.locals.studentId,
+      cohort: cohortId(),
     });
-    a.revision++;res.json(await present(res.locals.student,a));
+    res.json(await present(res.locals.student, a));
+  });
+  router.get("/:id/exposure", async (req, res) => {
+    const a = await attempts().findOne({
+      _id: req.params.id,
+      studentId: res.locals.studentId,
+      cohort: cohortId(),
+      status: "in_progress",
+    });
+    const serverNow = Date.now();
+    const type =
+      a &&
+      a.expiresAt > serverNow &&
+      types.find((t) => (a.memory[t].end || 0) > serverNow);
+    if (!a || !type) {
+      res.status(410).json({ serverNow });
+      return;
+    }
+    res.json({
+      serverNow,
+      type,
+      value: a.memory[type].value,
+      until: a.memory[type].end,
+    });
+  });
+  router.post("/start", async (req, res) => {
+    const parsed = z
+      .object({ setId: z.enum(["A", "B", "C"]) })
+      .strict()
+      .safeParse(req.body);
+    if (!parsed.success) throw new ExamError(422, "Choose Set A, B or C.");
+    const a = await startAttempt(res.locals.studentId, parsed.data.setId);
+    res.json(await present(res.locals.student, a));
+  });
+  router.patch("/:id", async (req, res) => {
+    const parsed = action.safeParse(req.body);
+    if (!parsed.success) throw new ExamError(422, "Invalid assessment change.");
+    const change = parsed.data;
+    const a = await attempts().findOne({
+      _id: req.params.id,
+      studentId: res.locals.studentId,
+      cohort: cohortId(),
+    });
+    if (!a) throw new ExamError(404, "Attempt unavailable.");
+    const now = Date.now();
+    if (a.status === "submitted" || now >= a.expiresAt) {
+      res.json(await present(res.locals.student, a));
+      return;
+    }
+    if (change.revision !== a.revision)
+      throw new ExamError(
+        409,
+        "Your attempt changed in another window. Reload before editing.",
+      );
+    if (types.some((t) => (a.memory[t].end ?? 0) > now))
+      throw new ExamError(409, "The memory display is still active.");
+    let exposing: Memory | undefined;
+    if (change.action === "save") {
+      if (change.id !== a.order[a.index])
+        throw new ExamError(409, "Question has changed. Reload to continue.");
+      const t = types.find((t) => schedule[t].recall === a.index);
+      if (t && locked(a, t))
+        throw new ExamError(409, "This recall question is locked.");
+      const r = change.response,
+        ids = a.options[change.id];
+      if (
+        r.eliminated.some((v) => !ids.includes(v)) ||
+        (ids.length &&
+          r.answer &&
+          (!ids.includes(r.answer) || r.eliminated.includes(r.answer)))
+      )
+        throw new ExamError(422, "Invalid answer option.");
+      a.responses[change.id] = r;
+    } else {
+      let i = change.index;
+      exposing = types.find(
+        (t) => i >= schedule[t].expose && !a.memory[t].start,
+      );
+      if (exposing) {
+        i = schedule[exposing].expose;
+        a.memory[exposing].start = now;
+        a.memory[exposing].end = now + 4000;
+      }
+      const recall = types.find((t) => i === schedule[t].recall);
+      if (recall && locked(a, recall))
+        throw new ExamError(
+          409,
+          "Visit 20 distinct intervening questions to unlock recall.",
+        );
+      a.index = i;
+      for (const t of types)
+        if (
+          a.memory[t].start &&
+          i >= schedule[t].expose &&
+          i < schedule[t].recall &&
+          !a.memory[t].visits.includes(i)
+        )
+          a.memory[t].visits.push(i);
+    }
+    await mongoose.connection.transaction(async (session) => {
+      const update = await attempts().updateOne(
+        {
+          _id: a._id,
+          revision: a.revision,
+          status: "in_progress",
+          expiresAt: { $gt: Date.now() },
+        },
+        {
+          $set: { index: a.index, memory: a.memory, responses: a.responses },
+          $inc: { revision: 1 },
+        },
+        { session },
+      );
+      if (!update.modifiedCount)
+        throw new ExamError(
+          409,
+          "The attempt changed or expired. Reload to continue.",
+        );
+      if (exposing)
+        await stimuli().updateOne(
+          { _id: a.memory[exposing].stimulusId, attemptId: a._id },
+          { $set: { status: "used", exposedAt: now } },
+          { session },
+        );
+    });
+    a.revision++;
+    res.json(await present(res.locals.student, a));
   });
   return router;
 }

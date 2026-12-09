@@ -19,13 +19,13 @@ npm run dev:api
 npm run dev:web
 ```
 
-Open the URL printed by Vite. The default example uses localhost on ports 5173 and 5000. The preview prepared in this workspace uses 127.0.0.1 on ports 5173 and 5071 with a temporary local MongoDB instance on port 27659. Those local settings are ignored by Git. The temporary database is suitable for the demonstration session only.
+Open the URL printed by Vite. The default example uses localhost on ports 5173 and 5000. For Stage 2, use an Atlas cluster or a local replica set. Local port and connection settings belong in the ignored environment files.
 
 ## Project layout
 
 | Path | Responsibility |
 | --- | --- |
-| frontend/src/App.tsx | Registration flow, conditional qualifications, status, decisions and placeholder route |
+| frontend/src/App.tsx | Registration flow, conditional qualifications, screening decisions and routing |
 | frontend/src/components.tsx and styles.css | Institutional header, stage indicator, common form controls and responsive design tokens |
 | frontend/src/api.ts | Configured HTTP client, timeout and API errors |
 | shared/src/index.ts | Typed submission contract and validation at both boundaries |
@@ -34,13 +34,17 @@ Open the URL printed by Vite. The default example uses localhost on ports 5173 a
 | backend/src/eligibility.ts | Screening configuration validation and eligibility decisions |
 | backend/src/server.ts | Database readiness, index initialization and HTTP startup |
 | frontend/vercel.json and render.yaml | Frontend SPA deployment and backend service configuration |
+| frontend/src/assessment | Instructions, timed workspace, diagrams, review grid, autosave and printable report |
+| backend/src/assessment | Versioned bank, transactional reservations, scoped attempt API, expiration and ranking services |
+| shared/src/assessment.ts | Examination view contracts and marking blueprint |
+| backend/scripts | Reproducible PDF import and vector diagram generation |
 | tests | Business rules, persistence, failure handling and browser checks |
 
-The student document stores separate academic qualifications and a versioned Stage 1 result. Future assessment attempts and question banks can use separate collections referencing the student ID.
+The student document stores separate academic qualifications and a versioned Stage 1 result. Stage 2 uses separate collections for versioned questions, attempts, stimuli and cohorts. The student retains a compact attempt and qualification summary.
 
 ## Screening configuration
 
-`ELIGIBILITY_MODE=prototype` accepts valid academic information and returns `academicEligibility: "not_evaluated"`. The backend confirms successful persistence before the student can proceed.
+`ELIGIBILITY_MODE=prototype` requires undergraduate completion and accepts valid academic information and returns `academicEligibility: "not_evaluated"`. The backend confirms successful persistence before the student can proceed.
 
 Academic mode is the default. Undergraduate completion is compulsory. Each of Classes 10, 11 and 12 requires at least 75%. Each completed undergraduate or MBA degree requires at least 75% of its reported maximum CGPA. To override the built-in policy, provide a JSON object in `ACADEMIC_RULES_JSON`. Set its `version` string and at least one active business-approved rule. The service rejects empty or invalid overrides at startup. Restart the backend after changing configuration.
 
@@ -48,7 +52,7 @@ Academic mode is the default. Undergraduate completion is compulsory. Each of Cl
 | --- | --- |
 | class10Percentage, class11Percentage, class12Percentage | Inclusive minimum percentage for each named class, between 0 and 100 |
 | degreeScalePercentage | Inclusive minimum as a percentage of the grading scale for each completed degree |
-| undergraduateRequired, mbaRequired | Boolean completion requirements |
+| mbaRequired | Optional MBA completion requirement. Undergraduate completion is always compulsory. |
 | undergraduateCGPA, mbaCGPA | An object with numeric minimum and scale, applied to a completed qualification |
 
 Each configured degree rule uses its explicit grading scale. An unmatched scale returns a configuration error so the administrator can resolve it. The service performs no assumed conversion. Historic records retain their decision and rule version.
@@ -58,7 +62,7 @@ Each configured degree rule uses its explicit grading scale. An unmatched scale 
 - GET `/api/v1/health` returns a minimal readiness status. Startup waits for MongoDB and unique indexes.
 - POST `/api/v1/stage1/submit` accepts JSON with the fields defined in the shared schema and a random UUIDv4 in the `Idempotency-Key` header. A new record returns 201. Replays and accepted corrections return 200.
 - A unique index on college and normalized roll number prevents duplicates. Original roll numbers retain leading zeros. The database stores a hash of the random key. An exact replay returns the saved decision. The original form can correct an ineligible submission with that key. A different key cannot overwrite a record with the same roll number.
-- The form keeps entries in memory. After a successful decision, the browser keeps the random key in session storage for the Stage 2 access check. Opening a new form clears that access key. Refreshing or closing the page loses the ability to correct that submission. Each new demo participant should use a fresh fictional roll number.
+- The form keeps entries in memory. After a successful decision, the browser keeps the random key locally for Stage 2 access and recovery. A later submission replaces or clears access for that browser profile. Refreshing or closing the page loses the ability to correct that submission. Each new demo participant should use a fresh fictional roll number.
 - Invalid fields return 422, conflicts return 409, rate limits return 429, and storage or screening configuration outages return 503. The backend accepts bounded JSON with explicit scalar fields, restricts browser CORS origins and emits security headers. There is no student lookup or listing route. The per-process rate limiter is intended for a single prototype API instance.
 
 ## Deployment
@@ -74,15 +78,16 @@ Each configured degree rule uses its explicit grading scale. An unmatched scale 
 ```sh
 npm run build
 npm test
-TEST_MONGODB_URI=mongodb://127.0.0.1:27017 npm test
+TEST_MONGODB_URI='mongodb://127.0.0.1:27017/?replicaSet=rs0' npm test
+TEST_MONGODB_URI='mongodb://127.0.0.1:27017/?replicaSet=rs0' node tests/stage2-browser.cjs
 node tests/browser.cjs
 ```
 
-The database integration test creates and removes a randomly named test database on the supplied server. Use a disposable local MongoDB instance with permission to create that database. Without the variable, the persistence test is skipped. The browser check needs Google Chrome and a running frontend and API using the default academic rules. Override its default URL with `TEST_FRONTEND_URL`. Each browser run creates one fictional demo submission.
+The database integration test creates and removes a randomly named test database on the supplied server. Use a disposable local MongoDB replica set with permission to create that database. Without the variable, the persistence test is skipped. The browser check needs Google Chrome and a running frontend and API using the default academic rules. Override its default URL with `TEST_FRONTEND_URL`. Each browser run creates one fictional demo submission.
 
-Local verification passed both production builds and all 24 Node tests with a real MongoDB instance. Checks covered required fields, school and degree combinations, percentage boundaries, grading scales, invalid configurations, record creation, concurrent replay, correction ownership and database startup failure. Chrome verified a real prototype submission, result, refreshed placeholder, conditional fields, keyboard operation, failed-request recovery and layout at 320, 390, 768 and 1280 pixels. The browser check is a targeted accessibility smoke test.
+Both production builds and all 29 Node tests passed with the imported bank and an isolated MongoDB replica set. The Stage 2 browser test exercises the complete flow with a fictional student, including the undergraduate gate, both timed exposures, question controls, review, refresh recovery, and automatic scoring. It checks horizontal overflow and panel/footer boundaries at widths of 320, 390, 768, 1024 and 1366 pixels. Its expiry fixture shortens only the deadline of its private test record. For full coverage, supply the private bank and the local test URI. Tests requiring absent inputs are reported as skipped.
 
-Hosted Vercel and Render deployments and live Atlas credentials have not been verified. The approved 75% threshold is active.
+The local API has connected to Atlas. Vercel and Render production deployments require their respective environment variables and provider-side verification.
 
 ## Stage 2 deployment
 
@@ -100,6 +105,6 @@ The seed validates all three sets and leaves existing questions, attempts and re
 
 `SHOW_PROTOTYPE_ANSWERS` defaults to true and is captured at attempt creation. Set it to false before starting a cohort whose active questions should omit answers. The timer is 25 minutes, with no early submission. A 15-second reconciliation sweep and on-access checking finalise expired work. During a Render cold stop, expiration remains authoritative and finalisation resumes at wake-up.
 
-A cohort captures its policy at seed time. Use a fresh `ASSESSMENT_COHORT` when changing campaign or policy. `QUALIFICATION_MODE=threshold` uses an inclusive 1,125-mark minimum. `top_n` uses `TOP_N_LIMIT` (default 200). Run `npm run close:cohort -w backend` with the intended campaign configuration to close admissions. If timers are running, repeat after they expire. Boundary ties stay pending for administrator review. Independent banks of 100 numbers and 100 words are allocated without replacement. Exhaustion blocks new starts; expand the pool with additional unique available records before admitting more students.
+A cohort captures its policy at seed time. Use a fresh `ASSESSMENT_COHORT` when changing campaign or policy. `QUALIFICATION_MODE=threshold` uses an inclusive 1,125-mark minimum. `top_n` uses `TOP_N_LIMIT` (default 200). Run `npm run close:cohort -w backend` with the intended campaign configuration to close admissions. If timers are running, repeat after they expire. Boundary ties stay pending for administrator review. Independent banks of 100 numbers and 100 words are allocated without replacement. Exhaustion blocks new starts; expand the pool with additional unique available records before admitting more students. Explicitly setting `MEMORY_POOL_EXHAUSTION=new_cycle` permits reuse after all active entries of a type have been allocated. The original value and cycle stay on each attempt.
 
 Sessions use an opaque browser key, whose hash is stored server-side. The key persists in this browser profile for assessment recovery. Use fictional data and a separate browser profile per demo student on shared devices.
