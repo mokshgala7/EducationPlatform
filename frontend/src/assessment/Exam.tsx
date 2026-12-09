@@ -1,0 +1,84 @@
+import {useEffect,useRef,useState,type ReactNode} from "react";
+import {Navigate,useLocation,useNavigate} from "react-router-dom";
+import {Bookmark,ChevronUp,LockKeyhole} from "lucide-react";
+import {blankResponse,blueprint,type ExamView,type SetId} from "@bfsi/validation";
+import {InstitutionalHeader} from "../components";
+import {useExam} from "./useExam";
+import {Diagram,Report} from "./Report";
+import "./exam.css";
+
+function Modal({title,children,close,navigator=false}:{title:string;children:ReactNode;close:()=>void;navigator?:boolean}){
+  const ref=useRef<HTMLDialogElement>(null);
+  useEffect(()=>{const d=ref.current!;d.showModal();return()=>d.close();},[]);
+  return <dialog className={navigator?"exam-modal floating":"exam-modal"} ref={ref} aria-label={title} onCancel={close} onClick={e=>{if(e.target===ref.current)close();}}>
+    <div><header><h2>{title}</h2><button aria-label="Close dialog" onClick={close}>Close</button></header>{children}</div></dialog>;
+}
+function Rules(){return <ul className="rules"><li>Choose one set of 50 questions. The maximum score is 1,500 marks.</li><li>The server randomises your questions. You have 25 minutes, including two four-second memory displays. The timer cannot be paused or restarted.</li><li>You may skip, revisit or change answers, eliminate options and bookmark questions. There is no negative marking.</li><li>After each memory display, visit at least 20 distinct intervening questions to unlock its recall question.</li><li>Work independently. Stay in this tab and avoid external assistance.</li><li>The assessment submits automatically at zero. Only responses saved before the deadline count.</li></ul>;}
+function Intro({view,start,busy}:{view:ExamView;start:(s:SetId)=>Promise<void>;busy:boolean}){
+  const [set,select]=useState<SetId>(),[confirm,setConfirm]=useState(false);
+  return <><InstitutionalHeader/><main className="exam-document"><p className="eyebrow">Stage 2 · Assessment instructions</p><h1>Aptitude and Behavioural Assessment</h1>
+    <p>{view.student.fullName} · Roll number {view.student.rollNumber}</p><div className="intro-columns"><section><h2>Before you begin</h2><Rules/></section>
+    <section><h2>Marking scheme</h2><table><thead><tr><th>Competency</th><th>Questions</th><th>Marks</th></tr></thead><tbody>{blueprint.map(([name,count,marks])=><tr key={name}><td>{name}</td><td>{count}</td><td>{marks}</td></tr>)}</tbody><tfoot><tr><th>Total</th><td>50</td><td>1,500</td></tr></tfoot></table></section></div>
+    <fieldset className="set-picker"><legend>Choose your question set</legend><div>{(["A","B","C"] as const).map(s=><label key={s}><input type="radio" name="set" checked={s===set} onChange={()=>select(s)}/> SET {s}</label>)}</div></fieldset>
+    <button className="dark-btn" disabled={!set||busy} onClick={()=>setConfirm(true)}>Confirm &amp; Start Assessment</button>
+    {confirm&&<Modal title={"Start Set "+set+"?"} close={()=>{if(!busy)setConfirm(false);}}><p>Once you confirm your question set, your selection cannot be changed and the 25-minute assessment timer will begin. The timer cannot be paused or restarted.</p><button className="dark-btn" disabled={busy} onClick={async()=>{await start(set!);setConfirm(false);}}>{busy?"Starting…":"Start assessment"}</button></Modal>}</main></>;
+}
+export default function Exam(){
+  const exam=useExam(),{view,busy,remaining,draft}=exam;
+  const nav=useNavigate(),location=useLocation(),a=view?.attempt;
+  const review=location.pathname.includes("/review/");
+  const [modal,setModal]=useState<"directions"|"questions"|null>(null);
+  const [hidden,setHidden]=useState(()=>sessionStorage.getItem("exam-hide-time")==="yes"),[elimination,setElimination]=useState(false);
+  const [split,setSplit]=useState(()=>Number(sessionStorage.getItem("exam-split"))||50);
+  const [zoom,setZoom]=useState(false);
+  const area=useRef<HTMLDivElement>(null);
+  function resize(percent:number){const value=Math.max(32,Math.min(68,percent));setSplit(value);sessionStorage.setItem("exam-split",String(value));}
+  useEffect(()=>{
+    if(!view || location.pathname==="/stage3")return;
+    const path=view.stage==="instructions"?"/stage-2/instructions":"/stage-2/"+(view.stage==="result"?"result":review?"review":"assessment")+"/"+a!.id;
+    if(location.pathname!==path)nav(path,{replace:true});
+  },[view?.stage,a?.id,location.pathname]);
+  if(exam.denied)return <Navigate to="/" replace/>;
+  const feedback=exam.error&&<div className="exam-feedback" role="alert">{exam.error} <button onClick={()=>void exam.retry()}>Retry</button></div>;
+  if(!view)return <main className="exam exam-document">{feedback||"Checking assessment access…"}</main>;
+  if(location.pathname==="/stage3")return view.stage==="result"&&a?.qualification?.status==="qualified"?<div className="exam"><InstitutionalHeader/><main className="exam-document"><p className="eyebrow">Stage 3</p><h1>Further screening</h1><p>This stage is under development.</p><button onClick={()=>nav("/stage-2")}>Return to report</button></main></div>:<Navigate to="/stage-2" replace/>;
+  if(view.stage==="instructions")return <div className="exam">{feedback}<Intro view={view} start={exam.start} busy={busy}/></div>;
+  if(view.stage==="result")return <div className="exam"><InstitutionalHeader/>{feedback}<Report view={view}/></div>;
+  if(!a)return null;
+  const q=a.questions[a.index],r=draft?.id===q.id?draft.value:a.responses[q.id]||blankResponse();
+  const responses={...a.responses,...(draft?{[draft.id]:draft.value}:{})};
+  const answered=Object.values(responses).filter(x=>x.answer.trim()).length,marked=Object.values(responses).filter(x=>x.marked).length;
+  const disabled=busy || remaining<=0 || !!a.exposure;
+  const time=[Math.floor(remaining/60),remaining%60].map(v=>String(v).padStart(2,"0")).join(":");
+  const showReview=async()=>{if(await exam.flush()){setModal(null);nav("/stage-2/review/"+a.id);}};
+  const visit=async(i:number)=>{setModal(null);setZoom(false);await exam.go(i);nav("/stage-2/assessment/"+a.id);};
+  function next(step:number){let i=a!.index+step;while(a!.locked.includes(i))i+=step;void visit(Math.max(0,Math.min(49,i)));}
+  const grid=<><p className="grid-legend"><span>◎ Current</span><span>■ Answered</span><span>□ Unanswered</span><span>⚑ For review</span><span>▣ Locked recall</span></p><div className="question-grid">{a.questions.map((item,i)=>{
+    const res=responses[item.id],locked=a.locked.includes(i),current=i===a.index;
+    return <button key={item.id} disabled={locked||disabled} aria-current={current?"step":undefined} aria-label={`Question ${i+1}, ${res?.answer?"answered":"unanswered"}${res?.marked?", for review":""}${locked?", locked":""}`} className={res?.answer?"answered":""} onClick={()=>void visit(i)}>{i+1}{res?.marked&&<Bookmark className="grid-flag" size={12} fill="currentColor"/>}{locked&&<LockKeyhole size={10}/>}</button>;
+  })}</div></>;
+  return <div className="exam workspace">
+    <header className="exam-top"><div><strong>Stage 2: Aptitude and Behavioural Assessment</strong><div className="top-links">Set {a.setId}<span>·</span><button onClick={()=>setModal("directions")}>Directions</button></div></div>
+    <div className="clock">{!hidden&&<time aria-label="Remaining time">{time}</time>}<button onClick={()=>{setHidden(!hidden);sessionStorage.setItem("exam-hide-time",hidden?"no":"yes");}}>{hidden?"Show":"Hide"}</button></div>
+    <div className="save-status" role="status">{remaining===0?"Time expired · submitting":draft?"Changes pending":a.showAnswers?"Prototype · Saved":"Saved"}</div></header>
+    <div className="institution-strip">KUNAL SIR'S EDUCATIONAL PLATFORM</div>{feedback}
+    {review?<main className="review-body"><section><p className="eyebrow">Set {a.setId} · Stage 2</p><h1>Check Your Work</h1><p>You may review your answers and return to any available question before the assessment time expires. Unanswered questions are permitted. Your assessment will be submitted automatically when the timer reaches zero.</p>
+    <p><strong>50 questions</strong> · {answered} answered · {50-answered} unanswered · {marked} marked for review</p>{grid}<button onClick={()=>nav("/stage-2/assessment/"+a.id)}>Return to assessment</button></section></main>:
+    <main className="exam-panes" ref={area} style={{gridTemplateColumns:`minmax(0,${split}fr) 12px minmax(0,${100-split}fr)`}}>
+      <section className="question-material" key={q.id}><p className="eyebrow">Question {a.index+1} · Material</p><p className="stem">{q.stem}</p>{q.visual&&<figure><img className="stem-diagram" src={"/assets/assessment/"+q.visual+".svg"} alt="Reasoning diagram"/><button onClick={()=>setZoom(true)}>Enlarge diagram</button></figure>}</section>
+      <div className="divider" role="separator" aria-orientation="vertical" aria-label="Adjust panel widths" aria-valuemin={32} aria-valuemax={68} aria-valuenow={Math.round(split)} tabIndex={0} onKeyDown={e=>{if(e.key==="ArrowLeft"||e.key==="ArrowRight"){e.preventDefault();resize(split+(e.key==="ArrowLeft"?-2:2));}}} onPointerDown={e=>e.currentTarget.setPointerCapture(e.pointerId)} onPointerMove={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId)&&area.current){const rect=area.current.getBoundingClientRect();resize(100*(e.clientX-rect.left)/rect.width);}}}><span>⋮</span></div>
+      <section className="response-panel" key={"response-"+q.id}><header><b>{a.index+1}</b><button disabled={disabled} aria-pressed={r.marked} onClick={()=>exam.edit({...r,marked:!r.marked})}><Bookmark size={16} fill={r.marked?"currentColor":"none"}/>Mark for Review</button>{q.kind==="mcq"&&<button className="abc" aria-label="Toggle answer elimination" aria-pressed={elimination} onClick={()=>setElimination(!elimination)}>ABC</button>}</header>
+      <p>{q.kind==="mcq"?"Select one answer.":q.memory==="number"?"Enter the six digits in their original order.":q.memory==="word"?"Enter the word you remember.":"Enter your numerical answer."}</p>
+      {q.kind==="mcq"?<div className="options">{q.options.map((o,i)=>{const gone=r.eliminated.includes(o.id),sel=r.answer===o.id,letter=String.fromCharCode(65+i);
+       return <div className="option-line" key={o.id}><button className={"option "+(gone?"eliminated":"")} disabled={disabled||gone} aria-pressed={sel} onClick={()=>exam.edit({...r,answer:sel?"":o.id})}><b>{letter}</b>{q.visual&&/-(002|007)$/.test(q.visual)?<Diagram item={q} option={o.id}/>:<span>{o.text}</span>}</button>
+       {elimination&&<button disabled={disabled} className="strike" aria-label={(gone?"Restore ":"Eliminate ")+letter} onClick={()=>exam.edit({...r,answer:sel?"":r.answer,eliminated:gone?r.eliminated.filter(v=>v!==o.id):[...r.eliminated,o.id]})}>{gone?"Undo":letter}</button>}</div>;
+      })}</div>:<label className="typed">Your response<input autoComplete="off" spellCheck={false} disabled={disabled} value={r.answer} maxLength={300} inputMode={q.memory==="word"?"text":q.memory==="number"?"numeric":"decimal"} onChange={e=>exam.edit({...r,answer:e.target.value},true)}/></label>}
+      <div className="answer-info">Category: {q.category}{q.memory?<p>Answer and explanation will be available after submission.</p>:q.hint&&<><strong>Answer: {q.hint.answer}</strong><em>Explanation: {q.hint.explanation}</em></>}</div></section>
+    </main>}
+    <footer className="exam-footer"><span>{view.student.fullName}<small>{view.student.rollNumber}</small></span><button className="dark-btn" disabled={disabled} onClick={()=>setModal("questions")}>Question {a.index+1} of 50 <ChevronUp size={15}/></button>
+    <div>{review?<button onClick={()=>nav("/stage-2/assessment/"+a.id)}>Back</button>:<><button disabled={disabled||a.index===0} onClick={()=>next(-1)}>Back</button><button className="dark-btn" disabled={disabled} onClick={()=>a.index===49?void showReview():next(1)}>{a.index===49?"Review":"Next"}</button></>}</div></footer>
+    {modal&&<Modal title={modal==="questions"?"Questions":"Assessment directions"} navigator={modal==="questions"} close={()=>setModal(null)}>{modal==="questions"?<>{grid}<button onClick={()=>void showReview()}>Go to Review Page</button></>:<Rules/>}</Modal>}
+    {zoom&&<Modal title="Question diagram" close={()=>setZoom(false)}><img src={"/assets/assessment/"+q.visual+".svg"} alt="Enlarged reasoning diagram"/></Modal>}
+    {a.exposure&&<div className="memory-cover" role="status" aria-live="polite"><div>{exam.exposureLeft>0?<><h1>Remember this {a.exposure.type}</h1><strong>{a.exposure.value}</strong></>:<h1>Returning to your question…</h1>}</div></div>}
+  </div>;
+}

@@ -1,0 +1,28 @@
+{
+  "name": "bfsi-api",
+  "private": true,
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/server.js",
+    "dev": "tsx watch src/server.ts",
+    "seed:assessment": "node dist/assessment/manage.js seed",
+    "close:cohort": "node dist/assessment/manage.js close",
+    "sweep:assessment": "node dist/assessment/manage.js sweep"
+  },
+  "dependencies": {
+    "@bfsi/validation": "1.0.0",
+    "express": "^5.1.0",
+    "cors": "^2.8.5",
+    "dotenv": "^17.2.0",
+    "express-rate-limit": "^8.1.0",
+    "helmet": "^8.1.0",
+    "mongoose": "^8.19.0",
+    "zod": "^3.25.0"
+  },
+  "devDependencies": {
+    "@types/cors": "^2.8.0",
+    "@types/express": "^5.0.0",
+    "@types/node": "^22.0.0",
+    "tsx": "^4.20.0"
+  }
+}

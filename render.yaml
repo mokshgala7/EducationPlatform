@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: bfsi-screening-api
+    runtime: node
+    buildCommand: npm ci --include=dev && npm run build -w shared && npm run build -w backend
+    startCommand: npm start -w backend
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: MONGODB_URI
+        sync: false
+      - key: FRONTEND_URL
+        sync: false
+      - key: ELIGIBILITY_MODE
+        value: academic
+      - key: SHOW_PROTOTYPE_ANSWERS
+        value: "true"
+      - key: ASSESSMENT_COHORT
+        value: bfsi-college-demo-1

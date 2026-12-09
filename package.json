@@ -1,0 +1,19 @@
+{
+  "name": "bfsi-screening",
+  "private": true,
+  "workspaces": [
+    "frontend",
+    "backend",
+    "shared"
+  ],
+  "scripts": {
+    "build": "npm run build -w shared && npm run build -w backend && npm run build -w frontend",
+    "dev:api": "npm run build -w shared && npm run dev -w backend",
+    "dev:web": "npm run build -w shared && npm run dev -w frontend",
+    "test": "npm run build && node --test tests/*.test.cjs"
+  },
+  "devDependencies": {
+    "typescript": "~5.9.3",
+    "playwright-core": "^1.55.0"
+  }
+}

@@ -1,0 +1,17 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+.DS_Store
+
+# Local credentials, key files, database exports and evaluator material
+*.pem
+*.key
+*.p12
+*.pfx
+*.log
+*.pdf
+backend/private/
+__pycache__/
+.vercel/

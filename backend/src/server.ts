@@ -1,0 +1,41 @@
+import {initStorage,sweep} from "./assessment/store";
+import "dotenv/config";
+import mongoose from "mongoose";
+import { createApp } from "./app";
+import { Student } from "./student";
+import { configure } from "./eligibility";
+async function start() {
+  const {
+    MONGODB_URI,
+    FRONTEND_URL,
+    ELIGIBILITY_MODE,
+    ACADEMIC_RULES_JSON,
+    PORT,
+    RENDER,
+  } = process.env;
+  if (!MONGODB_URI || !FRONTEND_URL) throw Error("Missing configuration");
+  const app = createApp(
+    configure(ELIGIBILITY_MODE, ACADEMIC_RULES_JSON),
+    FRONTEND_URL.split(",").map((s) => new URL(s.trim()).origin),
+    RENDER === "true" ? 1 : 0,
+  );
+  await mongoose.connect(MONGODB_URI, { serverSelectionTimeoutMS: 5000 });
+  await Student.init();
+  await initStorage();
+  let sweeping=false;
+  async function reconcile(){
+    if(sweeping)return;
+    sweeping=true;
+    try{await sweep();}catch{console.error("Assessment expiration reconciliation will retry.");}
+    finally{sweeping=false;}
+  }
+  void reconcile();
+  setInterval(reconcile,15000).unref();
+  app.listen(Number(PORT || 5000), () => console.log("Screening API ready."));
+}
+start().catch(() => {
+  console.error(
+    "Startup failed. Check database access and screening configuration.",
+  );
+  process.exit(1);
+});
