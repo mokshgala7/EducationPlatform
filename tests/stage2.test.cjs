@@ -93,14 +93,16 @@ for (const set of ["A", "B", "C"])
         score.categories.reduce((s, c) => s + c.earned, 0),
         1500,
       );
-      for(const q of qs.filter(q=>q.kind==="mcq")){
-        a.options[q.id]=a.options[q.id].map(domain.optionId);
-        a.responses[q.id].answer=domain.optionId(q.correct);
-        const item=domain.publicItem(q,a,true);
-        const index=a.options[q.id].indexOf(domain.optionId(q.correct));
-        assert.ok(item.hint.answer.startsWith(String.fromCharCode(65+index)+" — "));
+      for (const q of qs.filter((q) => q.kind === "mcq")) {
+        a.options[q.id] = a.options[q.id].map(domain.optionId);
+        a.responses[q.id].answer = domain.optionId(q.correct);
+        const item = domain.publicItem(q, a, true);
+        const index = a.options[q.id].indexOf(domain.optionId(q.correct));
+        assert.ok(
+          item.hint.answer.startsWith(String.fromCharCode(65 + index) + " — "),
+        );
       }
-      assert.equal(domain.score(a,qs).total,1500);
+      assert.equal(domain.score(a, qs).total, 1500);
       a.responses[a.order[34]].answer = "12345";
       a.responses[a.order[45]].answer = "latern";
       assert.equal(domain.score(a, qs).total, 1420);
@@ -357,7 +359,7 @@ test(
         marked: true,
       });
       assert.equal((await send(k, path3, "PATCH", change)).status, 409);
-      assert.equal((await send(k, path3 + "/submit", "POST", {})).status, 404);
+      assert.equal((await send(k2, path3 + "/submit", "POST", {})).status, 403);
       await s3
         .written()
         .updateOne({ _id: a.id }, { $set: { expiresAt: Date.now() - 1 } });
@@ -369,6 +371,10 @@ test(
           text: "Late answer",
         })
       ).attempt;
+      assert.deepEqual(
+        (await send(k, path3 + "/submit", "POST", {})).attempt,
+        report,
+      );
       assert.equal(report.responses[change.id].text, answer);
       assert.equal(report.evaluation.totalMarks, null);
       assert.deepEqual(

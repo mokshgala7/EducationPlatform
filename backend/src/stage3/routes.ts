@@ -148,6 +148,16 @@ export function stage3Routes() {
       ),
     );
   });
+  router.post("/:id/submit", async (req, res) => {
+    const attempt = await written().findOne({
+      _id: req.params.id,
+      stage2AttemptId: res.locals.stage2,
+    });
+    if (!attempt) throw new ExamError(404, "Attempt unavailable.");
+    res.json(
+      await view(res.locals.context, await finishWritten(attempt, true)),
+    );
+  });
   router.patch("/:id", async (req, res) => {
     const change = action.safeParse(req.body);
     if (!change.success)

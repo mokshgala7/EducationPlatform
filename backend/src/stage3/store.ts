@@ -95,12 +95,17 @@ export async function startWritten(
   }
   return (await written().findOne(key))!;
 }
-export async function finishWritten(a: WrittenAttempt) {
-  if (a.submittedAt || a.expiresAt > Date.now()) return a;
+export async function finishWritten(a: WrittenAttempt, manual = false) {
+  if (a.submittedAt || (!manual && a.expiresAt > Date.now())) return a;
   await mongoose.connection.transaction(async (session) => {
     const current = await written().findOne({ _id: a._id }, { session });
-    if (!current || current.submittedAt || current.expiresAt > Date.now())
+    if (
+      !current ||
+      current.submittedAt ||
+      (!manual && current.expiresAt > Date.now())
+    )
       return;
+    const submittedAt = Math.min(Date.now(), current.expiresAt);
     const evaluation: WrittenEvaluation = {
       status: "pending",
       totalMarks: null,
@@ -112,7 +117,7 @@ export async function finishWritten(a: WrittenAttempt) {
     await written().updateOne(
       { _id: a._id, submittedAt: { $exists: false } },
       {
-        $set: { submittedAt: current.expiresAt, evaluation },
+        $set: { submittedAt, evaluation },
         $inc: { revision: 1 },
       },
       { session },
@@ -122,7 +127,7 @@ export async function finishWritten(a: WrittenAttempt) {
       {
         $set: {
           "screening.stage3.status": "submitted",
-          "screening.stage3.submittedAt": new Date(current.expiresAt),
+          "screening.stage3.submittedAt": new Date(submittedAt),
           "screening.stage3.evaluationStatus": "pending",
         },
       },

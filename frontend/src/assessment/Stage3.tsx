@@ -36,7 +36,8 @@ function Guidance() {
       </li>
       <li>
         The timer runs for 20 minutes and cannot be paused. Your saved responses
-        submit automatically at zero.
+        submit automatically at zero. You can also submit early from Check Your
+        Work.
       </li>
     </ul>
   );
@@ -66,6 +67,10 @@ function Completion({ view }: { view: WrittenView }) {
     evaluation = a.evaluation!,
     progress = view.progression;
   const responses = a.questions.map((q) => a.responses[q.id] ?? empty);
+  const elapsed = Math.max(
+    0,
+    Math.floor((a.submittedAt! - a.startedAt) / 1000),
+  );
   const answered = responses.filter((r) => r.words > 0).length;
   return (
     <>
@@ -80,7 +85,8 @@ function Completion({ view }: { view: WrittenView }) {
         <p>
           Set {a.setId} · Attempt {a.id}
           <br />
-          Submitted {new Date(a.submittedAt!).toLocaleString()} · 20 minutes
+          Submitted {new Date(a.submittedAt!).toLocaleString()} · Time taken:{" "}
+          {Math.floor(elapsed / 60)} min {elapsed % 60} sec
         </p>
         {a.showAnswers && (
           <p className="exam-note">
@@ -199,6 +205,7 @@ function Completion({ view }: { view: WrittenView }) {
             : `${evaluation.totalMarks} / 1,500`}
         </p>
         <p>Combined maximum across Stages 2 and 3 · 3,000 marks</p>
+        <p className="exam-note">Stage 4 is under development.</p>
       </main>
     </>
   );
@@ -217,7 +224,7 @@ export default function Stage3() {
   }
   const [set, setSet] = useState<SetId>(),
     [dialog, setDialog] = useState<
-      "confirm" | "directions" | "questions" | null
+      "confirm" | "directions" | "questions" | "submit" | null
     >(null);
   const [hidden, setHidden] = useState(
     () => sessionStorage.getItem("stage3-hide") === "yes",
@@ -437,8 +444,8 @@ export default function Stage3() {
           <section>
             <h1>Check Your Work</h1>
             <p>
-              You can revise your responses until time expires. Submission is
-              automatic.
+              You can revise your responses until you submit or time expires. If
+              you wait, submission is automatic.
             </p>
             {a.questions.some(
               (item) => (all[item.id]?.words ?? 0) < minimumWords,
@@ -470,8 +477,13 @@ export default function Stage3() {
               })}
             </ol>
             <div className="review-actions">
-              <button onClick={() => showPage()}>
-                Return to assessment
+              <button onClick={() => showPage()}>Return to assessment</button>
+              <button
+                className="dark-btn"
+                disabled={disabled}
+                onClick={() => setDialog("submit")}
+              >
+                Submit Test
               </button>
             </div>
           </section>
@@ -602,6 +614,33 @@ export default function Stage3() {
           )}
         </div>
       </footer>
+      {dialog === "submit" && (
+        <Modal
+          title="Submit your Stage 3 test?"
+          close={() => {
+            if (!exam.busy) setDialog(null);
+          }}
+        >
+          <p>
+            Submitting ends the assessment immediately. You won’t be able to
+            edit your responses afterwards.
+          </p>
+          <p>
+            Unanswered questions:{" "}
+            {a.questions.filter((item) => !all[item.id]?.words).length}.
+          </p>
+          {exam.error && <p role="alert">{exam.error}</p>}
+          <button
+            className="dark-btn"
+            disabled={disabled}
+            onClick={async () => {
+              if (await exam.submitTest()) setDialog(null);
+            }}
+          >
+            {exam.busy ? "Submitting…" : "Submit Test"}
+          </button>
+        </Modal>
+      )}
       {dialog === "directions" && (
         <Modal title="Assessment directions" close={() => setDialog(null)}>
           <Guidance />

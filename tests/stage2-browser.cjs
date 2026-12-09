@@ -339,8 +339,13 @@ async function main() {
       await click("Mark for Review");
       await page.reload();
       await textarea.waitFor();
-      await page.waitForFunction((value)=>document.querySelector("textarea")?.value===value,answer);
-      await page.getByRole("button",{name:"Mark for Review", pressed:true}).waitFor();
+      await page.waitForFunction(
+        (value) => document.querySelector("textarea")?.value === value,
+        answer,
+      );
+      await page
+        .getByRole("button", { name: "Mark for Review", pressed: true })
+        .waitFor();
       assert.equal(await textarea.inputValue(), answer);
       assert.equal(
         await page
@@ -351,10 +356,6 @@ async function main() {
       await click("Question 1 of 3");
       await click("Go to Review Page");
       await page.getByRole("heading", { name: "Check Your Work" }).waitFor();
-      assert.equal(
-        await page.getByRole("button", { name: "Submit Test" }).count(),
-        0,
-      );
       await page.setViewportSize({ width: 390, height: 768 });
       assert.ok(
         await page.evaluate(
@@ -363,23 +364,26 @@ async function main() {
       );
       const saved = await stage3.written().findOne({});
       assert.equal(saved.setId, "B");
-      await stage3
-        .written()
-        .updateOne(
-          { _id: saved._id },
-          { $set: { expiresAt: Date.now() + 1000 } },
-        );
-      await page.reload();
+      await click("Submit Test");
+      const submitDialog = page.getByRole("dialog", {
+        name: "Submit your Stage 3 test?",
+      });
+      await submitDialog.getByText("Unanswered questions: 2.").waitFor();
+      await submitDialog.getByRole("button", { name: "Close dialog" }).click();
+      await click("Submit Test");
+      await submitDialog.getByRole("button", { name: "Submit Test" }).click();
       await page
         .getByRole("heading", { name: "Stage 3 Assessment Completed" })
         .waitFor();
       await page.getByRole("heading", { name: "Evaluation Pending" }).waitFor();
-      assert.equal(
-        (await stage3.written().findOne({ _id: saved._id })).responses.B1.text,
-        answer,
-      );
+      await page
+        .getByText("Stage 4 is under development.", { exact: true })
+        .waitFor();
+      const submitted = await stage3.written().findOne({ _id: saved._id });
+      assert.equal(submitted.responses.B1.text, answer);
+      assert.ok(submitted.submittedAt < submitted.expiresAt);
       console.log(
-        "PASS: Stage 3 case material, writing, reload, review, timed completion and pending evaluation.",
+        "PASS: Stage 3 case material, writing, reload, review, early submission and pending evaluation.",
       );
     }
     assert.deepEqual(errors, []);

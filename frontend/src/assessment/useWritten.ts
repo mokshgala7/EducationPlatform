@@ -32,7 +32,10 @@ export function useWritten() {
     return p;
   }
   function key() {
-    if (import.meta.env.DEV && new URLSearchParams(window.location.search).get("demo") === "1")
+    if (
+      import.meta.env.DEV &&
+      new URLSearchParams(window.location.search).get("demo") === "1"
+    )
       return import.meta.env.VITE_STAGE3_DEMO_TOKEN as string | undefined;
     return localStorage.getItem(accessKey) || sessionStorage.getItem(accessKey);
   }
@@ -241,6 +244,25 @@ export function useWritten() {
     }, 150);
     return () => clearInterval(timer);
   }, [active]);
+  async function submitTest() {
+    setBusy(true);
+    setError("");
+    try {
+      return await queue(async () => {
+        if (!(await save())) return false;
+        const attempt = live.current?.attempt;
+        if (!attempt) return false;
+        if (!attempt.submittedAt)
+          accept(await request("/" + attempt.id + "/submit", "POST"));
+        return true;
+      });
+    } catch (e) {
+      fail(e);
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
   return {
     view,
     draft,
@@ -252,6 +274,7 @@ export function useWritten() {
     go,
     start,
     flush: () => queue(save),
+    submitTest,
     retry: () =>
       queue(async () => {
         setError("");
