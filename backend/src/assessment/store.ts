@@ -48,10 +48,14 @@ export async function startAttempt(studentId:string,setId:SetId){
     if(!campaign)throw new ExamError(409,"This assessment window is closed or has not been prepared.");
     const memory={} as Attempt["memory"];
     for(const type of types){
-      const pool=await stimuli().find({type,active:true,status:"available"},{session}).toArray();
+      let pool=await stimuli().find({type,active:true,status:"available"},{session}).toArray();
+      if(!pool.length && process.env.MEMORY_POOL_EXHAUSTION==="new_cycle"){
+        await stimuli().updateMany({type,active:true},{$inc:{cycle:1},$set:{status:"available"},$unset:{attemptId:"",assignedAt:"",exposedAt:""}},{session});
+        pool=await stimuli().find({type,active:true,status:"available"},{session}).toArray();
+      }
       const choice=shuffle(pool)[0];if(!choice)throw new ExamError(503,"Memory materials are exhausted. No attempt or timer has started. Please contact the administrator.");
       await stimuli().updateOne({_id:choice._id,status:"available"},{$set:{status:"reserved",attemptId:id,assignedAt:Date.now()},$inc:{usageCount:1}},{session});
-      memory[type]={stimulusId:choice._id,value:choice.value,visits:[]};
+      memory[type]={stimulusId:choice._id,cycle:choice.cycle,value:choice.value,visits:[]};
     }
     const startedAt=Date.now();
     const a:Attempt={_id:id,...query,setId,bankVersion,startedAt,expiresAt:startedAt+duration,showAnswers:process.env.SHOW_PROTOTYPE_ANSWERS!=="false",status:"in_progress",order:sequence(qs),options:Object.fromEntries(qs.map(q=>[q.id,shuffle(Object.keys(q.options))])),responses:{},index:0,revision:0,memory};

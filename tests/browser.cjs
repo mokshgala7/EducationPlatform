@@ -87,11 +87,11 @@ async function main() {
     await page.getByRole("link", { name: "Proceed to Stage 2" }).click();
     await page.reload();
     await page
-      .getByRole("heading", { name: "Assessment under development" })
+      .getByRole("heading", { name: "Aptitude and Behavioural Assessment" })
       .waitFor();
     assert.deepEqual(pageErrors, []);
     console.log(
-      "PASS: keyboard focus and toggling, inline validation, four viewport widths, mobile stacking, hidden fields, failure retention, real submission, result and refreshed Stage 2 route.",
+      "PASS: keyboard focus and toggling, inline validation, four viewport widths, mobile stacking, hidden fields, failure retention, real submission, result and refreshed Stage 2 instructions.",
     );
   } finally {
     await browser.close();

@@ -3,7 +3,7 @@ import {blankResponse, blueprint, type Detail, type Item, type Memory, type Qual
 export const bankVersion="r003-recall-v1";
 export const duration=25*60*1000;
 export interface Question {id:string;setId:string;category:string;marks:number;difficulty:string;stem:string;kind:string;options:Record<string,string>;correct:string;explanation:string;visual:string|null;memory:Memory|null}
-export interface Exposure {value:string;stimulusId:string;start?:number;end?:number;visits:number[]}
+export interface Exposure {value:string;stimulusId:string;cycle?:number;start?:number;end?:number;visits:number[]}
 export interface Attempt {
   _id:string;studentId:string;cohort:string;setId:SetId;bankVersion:string;showAnswers:boolean;
   order:string[];options:Record<string,string[]>;responses:Record<string,ResponseState>;
