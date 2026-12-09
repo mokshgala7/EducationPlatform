@@ -33,7 +33,7 @@ const action = z.discriminatedUnion("action", [
         .object({
           answer: z.string().max(300),
           marked: z.boolean(),
-          eliminated: z.array(z.string().max(2)).max(6),
+          eliminated: z.array(z.string().max(12)).max(6),
         })
         .strict(),
     })
@@ -158,6 +158,15 @@ export function examRoutes(mode: string, version: string) {
     if (!parsed.success) throw new ExamError(422, "Choose Set A, B or C.");
     const a = await startAttempt(res.locals.studentId, parsed.data.setId);
     res.json(await present(res.locals.student, a));
+  });
+  router.post("/:id/submit", async (req, res) => {
+    const attempt = await attempts().findOne({
+      _id: req.params.id,
+      studentId: res.locals.studentId,
+      cohort: cohortId(),
+    });
+    if (!attempt) throw new ExamError(404, "Attempt unavailable.");
+    res.json(await present(res.locals.student, await finalise(attempt, true)));
   });
   router.patch("/:id", async (req, res) => {
     const parsed = action.safeParse(req.body);

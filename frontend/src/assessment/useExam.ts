@@ -128,7 +128,8 @@ export function useExam() {
             d.id === v.attempt.questions[v.attempt.index].id
           ) {
             store(d);
-            setError("Unsaved response recovered. Retry save to confirm it.");
+            clearTimeout(debounce.current);
+            debounce.current = setTimeout(() => void queue(save), 0);
           } else sessionStorage.removeItem("exam-draft-" + v.attempt.id);
         }
       }
@@ -242,6 +243,25 @@ export function useExam() {
       setBusy(false);
     }
   }
+  async function submitTest() {
+    setBusy(true);
+    try {
+      return await queue(async () => {
+        if (!(await save())) return false;
+        const view = latest.current;
+        if (view?.stage === "result") return true;
+        if (!view?.attempt) return false;
+        accept(await call("/" + view.attempt.id + "/submit", "POST"));
+        setError("");
+        return true;
+      });
+    } catch (e) {
+      fail(e);
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
   return {
     view,
     error,
@@ -262,5 +282,6 @@ export function useExam() {
         }
       }),
     flush: () => queue(save),
+    submitTest,
   };
 }

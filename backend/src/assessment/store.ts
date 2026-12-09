@@ -7,6 +7,7 @@ import { resolve } from "node:path";
 import {
   bankVersion,
   duration,
+  optionId,
   initialQualification,
   ranks,
   score,
@@ -243,7 +244,7 @@ export async function startAttempt(studentId: string, setId: SetId) {
         status: "in_progress",
         order: sequence(qs),
         options: Object.fromEntries(
-          qs.map((q) => [q.id, shuffle(Object.keys(q.options))]),
+          qs.map((q) => [q.id, shuffle(Object.keys(q.options).map(optionId))]),
         ),
         responses: {},
         index: 0,
@@ -268,8 +269,9 @@ export async function startAttempt(studentId: string, setId: SetId) {
   if (!a) throw new ExamError(409, "Could not start the attempt. Retry.");
   return a;
 }
-export async function finalise(a: Attempt) {
-  if (a.status === "submitted" || a.expiresAt > Date.now()) return a;
+export async function finalise(a: Attempt, manual = false) {
+  if (a.status === "submitted" || (!manual && a.expiresAt > Date.now()))
+    return a;
   const qs = await bankFor(a.bankVersion, a.setId);
   await mongoose.connection.transaction(async (session) => {
     const current = await attempts().findOne({ _id: a._id }, { session });
@@ -288,7 +290,7 @@ export async function finalise(a: Attempt) {
     if (campaign.mode === "threshold") qualification.finalisedAt = Date.now();
     const update = {
       status: "submitted" as const,
-      submittedAt: current.expiresAt,
+      submittedAt: Math.min(current.expiresAt, Date.now()),
       result,
       qualification,
     };

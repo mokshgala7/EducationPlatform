@@ -93,6 +93,14 @@ for (const set of ["A", "B", "C"])
         score.categories.reduce((s, c) => s + c.earned, 0),
         1500,
       );
+      for(const q of qs.filter(q=>q.kind==="mcq")){
+        a.options[q.id]=a.options[q.id].map(domain.optionId);
+        a.responses[q.id].answer=domain.optionId(q.correct);
+        const item=domain.publicItem(q,a,true);
+        const index=a.options[q.id].indexOf(domain.optionId(q.correct));
+        assert.ok(item.hint.answer.startsWith(String.fromCharCode(65+index)+" — "));
+      }
+      assert.equal(domain.score(a,qs).total,1500);
       a.responses[a.order[34]].answer = "12345";
       a.responses[a.order[45]].answer = "latern";
       assert.equal(domain.score(a, qs).total, 1420);
@@ -166,7 +174,22 @@ test(
     ]);
     assert.equal(one.attempt.id, dup.attempt.id);
     assert.equal(one.attempt.setId, dup.attempt.setId);
-    assert.equal(one.attempt.expiresAt - one.attempt.startedAt, 1500000);
+    assert.equal(one.attempt.expiresAt - one.attempt.startedAt, 2100000);
+    const legacyExpiry = one.attempt.startedAt + 25 * 60 * 1000;
+    await store
+      .attempts()
+      .updateOne(
+        { _id: one.attempt.id },
+        { $set: { expiresAt: legacyExpiry } },
+      );
+    const resumed = (await send(k, path + "/session")).attempt;
+    assert.equal(resumed.expiresAt, legacyExpiry);
+    assert.deepEqual(resumed.questions, one.attempt.questions);
+    assert.ok(
+      resumed.questions
+        .filter((q) => q.kind === "mcq")
+        .every((q) => q.options.every((o) => /^opt_[a-f]$/.test(o.id))),
+    );
     assert.equal(await store.attempts().countDocuments(), 2);
     const id = one.attempt.id,
       doc = await store.attempts().findOne({ _id: id }),
@@ -260,6 +283,15 @@ test(
         .countDocuments({ type: "number", status: "reserved" }),
       1,
     );
+    const submitPath = path + "/" + other.attempt.id + "/submit";
+    assert.equal((await send(k, submitPath, "POST")).status, 404);
+    const [manual, replay] = await Promise.all([
+      send(k2, submitPath, "POST"),
+      send(k2, submitPath, "POST"),
+    ]);
+    assert.equal(manual.stage, "result");
+    assert.ok(manual.attempt.submittedAt < manual.attempt.expiresAt);
+    assert.deepEqual(manual.attempt, replay.attempt);
     await store
       .attempts()
       .updateMany({}, { $set: { expiresAt: Date.now() - 1000 } });
@@ -274,6 +306,10 @@ test(
     const end = await send(k, path + "/session");
     assert.deepEqual(end.attempt.result, late.attempt.result);
     assert.equal(end.attempt.qualification.status, "pending");
+    assert.equal(
+      (await send(k, "/stage3/start", "POST", { setId: "A" })).status,
+      403,
+    );
     await store.closeCohort();
     assert.equal(
       (await send(k, path + "/session")).attempt.qualification.status,
@@ -283,5 +319,80 @@ test(
       (await send(k2, path + "/session")).attempt.qualification.status,
       "not_qualified",
     );
+    if (fs.existsSync("backend/private/stage3.json")) {
+      const { cases, seedStage3 } = require("../backend/dist/stage3/bank");
+      const s3 = require("../backend/dist/stage3/store");
+      const { recordEvaluation } = require("../backend/dist/stage3/evaluation");
+      await s3.initStage3();
+      await seedStage3();
+      await seedStage3();
+      assert.equal(await cases().countDocuments(), 9);
+      process.env.SHOW_PROTOTYPE_ANSWERS = "false";
+      const [first, second] = await Promise.all(
+        ["B", "C"].map((setId) => send(k, "/stage3/start", "POST", { setId })),
+      );
+      const a = first.attempt;
+      assert.equal(a.id, second.attempt.id);
+      assert.equal(a.setId, second.attempt.setId);
+      assert.equal(a.expiresAt - a.startedAt, 1200000);
+      assert.equal(
+        a.questions.reduce((s, q) => s + q.marks, 0),
+        1500,
+      );
+      assert.ok(a.questions.every((q) => !q.reference && !q.difficulty));
+      const answer = "  Preserve   cash.  —  Plan carefully.\n";
+      const change = {
+        action: "save",
+        id: a.questions[0].id,
+        revision: a.revision,
+        text: answer,
+        marked: true,
+      };
+      const path3 = "/stage3/" + a.id;
+      assert.equal((await send(k2, path3, "PATCH", change)).status, 403);
+      const edit = await send(k, path3, "PATCH", change);
+      assert.deepEqual(edit.attempt.responses[change.id], {
+        text: answer,
+        words: 4,
+        marked: true,
+      });
+      assert.equal((await send(k, path3, "PATCH", change)).status, 409);
+      assert.equal((await send(k, path3 + "/submit", "POST", {})).status, 404);
+      await s3
+        .written()
+        .updateOne({ _id: a.id }, { $set: { expiresAt: Date.now() - 1 } });
+      await Promise.all([s3.sweepStage3(), s3.sweepStage3()]);
+      const report = (
+        await send(k, path3, "PATCH", {
+          ...change,
+          revision: edit.attempt.revision,
+          text: "Late answer",
+        })
+      ).attempt;
+      assert.equal(report.responses[change.id].text, answer);
+      assert.equal(report.evaluation.totalMarks, null);
+      assert.deepEqual(
+        report.evaluation.lines.map((q) => q.marks),
+        [null, 0, 0],
+      );
+      assert.ok(report.questions[0].reference.model);
+      const marking = {
+        attemptId: a.id,
+        method: "internal fixture",
+        lines: [{ questionId: change.id, marks: [90, 60, 60, 60, 30] }],
+      };
+      await assert.rejects(() =>
+        recordEvaluation({
+          ...marking,
+          lines: [{ ...marking.lines[0], marks: [91, 60, 60, 60, 30] }],
+        }),
+      );
+      await recordEvaluation(marking);
+      assert.equal(
+        (await send(k, "/stage3/session")).attempt.evaluation.totalMarks,
+        300,
+      );
+      assert.equal((await send(k, path + "/session")).attempt.result.total, 40);
+    }
   },
 );

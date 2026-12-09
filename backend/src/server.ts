@@ -1,3 +1,4 @@
+import {initStage3,sweepStage3} from "./stage3/store";
 import {initStorage,sweep} from "./assessment/store";
 import "dotenv/config";
 import mongoose from "mongoose";
@@ -22,11 +23,12 @@ async function start() {
   await mongoose.connect(MONGODB_URI, { serverSelectionTimeoutMS: 5000 });
   await Student.init();
   await initStorage();
+  await initStage3();
   let sweeping=false;
   async function reconcile(){
     if(sweeping)return;
     sweeping=true;
-    try{await sweep();}catch{console.error("Assessment expiration reconciliation will retry.");}
+    try{await Promise.all([sweep(),sweepStage3()]);}catch{console.error("Assessment expiration reconciliation will retry.");}
     finally{sweeping=false;}
   }
   void reconcile();

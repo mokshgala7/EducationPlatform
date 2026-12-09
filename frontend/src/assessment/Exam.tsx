@@ -12,7 +12,7 @@ import { useExam } from "./useExam";
 import { Diagram, Report } from "./Report";
 import "./exam.css";
 
-function Modal({
+export function Modal({
   title,
   children,
   close,
@@ -83,7 +83,7 @@ function Rules() {
     <ul className="rules">
       <li>Choose one set of 50 questions. The maximum score is 1,500 marks.</li>
       <li>
-        The server randomises your questions. You have 25 minutes, including two
+        The server randomises your questions. You have 35 minutes, including two
         four-second memory displays. The timer cannot be paused or restarted.
       </li>
       <li>
@@ -98,8 +98,8 @@ function Rules() {
         Work independently. Stay in this tab and avoid external assistance.
       </li>
       <li>
-        The assessment submits automatically at zero. Only responses saved
-        before the deadline count.
+        Submit from Check Your Work when ready or wait for automatic submission
+        at zero. Only responses saved before the deadline count.
       </li>
     </ul>
   );
@@ -190,7 +190,7 @@ function Intro({
           >
             <p>
               Once you confirm your question set, your selection cannot be
-              changed and the 25-minute assessment timer will begin. The timer
+              changed and the 35-minute assessment timer will begin. The timer
               cannot be paused or restarted.
             </p>
             <button
@@ -216,6 +216,7 @@ export default function Exam() {
     location = useLocation(),
     a = view?.attempt;
   const review = location.pathname.includes("/review/");
+  const [confirmSubmit, setConfirmSubmit] = useState(false);
   const [modal, setModal] = useState<"directions" | "questions" | null>(null);
   const [hidden, setHidden] = useState(
       () => sessionStorage.getItem("exam-hide-time") === "yes",
@@ -232,7 +233,7 @@ export default function Exam() {
     sessionStorage.setItem("exam-split", String(value));
   }
   useEffect(() => {
-    if (!view || location.pathname === "/stage3") return;
+    if (!view) return;
     const path =
       view.stage === "instructions"
         ? "/stage-2/instructions"
@@ -257,21 +258,6 @@ export default function Exam() {
       <main className="exam exam-document">
         {feedback || "Checking assessment access…"}
       </main>
-    );
-  if (location.pathname === "/stage3")
-    return view.stage === "result" &&
-      a?.qualification?.status === "qualified" ? (
-      <div className="exam">
-        <InstitutionalHeader />
-        <main className="exam-document">
-          <p className="eyebrow">Stage 3</p>
-          <h1>Further screening</h1>
-          <p>This stage is under development.</p>
-          <button onClick={() => nav("/stage-2")}>Return to report</button>
-        </main>
-      </div>
-    ) : (
-      <Navigate to="/stage-2" replace />
     );
   if (view.stage === "instructions")
     return (
@@ -396,17 +382,53 @@ export default function Exam() {
             <p>
               You may review your answers and return to any available question
               before the assessment time expires. Unanswered questions are
-              permitted. Your assessment will be submitted automatically when
-              the timer reaches zero.
+              permitted. You can submit now or let the timer submit
+              automatically.
             </p>
             <p>
               <strong>50 questions</strong> · {answered} answered ·{" "}
               {50 - answered} unanswered · {marked} marked for review
             </p>
             {grid}
-            <button onClick={() => nav("/stage-2/assessment/" + a.id)}>
-              Return to assessment
-            </button>
+            <div className="review-actions">
+              <button
+                disabled={busy}
+                onClick={() => nav("/stage-2/assessment/" + a.id)}
+              >
+                Return to assessment
+              </button>
+              <button
+                className="dark-btn"
+                disabled={disabled}
+                onClick={() => setConfirmSubmit(true)}
+              >
+                Submit Test
+              </button>
+            </div>
+            {confirmSubmit && (
+              <Modal
+                title="Submit your test?"
+                close={() => {
+                  if (!busy) setConfirmSubmit(false);
+                }}
+              >
+                <p>
+                  Your attempt will end immediately and your answers will be
+                  scored. You won’t be able to make any more changes.
+                </p>
+                {answered < 50 && <p>Unanswered questions: {50 - answered}.</p>}
+                {exam.error && <p role="alert">{exam.error}</p>}
+                <button
+                  className="dark-btn"
+                  disabled={busy || remaining === 0}
+                  onClick={async () => {
+                    if (await exam.submitTest()) setConfirmSubmit(false);
+                  }}
+                >
+                  {busy ? "Submitting…" : "Submit Test"}
+                </button>
+              </Modal>
+            )}
           </section>
         </main>
       ) : (

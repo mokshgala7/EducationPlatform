@@ -5,7 +5,7 @@ export function Diagram({ item, option }: { item: Item; option?: string }) {
   const [zoom, setZoom] = useState(false);
   if (!item.visual || (option && !/-(002|007)$/.test(item.visual))) return null;
   const src =
-    "/assets/assessment/" + item.visual + (option ? "-" + option : "") + ".svg";
+    "/assets/assessment/" + item.visual + (option ? "-" + option.replace(/^opt_/, "").toUpperCase() : "") + ".svg";
   const alt = option ? "Tile pattern" : "Question diagram";
   if (option) return <img className="option-diagram" src={src} alt={alt} />;
   return (
@@ -54,6 +54,10 @@ export function Report({ view }: { view: ExamView }) {
       window.removeEventListener("afterprint", restore);
     };
   }, []);
+  const seconds = Math.max(
+    0,
+    Math.floor((a.submittedAt! - a.startedAt) / 1000),
+  );
   const pct = (n: number, max: number) => ((100 * n) / max).toFixed(2) + "%";
   return (
     <main className="exam-document report">
@@ -67,8 +71,8 @@ export function Report({ view }: { view: ExamView }) {
       <p className="metadata">
         Attempt {a.id}
         <br />
-        Completed {new Date(a.submittedAt!).toLocaleString()} · Time taken: 25
-        minutes
+        Completed {new Date(a.submittedAt!).toLocaleString()} · Time taken:{" "}
+        {Math.floor(seconds / 60)} min {seconds % 60} sec
       </p>
       {a.showAnswers && (
         <p className="exam-note">

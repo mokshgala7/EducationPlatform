@@ -28,7 +28,7 @@ const schema = new mongoose.Schema(
       undergraduate: degree,
       mba: degree,
     },
-    screening: { stage1, stage2: {attemptId:String,status:String,marks:Number,qualification:String,canProceedToStage3:Boolean} },
+    screening: { stage1, stage2: {attemptId:String,status:String,marks:Number,qualification:String,canProceedToStage3:Boolean}, stage3:{attemptId:String,status:String,submittedAt:Date,evaluationStatus:String,marks:Number} },
     currentStage: Number,
   },
   { timestamps: true, bufferCommands: false },

@@ -113,7 +113,7 @@ async function main() {
     });
     assert.ok(
       (await page.locator("time").innerText()).startsWith(before.slice(0, 2)) ||
-        (await page.locator("time").innerText()).startsWith("24"),
+        (await page.locator("time").innerText()).startsWith("34"),
     );
     await click("Directions");
     await page.getByRole("dialog").waitFor();
@@ -156,8 +156,24 @@ async function main() {
     assert.equal(await opt.nth(1).getAttribute("aria-pressed"), "false");
     await patch(() => opt.nth(2).click());
     await patch(() => click("Mark for Review"));
+    await patch(() => click("Eliminate A"));
+    const timerSeconds = async () =>
+      (await page.locator("time").innerText())
+        .split(":")
+        .map(Number)
+        .reduce((sum, part) => sum * 60 + part, 0);
+    const timeBeforeReload = await timerSeconds();
+    await page.waitForFunction((before) => {
+      const time = document.querySelector("time")?.textContent;
+      if (!time) return false;
+      const [m, s] = time.split(":").map(Number);
+      return m * 60 + s < before;
+    }, timeBeforeReload);
     await page.reload();
     await page.locator(".option[aria-pressed=true]").waitFor();
+    assert.ok(await opt.nth(0).isDisabled());
+    assert.equal(await current(), vindex);
+    assert.ok((await timerSeconds()) < timeBeforeReload);
     assert.equal(
       await page
         .getByRole("button", { name: "Mark for Review" })
@@ -179,14 +195,41 @@ async function main() {
     await page.reload();
     await input.waitFor();
     assert.equal(await input.inputValue(), "85");
+    await page.route("**/stage2/exam/*", (route) =>
+      route.request().method() === "PATCH"
+        ? route.abort("connectionrefused")
+        : route.continue(),
+    );
+    await input.fill("850");
+    await page.getByRole("alert").waitFor();
+    await page.unroute("**/stage2/exam/*");
+    await page.reload();
+    await page.waitForFunction(
+      () => document.querySelector(".typed input")?.value === "850",
+    );
+    await page.getByText("Prototype · Saved", { exact: true }).waitFor();
     await jump(vindex);
     for (const width of [1366, 1024, 768, 390, 320]) {
       await page.setViewportSize({ width, height: 768 });
-      if(width===390){await page.reload();await page.locator(".stem-diagram").waitFor();}
-      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
-      assert.ok(await page.locator(".exam-footer>.dark-btn").evaluate(el=>{
-        const b=el.getBoundingClientRect();return el.contains(document.elementFromPoint(b.x+b.width/2,b.y+b.height/2));
-      }),"footer control obscured at "+width);
+      if (width === 390) {
+        await page.reload();
+        await page.locator(".stem-diagram").waitFor();
+      }
+      await page.evaluate(
+        () =>
+          new Promise((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(resolve)),
+          ),
+      );
+      assert.ok(
+        await page.locator(".exam-footer>.dark-btn").evaluate((el) => {
+          const b = el.getBoundingClientRect();
+          return el.contains(
+            document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2),
+          );
+        }),
+        "footer control obscured at " + width,
+      );
       assert.ok(
         await page.evaluate(
           () => document.documentElement.scrollWidth <= innerWidth,
@@ -225,18 +268,123 @@ async function main() {
     await page.getByRole("heading", { name: "Check Your Work" }).waitFor();
     await page.reload();
     await page.getByRole("heading", { name: "Check Your Work" }).waitFor();
-    // Advance the private test deadline; production exposes no timer override.
-    await store
-      .attempts()
-      .updateOne({ _id: doc._id }, { $set: { expiresAt: Date.now() + 1400 } });
-    await page.reload();
+    if (process.env.TEST_MANUAL_SUBMISSION === "true") {
+      await click("Submit Test");
+      const confirmation = page.getByRole("dialog", {
+        name: "Submit your test?",
+      });
+      await confirmation.getByText(/Unanswered questions/).waitFor();
+      await confirmation.getByRole("button", { name: "Close dialog" }).click();
+      await page.getByRole("heading", { name: "Check Your Work" }).waitFor();
+      await click("Submit Test");
+      await confirmation.getByRole("button", { name: "Submit Test" }).click();
+      await page.getByRole("heading", { name: "Assessment report" }).waitFor();
+      const saved = await store.attempts().findOne({ _id: doc._id });
+      assert.equal(saved.status, "submitted");
+      assert.ok(saved.submittedAt < saved.expiresAt);
+      assert.equal(saved.result.answered, 2);
+      await page.reload();
+    } else {
+      // Advance the private test deadline; production exposes no timer override.
+      await store
+        .attempts()
+        .updateOne(
+          { _id: doc._id },
+          { $set: { expiresAt: Date.now() + 1400 } },
+        );
+      await page.reload();
+    }
     await page.getByRole("heading", { name: "Assessment report" }).waitFor();
     assert.equal(await page.locator(".report details").count(), 50);
     assert.equal(await page.locator(".report progress").count(), 8);
     assert.ok(await page.getByText(/Demonstration result/).isVisible());
+    if (process.env.TEST_STAGE3 === "true") {
+      await page.setViewportSize({ width: 1366, height: 768 });
+      const stage3 = require("../backend/dist/stage3/store");
+      await stage3.initStage3();
+      await require("../backend/dist/stage3/bank").seedStage3();
+      // Isolated fixture grants qualification; the API authorization still runs normally.
+      await store
+        .attempts()
+        .updateOne(
+          { _id: doc._id },
+          { $set: { "qualification.status": "qualified" } },
+        );
+      await page.reload();
+      await page.getByRole("link", { name: "Proceed to Stage 3" }).click();
+      await page.getByRole("heading", { name: "Marking scheme" }).waitFor();
+      for (const s of ["A", "C", "B"])
+        await page.getByLabel("Set " + s, { exact: true }).check();
+      await click("Confirm & Start Assessment");
+      await click("Start assessment");
+      await page
+        .getByRole("heading", { name: "Financial learning material" })
+        .waitFor();
+      assert.ok(
+        (await page.locator("time").innerText()).match(/^(20:00|19:5[0-9])$/),
+      );
+      assert.equal(await page.locator(".stage3-theory article").count(), 3);
+      await page.getByRole("separator").focus();
+      await page.keyboard.press("ArrowRight");
+      assert.equal(
+        await page.getByRole("separator").getAttribute("aria-valuenow"),
+        "52",
+      );
+      await click("Hide");
+      await click("Show");
+      const textarea = page.getByLabel("Your written response");
+      const answer = "  Preserve cash and compare costs.\n";
+      await textarea.fill(answer);
+      await page.getByText(/5 words \/ Minimum 100/).waitFor();
+      await click("Mark for Review");
+      await page.reload();
+      await textarea.waitFor();
+      await page.waitForFunction((value)=>document.querySelector("textarea")?.value===value,answer);
+      await page.getByRole("button",{name:"Mark for Review", pressed:true}).waitFor();
+      assert.equal(await textarea.inputValue(), answer);
+      assert.equal(
+        await page
+          .getByRole("button", { name: "Mark for Review" })
+          .getAttribute("aria-pressed"),
+        "true",
+      );
+      await click("Question 1 of 3");
+      await click("Go to Review Page");
+      await page.getByRole("heading", { name: "Check Your Work" }).waitFor();
+      assert.equal(
+        await page.getByRole("button", { name: "Submit Test" }).count(),
+        0,
+      );
+      await page.setViewportSize({ width: 390, height: 768 });
+      assert.ok(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+      );
+      const saved = await stage3.written().findOne({});
+      assert.equal(saved.setId, "B");
+      await stage3
+        .written()
+        .updateOne(
+          { _id: saved._id },
+          { $set: { expiresAt: Date.now() + 1000 } },
+        );
+      await page.reload();
+      await page
+        .getByRole("heading", { name: "Stage 3 Assessment Completed" })
+        .waitFor();
+      await page.getByRole("heading", { name: "Evaluation Pending" }).waitFor();
+      assert.equal(
+        (await stage3.written().findOne({ _id: saved._id })).responses.B1.text,
+        answer,
+      );
+      console.log(
+        "PASS: Stage 3 case material, writing, reload, review, timed completion and pending evaluation.",
+      );
+    }
     assert.deepEqual(errors, []);
     console.log(
-      "PASS: Stage 1 gate, all set controls, memory overlays, timer, saved answers, elimination, review, keyboard resize, refreshed routes, five display widths, loaded diagrams and automatic report.",
+      "PASS: Stage 1 gate, all set controls, memory overlays, timer, saved answers, elimination, review, keyboard resize, refreshed routes, five display widths, loaded diagrams and final report.",
     );
   } catch (e) {
     if (page)

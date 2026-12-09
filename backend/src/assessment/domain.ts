@@ -11,7 +11,11 @@ import {
   type SetId,
 } from "@bfsi/validation";
 export const bankVersion = "r003-recall-v1";
-export const duration = 25 * 60 * 1000;
+import { STAGE_2_DURATION_SECONDS } from "@bfsi/validation";
+export const duration = STAGE_2_DURATION_SECONDS * 1000;
+export const optionId = (sourceKey: string) => "opt_" + sourceKey.toLowerCase();
+const optionSource = (id: string) =>
+  id.startsWith("opt_") ? id.slice(4).toUpperCase() : id;
 export interface Question {
   id: string;
   setId: string;
@@ -112,9 +116,9 @@ export function publicItem(q: Question, a: Attempt, hints: boolean): Item {
   const options = order.map((id, i) => ({
     id,
     text:
-      q.visual && q.options[id].startsWith("Tile ")
+      q.visual && q.options[optionSource(id)].startsWith("Tile ")
         ? "Tile " + String.fromCharCode(65 + i)
-        : q.options[id],
+        : q.options[optionSource(id)],
   }));
   return {
     id: q.id,
@@ -127,12 +131,17 @@ export function publicItem(q: Question, a: Attempt, hints: boolean): Item {
     ...(hints && !q.memory
       ? {
           hint: {
-            answer: answerLabel(q.correct, options),
+            answer: answerLabel(keyFor(q, a), options),
             explanation: q.explanation,
           },
         }
       : {}),
   };
+}
+function keyFor(q: Question, a: Attempt) {
+  return q.kind === "mcq" && a.options[q.id].includes(optionId(q.correct))
+    ? optionId(q.correct)
+    : q.correct;
 }
 function answerLabel(value: string, options: Item["options"]) {
   const i = options.findIndex((o) => o.id === value);
@@ -152,7 +161,7 @@ export function score(a: Attempt, qs: Question[]): Score {
   const details: Detail[] = a.order.map((id) => {
     const q = qs.find((x) => x.id === id)!;
     const value = (a.responses[id] ?? blankResponse()).answer.trim();
-    const key = q.memory ? a.memory[q.memory].value : q.correct;
+    const key = q.memory ? a.memory[q.memory].value : keyFor(q, a);
     const right =
       value !== "" &&
       (q.memory === "word"

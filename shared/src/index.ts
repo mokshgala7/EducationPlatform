@@ -63,3 +63,4 @@ export const submission = z
   });
 export type Submission = z.infer<typeof submission>;
 export * from "./assessment";
+export * from "./stage3";

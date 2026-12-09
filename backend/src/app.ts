@@ -1,3 +1,4 @@
+import {stage3Routes} from "./stage3/routes";
 import {examRoutes} from "./assessment/routes";
 import {ExamError} from "./assessment/store";
 import express, { type ErrorRequestHandler } from "express";
@@ -18,7 +19,9 @@ export function createApp(
 ) {
   const app = express();
   app.set("trust proxy", proxyHops);
-  app.use(helmet(), cors({ origin: origins }), express.json({ limit: "8kb" }));
+  app.use(helmet(), cors({ origin: origins }));
+  app.use("/api/v1/stage3", express.json({limit:"128kb"}), stage3Routes());
+  app.use(express.json({limit:"8kb"}));
   const version = config.mode === "academic" ? config.rules.version : "prototype-ug-2";
   app.use("/api/v1/stage2/exam",examRoutes(config.mode,version));
   app.get("/api/v1/stage1/requirements", (_req, res) => {

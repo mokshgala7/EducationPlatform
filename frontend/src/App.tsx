@@ -1,3 +1,4 @@
+import Stage3 from "./assessment/Stage3";
 import Exam from "./assessment/Exam";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -352,7 +353,7 @@ export default function App() {
       <ScrollTop />
       <Routes>
         <Route path="/" element={<><InstitutionalHeader/><Stage1/></>} />
-        <Route path="/stage-2/*" element={<Exam />} /><Route path="/stage3" element={<Exam />} />
+        <Route path="/stage-2/*" element={<Exam />} /><Route path="/stage3" element={<Stage3 />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>

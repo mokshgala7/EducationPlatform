@@ -1,6 +1,6 @@
 # Kunal Sir's Educational Platform
 
-Stage 1 collects student details and records a server-issued screening decision. Use fictional data in this unauthenticated prototype. The supplied college crest is in `frontend/public/assets`. Stage 2 provides a 25-minute assessment and server-scored report. Stage 3 is a placeholder for qualifying students.
+Stage 1 collects student details and records a server-issued screening decision. Use fictional data in this unauthenticated prototype. The supplied college crest is in `frontend/public/assets`. Stage 2 provides a 35-minute assessment and server-scored report. Stage 3 gives qualifying students a 20-minute applied financial learning assessment with written case responses.
 
 ## Run locally
 
@@ -87,6 +87,8 @@ The database integration test creates and removes a randomly named test database
 
 Both production builds and all 29 Node tests passed with the imported bank and an isolated MongoDB replica set. The Stage 2 browser test exercises the complete flow with a fictional student, including the undergraduate gate, both timed exposures, question controls, review, refresh recovery, and automatic scoring. It checks horizontal overflow and panel/footer boundaries at widths of 320, 390, 768, 1024 and 1366 pixels. Its expiry fixture shortens only the deadline of its private test record. For full coverage, supply the private bank and the local test URI. Tests requiring absent inputs are reported as skipped.
 
+To include the Stage 3 browser flow, add `TEST_STAGE3=true TEST_MANUAL_SUBMISSION=true` to the browser command and seed with both local bank files available. The browser fixture grants its test student Stage 2 qualification only inside the disposable database.
+
 The local API has connected to Atlas. Vercel and Render production deployments require their respective environment variables and provider-side verification.
 
 ## Stage 2 deployment
@@ -103,8 +105,25 @@ npm run seed:assessment -w backend
 
 The seed validates all three sets and leaves existing questions, attempts and reservations intact. Public Git contains the importer and scalable diagrams. It excludes the evaluator PDF, generated bank, database exports, local environment files and credentials. Keep the seed input private.
 
-`SHOW_PROTOTYPE_ANSWERS` defaults to true and is captured at attempt creation. Set it to false before starting a cohort whose active questions should omit answers. The timer is 25 minutes, with no early submission. A 15-second reconciliation sweep and on-access checking finalise expired work. During a Render cold stop, expiration remains authoritative and finalisation resumes at wake-up.
+`SHOW_PROTOTYPE_ANSWERS` defaults to true and is captured at attempt creation. Set it to false before starting a cohort whose active questions should omit answers. The timer is 35 minutes. Students may also submit early from Check Your Work. A 15-second reconciliation sweep and on-access checking finalise expired work. During a Render cold stop, expiration remains authoritative and finalisation resumes at wake-up.
 
 A cohort captures its policy at seed time. Use a fresh `ASSESSMENT_COHORT` when changing campaign or policy. `QUALIFICATION_MODE=threshold` uses an inclusive 1,125-mark minimum. `top_n` uses `TOP_N_LIMIT` (default 200). Run `npm run close:cohort -w backend` with the intended campaign configuration to close admissions. If timers are running, repeat after they expire. Boundary ties stay pending for administrator review. Independent banks of 100 numbers and 100 words are allocated without replacement. Exhaustion blocks new starts; expand the pool with additional unique available records before admitting more students. Explicitly setting `MEMORY_POOL_EXHAUSTION=new_cycle` permits reuse after all active entries of a type have been allocated. The original value and cycle stay on each attempt.
 
 Sessions use an opaque browser key, whose hash is stored server-side. The key persists in this browser profile for assessment recovery. Use fictional data and a separate browser profile per demo student on shared devices.
+
+## Stage 3 content and evaluation
+
+Copy the supplied question JSON to `backend/private/stage3.json`. That path is ignored by Git.
+
+```sh
+npm run build
+npm run seed:stage3 -w backend
+```
+
+The seed validates all nine cases and creates versioned questions, including the rubric and alternative-answer guidance. Each set contains three cases and 1,500 available marks. The supplied JSON was checked against the corresponding PDF for every case stem, theory paragraph, model answer, expected elements and explanation. The PDF and JSON agree on the duration and per-case marks. Stage 3 unlocks only for a confirmed Stage 2 qualification. Set selection is independent of Stage 2. `STAGE3_SET_POLICY=random` enables server assignment for future starts. Existing attempts keep their set and deadline.
+
+The 100-word minimum is advisory. The deadline submits stored responses automatically. The evaluation status remains pending, and answered items have null marks until graded. Model answers are only included in active data when `SHOW_PROTOTYPE_ANSWERS` is enabled. The submitted report includes reference material. No combined selection score is assigned.
+
+An authorized operator can load a privately stored external evaluation using `npm run evaluate:stage3 -w backend -- /path/to/evaluation.json`. The file contains `attemptId`, `method`, and `lines`, each with `questionId` and `marks` (five criterion marks in rubric order). Each line may include `feedback`. Top-level `feedback`, `strengths`, and `improvements` are optional. The command validates per-criterion ceilings, evaluates each answered case once, and persists the assessment and student summary atomically. There is no public score-editing endpoint.
+
+New Stage 2 attempts last 35 minutes. Existing deadlines and historical option IDs are preserved. New attempts store stable option IDs independently of displayed letters. The private question bank and URI are excluded from Git.

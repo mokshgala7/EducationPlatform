@@ -5,6 +5,8 @@
     "build": "tsc",
     "start": "node dist/server.js",
     "dev": "tsx watch src/server.ts",
+    "seed:stage3": "node dist/assessment/manage.js seed-stage3",
+    "evaluate:stage3": "node dist/assessment/manage.js evaluate-stage3",
     "seed:assessment": "node dist/assessment/manage.js seed",
     "close:cohort": "node dist/assessment/manage.js close",
     "sweep:assessment": "node dist/assessment/manage.js sweep"

@@ -156,7 +156,7 @@
   margin: 0;
 }
 .exam-modal button:not(.dark-btn),
-.review-body > section > button,
+.review-actions > button:not(.dark-btn),
 .exam-diagram button,
 .question-material figure button,
 .report .print-btn,
@@ -618,4 +618,58 @@
 }
 .memory-cover::backdrop {
   background: white;
+}
+
+.review-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.stage3-theory h2,
+.stage3-response h2 {
+  margin: 0.55em 0;
+  font-size: 1.25rem;
+}
+.stage3-theory h3 {
+  font-size: 1.15rem;
+  font-weight: bold;
+}
+.stage3-theory article {
+  margin: 1.3em 0;
+  font-size: 1.08rem;
+  line-height: 1.52;
+}
+.stage3-response textarea {
+  display: block;
+  width: 100%;
+  min-height: 225px;
+  margin-top: 6px;
+  padding: 12px;
+  border: 1px solid #777;
+  border-radius: 4px;
+  resize: vertical;
+  font: inherit;
+  font-size: 1.08rem;
+}
+.stage3-response .written-count {
+  font-size: 0.9rem;
+  margin: 0.45em 0;
+}
+.stage3-table {
+  overflow: auto;
+}
+.written-original {
+  white-space: pre-wrap;
+}
+.stage3-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  max-width: 250px;
+}
+.stage3-review li {
+  padding: 8px 0;
+  border-bottom: 1px solid #ccc;
+}
+.stage3-review button {
+  text-decoration: underline;
+  font-weight: bold;
 }
