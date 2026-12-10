@@ -70,7 +70,7 @@ export function SubmissionConfirmation<T>({ stage, path, nextStagePath, render }
       <main className="exam-document">
         {review ? (
           <>
-            <p><button type="button" onClick={() => showReview(false)}>Back to submission confirmation</button></p>
+            <p><button className="return-link" type="button" onClick={() => showReview(false)}>Back to submission confirmation</button></p>
             <DeveloperReview title={`Stage ${stage} Developer Review`}
               load={key => fetchReview<T>(path, key)} render={render} />
           </>

@@ -74,7 +74,7 @@ export default function EnrollmentReviewPage() {
     <div className="exam">
       <InstitutionalHeader home />
       <main className="exam-document">
-        <p><Link to="/stage-1">Back to enrollment</Link></p>
+        <p><Link className="return-link" to="/stage-1">Back to enrollment</Link></p>
         <DeveloperReview title="Stage 1 Developer Review"
           load={key => fetchReview<EnrollmentReview>("/stage1/review", key, {}, false)}
           render={(initial, key) => <Enrollments initial={initial} reviewKey={key} />} />

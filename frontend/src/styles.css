@@ -3,15 +3,19 @@
 @tailwind utilities;
 
 :root {
-  --wash: #f2f2f2;
-  --page: #fafafa;
-  --ink: #000;
+  --brand: #174e68;
+  --hover: #103950;
+  --accent: #08746d;
+  --muted: #506779;
+  --wash: #eaf3f4;
+  --page: #f5f8fa;
+  --ink: #172f40;
   color: var(--ink);
-  accent-color: var(--ink);
-  --line: #d6d6d6;
-  --radius: 5px;
+  accent-color: var(--accent);
+  --line: #cbd9df;
+  --radius: 9px;
   --space: 24px;
-  --font: Arial, Helvetica, sans-serif;
+  --font: system-ui, -apple-system, "Segoe UI", sans-serif;
   font: 100%/1.45 var(--font);
 
   background: var(--page);
@@ -28,7 +32,7 @@ select {
   font: inherit;
 }
 ::selection {
-  background: #ccc;
+  background: #c9eae5;
   color: var(--ink);
 }
 :focus-visible {
@@ -36,9 +40,9 @@ select {
   outline-offset: 3px;
 }
 .mast {
-  background: #f2f2f2;
-  border-top: 5px solid var(--ink);
-  border-bottom: 1px solid #bdbdbd;
+  background: white;
+  border-top: 4px solid var(--accent);
+  border-bottom: 1px solid var(--line);
 }
 .mast-inner,
 .layout {
@@ -110,7 +114,7 @@ select {
   border-left: 3px solid transparent;
 }
 .steps .active {
-  background: #e8e8e8;
+  background: var(--wash);
   border-color: var(--ink);
 
   border-radius: 0 4px 4px 0;
@@ -128,7 +132,7 @@ select {
 }
 .active .step-num,
 .done {
-  background: #dedede;
+  background: var(--wash);
 
   border-color: var(--ink);
 }
@@ -207,7 +211,7 @@ h2 {
   align-items: center;
   justify-content: space-between;
   padding: 13px var(--space);
-  background: #dedede;
+  background: var(--wash);
 
 }
 .sheet-title span {
@@ -235,7 +239,7 @@ fieldset {
 .section-head span {
   display: grid;
   place-items: center;
-  background: #eeeeee;
+  background: var(--wash);
   border: 1px solid #d4d4d4;
   border-radius: 3px;
   width: 24px;
@@ -290,7 +294,7 @@ select {
   outline: none;
 }
 .input-wrap input::placeholder {
-  color: var(--ink);
+  color: var(--muted);
   opacity: 1;
 
 }
@@ -314,7 +318,7 @@ select {
 .check input {
   width: 17px;
   height: 17px;
-  accent-color: var(--ink);
+  accent-color: var(--accent);
   flex: none;
 }
 .degree-fields {
@@ -326,7 +330,7 @@ select {
   justify-content: space-between;
   gap: 18px;
   padding: 16px var(--space);
-  background: #f6f6f6;
+  background: var(--page);
 }
 .notice {
   gap: 9px;
@@ -340,7 +344,7 @@ select {
   border: 1px solid var(--ink);
   display: inline-flex;
   gap: 9px;
-  background: #dedede;
+  background: var(--wash);
 
   padding: 11px 18px;
   font-weight: 600;
@@ -349,14 +353,12 @@ select {
   white-space: nowrap;
 }
 .primary:hover {
-  background: #cccccc;
+  background: var(--hover);
 }
 button:disabled {
-  cursor: wait;
+  cursor: not-allowed;
 }
-.error {
-
-}
+.error { color: #a33136; }
 .field small,
 .feedback {
   display: block;
@@ -561,3 +563,17 @@ button:disabled {
   margin-block: .75rem;
   text-decoration: underline;
 }
+
+.primary { color: white; background: var(--brand); border-color: var(--brand); }
+.back-to-home { color: var(--brand); border-color: #aabfc9; font-weight: 600; }
+.back-to-home:hover:enabled { background: var(--wash); }
+.mast p, .intro, .crumb, .rail-note { color: var(--muted); }
+.stage-home { margin-block: clamp(2rem, 6vw, 5rem); }
+.stage-link { position: relative; align-content: start; padding: 1.6rem 3.5rem 1.6rem 1.5rem; border-top: 3px solid var(--accent); }
+.stage-link strong { font-size: .8rem; color: var(--accent); letter-spacing: .06em; text-transform: uppercase; }
+.stage-link span { font-weight: 650; font-size: 1.15rem; }
+.stage-link svg { position: absolute; right: 1.2rem; top: 1.55rem; color: var(--brand); }
+.stage-link:hover { background: var(--wash); outline: none; border-color: var(--accent); }
+.requirements { border-color: var(--accent); border-radius: var(--radius); }
+.discount-brackets dl > div + div { border-top: 1px solid var(--line); }
+.enrollment-review-link a { color: var(--brand); font-weight: 600; }

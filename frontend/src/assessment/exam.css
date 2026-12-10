@@ -1,6 +1,6 @@
 .exam {
-  font-family: "Times New Roman", Times, serif;
-  color: #111;
+  font-family: var(--font);
+  color: var(--ink);
   background: #fff;
   min-height: 100dvh;
   font-size: 16px;
@@ -14,7 +14,7 @@
 .exam h2,
 .exam h3 {
   font-family: inherit;
-  color: #111;
+  color: var(--ink);
   line-height: 1.16;
   letter-spacing: -0.025em;
 }
@@ -44,15 +44,15 @@
 .exam a:focus-visible,
 .exam input:focus-visible,
 .divider:focus-visible {
-  outline: 3px solid #111;
+  outline: 3px solid var(--accent);
   outline-offset: 2px;
 }
 .exam .dark-btn {
-  background: #111;
+  background: var(--brand);
   color: white;
   padding: 0.5em 1.1em;
-  border: 1px solid #111;
-  border-radius: 5px;
+  border: 1px solid var(--brand);
+  border-radius: var(--radius);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -104,7 +104,7 @@
 }
 .exam th,
 .exam tfoot {
-  background: #f3f3f3;
+  background: var(--wash);
   font-weight: bold;
 }
 .set-picker {
@@ -125,11 +125,11 @@
   cursor: pointer;
 }
 .set-picker label:has(:checked) {
-  background: #eee;
+  background: var(--wash);
   outline: 1px solid #111;
 }
 .exam input {
-  accent-color: #111;
+  accent-color: var(--ink);
 }
 .exam-modal {
   max-width: min(650px, 94vw);
@@ -140,7 +140,7 @@
   padding: 0;
   border: 1px solid #888;
   border-radius: 6px;
-  color: #111;
+  color: var(--ink);
   background: white;
 }
 .exam-modal > div {
@@ -182,7 +182,7 @@
 .exam-top,
 .exam-footer {
   flex: none;
-  background: #f1f1f1;
+  background: var(--wash);
   display: grid;
   align-items: center;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
@@ -223,7 +223,7 @@
 }
 .institution-strip {
   text-align: center;
-  background: #171717;
+  background: var(--brand);
   color: white;
   font-size: 0.73rem;
   letter-spacing: 0.14em;
@@ -275,11 +275,11 @@
   align-items: center;
   gap: 12px;
   border-bottom: 1px dashed #777;
-  background: #f2f2f2;
+  background: var(--wash);
   padding: 6px 9px 6px 0;
 }
 .response-panel header > b {
-  background: black;
+  background: var(--brand);
   color: white;
   min-width: 30px;
   text-align: center;
@@ -327,7 +327,7 @@
   min-width: 0;
   text-align: left;
   border: 1px solid #888;
-  border-radius: 5px;
+  border-radius: var(--radius);
   background: white;
   min-height: 44px;
 }
@@ -341,12 +341,12 @@
   flex: none;
 }
 .option[aria-pressed="true"] {
-  background: #eee;
-  box-shadow: inset 0 0 0 1px black;
-  border-color: #111;
+  background: var(--wash);
+  box-shadow: inset 0 0 0 1px var(--accent);
+  border-color: var(--ink);
 }
 .option[aria-pressed="true"] b {
-  background: #111;
+  background: var(--brand);
   color: white;
 }
 .option.eliminated {
@@ -438,7 +438,7 @@
   justify-content: center;
 }
 .exam .question-grid .answered {
-  background: #e4e4e4;
+  background: #d4ece8;
   border-style: solid;
 }
 .question-grid [aria-current="step"] {
@@ -477,7 +477,7 @@
   display: block;
   width: min(100%, 190px);
   height: 6px;
-  accent-color: black;
+  accent-color: var(--accent);
 }
 .report details {
   border-bottom: 1px solid #bbb;
@@ -613,7 +613,7 @@
   height: 100dvh;
   max-width: none;
   max-height: none;
-  color: #111;
+  color: var(--ink);
   font-family: inherit;
 }
 .memory-cover::backdrop {
@@ -773,3 +773,59 @@
 .webinar-decision [data-status="Eligible for Webinar"] { color: #166534; }
 .webinar-decision [data-status="Not Eligible for Webinar"] { color: #991b1b; }
 .webinar-decision [data-status="Assessment Incomplete"] { color: #854d0e; }
+
+.exam .dark-btn, .exam .back-to-home { font-weight: 600; }
+.exam .dark-btn:hover:not(:disabled) { background: var(--hover); }
+.exam .dark-btn:disabled, .primary:disabled {
+  background: #e2e9ed; border-color: #c6d2d9; color: #526473; opacity: 1; cursor: not-allowed;
+}
+.exam .return-link {
+  display: inline-flex; align-items: center; gap: .45rem; color: var(--brand);
+  font-size: .9rem; font-weight: 600; text-decoration: underline; text-underline-offset: .2em;
+}
+.return-link::before { content: "←" / ""; }
+.exam form:has(.stage4-key), .consent-panel {
+  padding: clamp(1rem, 3vw, 1.6rem); border: 1px solid var(--line);
+  border-radius: var(--radius); background: white; margin-block: 1.25rem;
+}
+.exam form:has(.stage4-key) { max-width: 28rem; }
+.stage4-key { margin: 0 0 1rem; gap: .5rem; font-weight: 600; }
+.stage4-key input {
+  width: 100%; min-height: 44px; border: 1px solid #879da9; border-radius: 7px;
+  padding: .55rem .75rem; background: #fff; color: var(--ink);
+}
+.exam .consent-panel h2, .exam .stage4-profile-grid h2, .exam .webinar-decision h2 { margin-top: 0; }
+.consent-panel .check { margin-block: 1.2rem; align-items: baseline; }
+.stage4-actions { margin-block: 1rem; }
+.stage4-actions button:not(.dark-btn,.back-to-home) {
+  padding: .5em 1em; border: 1px solid #aabfc9; border-radius: var(--radius);
+  background: white; color: var(--brand); font-weight: 600;
+}
+.stage4-actions button:not(.dark-btn):hover:enabled, .set-picker label:hover, .option:hover:enabled { background: var(--wash); }
+.stage4-question label { padding: .65rem .85rem; width: 100%; border: 1px solid var(--line); border-radius: var(--radius); }
+.stage4-question label:has(:checked) { border-color: var(--accent); background: var(--wash); }
+.stage4-profile > p, .stage4-scores span { color: var(--muted); }
+.webinar-decision { margin-block: 1.5rem; padding: clamp(1rem, 3vw, 1.6rem); background: white; border: 1px solid var(--line); border-radius: 12px; }
+.webinar-decision h2 { display: inline-block; border-radius: 6px; padding: .35em .65em; }
+.webinar-decision [data-status="Eligible for Webinar"] { background: #dcf4e6; }
+.webinar-decision [data-status="Not Eligible for Webinar"] { background: #fde7e6; }
+.webinar-decision [data-status="Assessment Incomplete"], .confidence-flag { background: #fff0cf; color: #79470a; }
+.threshold-grid, .stage4-profile-grid { display: grid; gap: 1rem; }
+.threshold-grid { margin-top: 1rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); }
+.threshold-grid section { display: flex; flex-direction: column; padding: 1rem; background: var(--wash); border-radius: 8px; }
+.threshold-grid h3 { font-weight: 650; margin-bottom: .55rem; }
+.threshold-grid strong { font-size: 1.7rem; }
+.threshold-grid small, .threshold-grid span { font-size: .85rem; color: var(--muted); }
+.stage4-profile-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.stage4-profile-grid section { background: white; padding: clamp(1rem, 2.5vw, 1.5rem); border-radius: 12px; }
+.stage4-scores li { padding-block: .55rem; border-top: 1px solid var(--line); gap: .2rem; }
+.stage4-scores span, .review-checks { font-size: .9rem; }
+.review-checks { padding-left: 1.25rem; list-style: disc; margin: .35rem 0 1rem; color: var(--muted); }
+.confidence-flag { padding: .5rem .8rem; border-radius: 6px; }
+@media screen {
+  .exam:not(.workspace) { background: var(--page); }
+  .exam-document:not(:has(.stage4-profile)) { background: white; }
+}
+@media screen and (max-width: 720px) {
+  .stage4-profile-grid { grid-template-columns: minmax(0, 1fr); }
+}

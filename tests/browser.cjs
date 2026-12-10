@@ -29,7 +29,16 @@ async function main() {
     const name = page.getByLabel("Full Name");
     await name.waitFor();
     await page.getByRole("heading", { name: "Academic discount brackets" }).waitFor();
-    assert.ok(await page.evaluate(() => [...document.querySelectorAll("body *")].filter(el => el.getClientRects().length && [...el.childNodes].some(n=>n.nodeType === 3 && n.textContent.trim())).every(el => getComputedStyle(el).color === "rgb(0, 0, 0)")));
+    const buttonColors = await page.locator("button.primary").evaluate(el => {
+      const style = getComputedStyle(el);
+      return [style.color, style.backgroundColor];
+    });
+    const luminance = color => color.match(/\d+/g).slice(0, 3).reduce((total, channel, i) => {
+      const value = Number(channel) / 255;
+      return total + [0.2126, 0.7152, 0.0722][i] * (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
+    }, 0);
+    const [dark, light] = buttonColors.map(luminance).sort((a, b) => a - b);
+    assert.ok((light + 0.05) / (dark + 0.05) >= 4.5, "Enrollment action has readable contrast");
     await page.getByRole("link", { name: "Developer review", exact: true }).focus();
     await page.keyboard.press("Tab");
     assert.equal(

@@ -71,9 +71,6 @@ function ScoreList({ scores, bars = false }: { scores: Stage4Score[]; bars?: boo
 
 function Profile({ view, report }: { view: Stage4View; report: Stage4Report }) {
   const { confidence, judgement, webinarEligibility } = report;
-  const overall = judgement.score === null
-    ? "Unavailable"
-    : `${judgement.score} / ${judgement.maximum} · ${(judgement.score / judgement.maximum * 100).toFixed(1)}%`;
   return (
     <article className="stage4-profile">
       <h1>Stage 4 Candidate Profile</h1>
@@ -83,18 +80,16 @@ function Profile({ view, report }: { view: Stage4View; report: Stage4Report }) {
       </p>
       <section className="webinar-decision" aria-label="Webinar eligibility">
         <h2 data-status={webinarEligibility.status}>{webinarEligibility.status}</h2>
-        <ul>{webinarEligibility.checks.map(check => (
-          <li key={check.name}><strong>{check.name}</strong> · {check.score ?? "Unavailable"} / {check.maximum} (minimum {check.minimum})</li>
-        ))}</ul>
         {webinarEligibility.reasons.map(reason => <p key={reason}>{reason}</p>)}
-        <p>Response Confidence Score · {confidence.score === null ? "Unavailable" : `${confidence.score} / 100`}</p>
-        {webinarEligibility.lowResponseConfidence && <p><strong>Informational flag</strong> · Low response confidence.</p>}
-      </section>
-      <section>
-        <h2>Overall situational judgement score</h2>
-        <p><strong>{overall}</strong> · {judgement.band}
-          {judgement.answered < judgement.questions && ` · ${judgement.answered}/${judgement.questions} answered`}
-        </p>
+        <div className="threshold-grid">{webinarEligibility.checks.map((check, index) => (
+          <section key={check.name}>
+            <h3>{index === 0 ? "Overall situational judgement score" : check.name}</h3>
+            <strong>{check.score ?? "Unavailable"} <small>/ {check.maximum}</small></strong>
+            <span>Required minimum {check.minimum}</span>
+            {index === 0 && <span>{judgement.band} · {judgement.answered}/{judgement.questions} answered
+              {check.score !== null && ` · ${(100 * check.score / check.maximum).toFixed(1)}%`}</span>}
+          </section>
+        ))}</div>
       </section>
       <div className="stage4-profile-grid">
         <section>
@@ -104,15 +99,16 @@ function Profile({ view, report }: { view: Stage4View; report: Stage4Report }) {
         </section>
         <section>
           <h2>Response quality</h2>
-          <p>{confidence.score === null ? "Unavailable" : `${confidence.score} / 100 · ${confidence.band}`}</p>
+          <p><strong>Response Confidence Score</strong> · {confidence.score === null ? "Unavailable" : `${confidence.score} / 100 · ${confidence.band}`}</p>
+          {webinarEligibility.lowResponseConfidence && <p className="confidence-flag">Informational flag · Low response confidence</p>}
           {confidence.answered < 68 && <p>Partial confidence assessment · {confidence.answered}/68 answered.</p>}
           <p>Confidence indicators are informational and cannot establish cheating.</p>
-          {confidence.deductions.length > 0 && <p>
-            <strong>Deductions </strong>{confidence.deductions.map(d => `${d.check} (−${d.points})`).join(", ")}
-          </p>}
-          {confidence.unavailable.length > 0 && <p>
-            <strong>Unavailable checks </strong>{confidence.unavailable.join(", ")}
-          </p>}
+          {confidence.deductions.length > 0 && <div>
+            <strong>Deductions</strong><ul className="review-checks">{confidence.deductions.map(d => <li key={d.check}>{d.check} (−{d.points})</li>)}</ul>
+          </div>}
+          {confidence.unavailable.length > 0 && <div>
+            <strong>Unavailable checks</strong><ul className="review-checks">{confidence.unavailable.map(item => <li key={item}>{item}</li>)}</ul>
+          </div>}
         </section>
         <section>
           <h2>Professional judgement</h2>
@@ -143,8 +139,8 @@ function Review({ view, internal }: { view: Stage4View; internal: string }) {
   return (
     <Stage4Frame>
       <div className="stage4-no-print">
-        <h1>Stage 4 Developer Review</h1>
-        <p><Link to="/stage-4">Back to submission confirmation</Link></p>
+        {!review && <h1>Stage 4 Developer Review</h1>}
+        <p><Link className="return-link" to="/stage-4">Back to submission confirmation</Link></p>
       </div>
       {!review && <form onSubmit={async (event) => {
         event.preventDefault();
@@ -291,12 +287,14 @@ export default function Stage4() {
       </ol>
       <p>Choose the agreement response that reflects your view in Sections A and B, the most effective response in Section C, and the option closest to your preference in Section D.</p>
       <p>Responses save when selected. Each section submits when its own timer expires. You may submit early. Submitted sections are closed, and unused time does not carry forward.</p>
+      <section className="consent-panel">
       <h2>Privacy and consent</h2>
       <p>The assessment stores your candidate details, answers and timing to produce an assessment profile and support authorised review.</p>
       <label className="check"><input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} />
         I consent to storing and using this assessment data for the purposes described above.
       </label>
       <button className="dark-btn" disabled={!consent || busy} onClick={() => void send("/start", "POST", { consent })}>Start Stage 4</button>
+      </section>
     </Stage4Frame>
   );
 
