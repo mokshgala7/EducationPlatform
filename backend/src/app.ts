@@ -1,3 +1,6 @@
+import { developerReviewLimit, requireDeveloperKey } from "./developerReview";
+import { prototypeSession } from "./prototype";
+import { stage4Routes } from "./stage4/routes";
 import {stage3Routes} from "./stage3/routes";
 import {examRoutes} from "./assessment/routes";
 import {ExamError} from "./assessment/store";
@@ -7,36 +10,61 @@ import helmet from "helmet";
 import { rateLimit } from "express-rate-limit";
 import mongoose from "mongoose";
 import { createHash } from "node:crypto";
-import { submission, college } from "@bfsi/validation";
+import { academicDiscount, academicDiscountBands, submission, college, convertGraduation, graduationConversion, type EnrollmentReview } from "@bfsi/validation";
 import { Student } from "./student";
-import { configure, evaluate, requirements } from "./eligibility";
+import { configure, enrolledStage1, evaluate, openEnrollmentVersion } from "./eligibility";
 const hash = (value: string) =>
   createHash("sha256").update(value).digest("hex");
 export function createApp(
   config: ReturnType<typeof configure>,
   origins: string[],
   proxyHops = 0,
+  directStageAccess = process.env.PROTOTYPE_DIRECT_STAGE_ACCESS === "true",
 ) {
+  const conversions = graduationConversion.array().parse(JSON.parse(process.env.GRADUATION_CONVERSIONS_JSON || "[]"));
+  if (new Set(conversions.map(rule => rule.university)).size !== conversions.length)
+    throw new Error("Duplicate graduation conversion university.");
   const app = express();
   app.set("trust proxy", proxyHops);
   app.use(helmet(), cors({ origin: origins }));
-  app.use("/api/v1/stage3", express.json({limit:"128kb"}), stage3Routes());
+  app.use("/api/v1/stage3", express.json({limit:"128kb"}), stage3Routes(directStageAccess));
   app.use(express.json({limit:"8kb"}));
-  const version = config.mode === "academic" ? config.rules.version : "prototype-ug-2";
-  app.use("/api/v1/stage2/exam",examRoutes(config.mode,version));
+  app.use("/api/v1/prototype", prototypeSession(directStageAccess));
+  app.use("/api/v1/stage4", stage4Routes(directStageAccess));
+  app.use("/api/v1/stage2/exam", examRoutes(directStageAccess));
   app.get("/api/v1/stage1/requirements", (_req, res) => {
-    res.set("Cache-Control", "no-store").json({ requirements: requirements(config) });
+    res.set("Cache-Control", "no-store").json({ requirements: [], discountBands: academicDiscountBands, conversions });
   });
   app.post("/api/v1/stage2/access", rateLimit({windowMs: 60000, limit: 60}), async (req, res) => {
     const token = req.get("Idempotency-Key");
     const allowed = token && await Student.exists({
       ownerHash: hash(token),
-      "academicQualifications.undergraduate.completed":true,
-      "screening.stage1.ruleVersion": version,
-      "screening.stage1.screeningMode": config.mode,
-      "screening.stage1.canProceedToStage2": true,
+      ...enrolledStage1,
     });
     res.set("Cache-Control","no-store").status(allowed ? 200 : 403).json({allowed: !!allowed});
+  });
+  app.post("/api/v1/stage1/review", developerReviewLimit, requireDeveloperKey, async (req, res) => {
+    const cursor = req.body?.cursor;
+    if (cursor !== undefined && (typeof cursor !== "string" || !mongoose.isObjectIdOrHexString(cursor)))
+      throw new ExamError(422, "Invalid enrollment page.");
+    const size = 50;
+    const records = await Student.find({
+      ...enrolledStage1,
+      prototypeSession: { $ne: true },
+      ...(cursor ? { _id: { $lt: cursor } } : {}),
+    }, "fullName rollNumber academicQualifications").sort({ _id: -1 }).limit(size + 1).lean();
+    const students = records.slice(0, size).map(student => {
+      const q = student.academicQualifications;
+      return {
+        name: student.fullName, rollNumber: student.rollNumber,
+        class10: q?.class10Percentage ?? null, class12: q?.class12Percentage ?? null,
+        undergraduate: { cgpa: q?.undergraduate?.cgpa ?? null, scale: q?.undergraduate?.gradingScale ?? null },
+        mba: { cgpa: q?.mba?.cgpa ?? null, scale: q?.mba?.gradingScale ?? null },
+        discount: academicDiscount(q?.class10Percentage ?? undefined, q?.class12Percentage ?? undefined,
+          q?.undergraduate?.cgpa ?? undefined, q?.undergraduate?.gradingScale ?? undefined) ?? null,
+      };
+    });
+    res.json({ students, nextCursor: records.length > size ? String(records[size - 1]._id) : null } satisfies EnrollmentReview);
   });
   app.get("/api/v1/health", (_req, res) => {
     const ready = mongoose.connection.readyState === 1;
@@ -100,9 +128,15 @@ export function createApp(
       });
       const academicQualifications = {
         class10Percentage: s.class10Percentage,
-        class11Percentage: s.class11Percentage,
         class12Percentage: s.class12Percentage,
-        undergraduate: degree("undergraduate"),
+        undergraduate: {
+          ...degree("undergraduate"),
+          conversionUniversity: s.undergraduateConversionUniversity,
+          equivalentPercentage: s.undergraduateConversionUniversity
+            ? convertGraduation(conversions.find(rule => rule.university === s.undergraduateConversionUniversity),
+              s.undergraduateCGPA ?? undefined, s.undergraduateCGPAScale ?? undefined)
+            : s.undergraduateEquivalentPercentage,
+        },
         mba: degree("mba"),
       };
       const profile = {
@@ -129,7 +163,7 @@ export function createApp(
             message: "Academic details submitted successfully.",
           });
       };
-      if (existing?.requestHash === requestHash && existing.screening?.stage1?.ruleVersion === version && existing.screening.stage1.screeningMode === config.mode) {
+      if (existing?.requestHash === requestHash && existing.screening?.stage1?.ruleVersion === openEnrollmentVersion && existing.screening.stage1.screeningMode === config.mode) {
         reply(existing, 200);
         return;
       }
@@ -147,9 +181,17 @@ export function createApp(
             _id: existing._id,
             ownerHash,
             requestHash: existing.requestHash,
-            $or: [{"screening.stage1.academicEligibility": "ineligible"}, {"screening.stage1.ruleVersion": {$ne: version}}, {"screening.stage1.screeningMode": {$ne: config.mode}}],
+            $or: [{"screening.stage1.academicEligibility": "ineligible"}, {"screening.stage1.ruleVersion": {$ne: openEnrollmentVersion}}, {"screening.stage1.screeningMode": {$ne: config.mode}}],
           },
-          { $set: record },
+          { $set: {
+            fullName: record.fullName, rollNumber: record.rollNumber, rollKey: record.rollKey,
+            college: record.college, requestHash, ownerHash,
+            "academicQualifications.class10Percentage": academicQualifications.class10Percentage,
+            "academicQualifications.class12Percentage": academicQualifications.class12Percentage,
+            "academicQualifications.undergraduate": academicQualifications.undergraduate,
+            "academicQualifications.mba": academicQualifications.mba,
+            "screening.stage1": record.screening.stage1,
+          }, $max: { currentStage: 2 } },
           { new: true },
         );
         if (updated) {
@@ -180,16 +222,6 @@ export function createApp(
   );
   const errors: ErrorRequestHandler = (err, _req, res, _next) => {
     if(err instanceof ExamError){res.status(err.status).json({success:false,message:err.message});return;}
-    if (err.message === "UNSUPPORTED_SCALE") {
-      res
-        .status(503)
-        .json({
-          success: false,
-          message:
-            "Academic criteria for this grading scale require administrator configuration.",
-        });
-      return;
-    }
     const status = err.status === 413 ? 413 : err.status === 400 ? 400 : 503;
     res
       .status(status)

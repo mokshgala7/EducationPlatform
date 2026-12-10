@@ -17,7 +17,7 @@ export class SubmissionError extends Error {
     super(message);
   }
 }
-function apiUrl(path: string) {
+export function apiUrl(path: string) {
   const base = import.meta.env.VITE_API_BASE_URL;
   if (!base)
     throw new SubmissionError(
@@ -26,16 +26,29 @@ function apiUrl(path: string) {
   return base.replace(/\/$/, "") + path;
 }
 export const accessKey = "screening-stage2-key";
-export async function loadRequirements(): Promise<string[]> {
-  const res = await fetch(apiUrl("/stage1/requirements"), {signal: AbortSignal.timeout(90000)});
-  if (!res.ok) throw new Error("Requirements unavailable");
-  return (await res.json()).requirements;
-}
-export async function verifyAccess(key: string): Promise<boolean> {
-  const res = await fetch(apiUrl("/stage2/access"), {method: "POST", headers: {"Idempotency-Key":key}, signal: AbortSignal.timeout(90000)});
-  if (res.status === 403) return false;
-  if (!res.ok) throw new Error("Access check unavailable");
-  return (await res.json()).allowed === true;
+const prototypeAccessKey = "screening-prototype-key";
+let prototypeSession: Promise<string | null> | undefined;
+
+export async function assessmentKey() {
+  const enrollment = sessionStorage.getItem(accessKey);
+  if (enrollment) return enrollment;
+  prototypeSession ??= (async () => {
+    const token = localStorage.getItem(prototypeAccessKey) || crypto.randomUUID();
+    localStorage.setItem(prototypeAccessKey, token);
+    const response = await fetch(apiUrl("/prototype/session"), {
+      method: "POST",
+      headers: { "Idempotency-Key": token },
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (response.status === 404) return null;
+    if (!response.ok) throw new Error("The assessment service is unavailable.");
+    const { enabled } = await response.json();
+    return enabled === true ? token : null;
+  })().catch(error => {
+    prototypeSession = undefined;
+    throw error;
+  });
+  return await prototypeSession || localStorage.getItem(accessKey);
 }
 export async function submit(body: Submission, key: string): Promise<Result> {
   const response = await fetch(apiUrl("/stage1/submit"), {

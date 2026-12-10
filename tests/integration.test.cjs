@@ -38,7 +38,6 @@ test(
         fullName: "Fictional Student",
         rollNumber: "000A",
         class10Percentage: 70,
-        class11Percentage: 81,
         class12Percentage: 92,
         undergraduateCompleted: true, undergraduateCGPA:8, undergraduateCGPAScale:10,
         mbaCompleted: false,
@@ -57,8 +56,9 @@ test(
     const replies = await Promise.all([post(body), post(body)]);
     assert.deepEqual(replies.map((r) => r.status).sort(), [200, 201]);
     const first = await replies[0].json();
-    assert.equal(first.academicEligibility, "ineligible");
-    assert.equal(first.eligibilityReasons.length, 1);
+    assert.equal(first.canProceedToStage2, true);
+    assert.equal(first.eligibilityReasons.length, 0);
+    assert.equal("discount" in first, false);
     assert.equal(await Student.countDocuments(), 1);
     assert.equal((await Student.findById(first.studentId)).rollNumber, "000A");
     assert.equal(
@@ -66,13 +66,51 @@ test(
         .status,
       409,
     );
-    const corrected = await (
-      await post({ ...body, class10Percentage: 80 })
-    ).json();
-    assert.equal(corrected.academicEligibility, "eligible");
-    assert.equal(first.studentId, corrected.studentId);
-    assert.equal((await post(body)).status, 409);
+    assert.equal((await post({ ...body, class10Percentage: 80 })).status, 409);
+    assert.equal((await post(body)).status, 200);
+    assert.equal((await Student.findById(first.studentId)).academicQualifications.class11Percentage, undefined);
+    const reviewKeys = [randomUUID(), randomUUID()];
+    process.env.STAGE4_REVIEW_KEYS = reviewKeys.join(",");
+    const enrollmentReview = (key) => fetch(api + "/stage1/review", { method: "POST",
+      headers: { "Stage4-Review-Key": key, "Content-Type": "application/json" }, body: "{}" });
+    assert.equal((await enrollmentReview("incorrect")).status, 403);
+    for (const key of reviewKeys) {
+      const authorized = await enrollmentReview(key);
+      assert.equal(authorized.status, 200);
+      const [student] = (await authorized.json()).students;
+      assert.equal(student.class10, 70);
+      assert.equal(student.discount.graduationPercentage, 80);
+      assert.equal(student.discount.finalFee, 140000);
+    }
     assert.equal((await fetch(api + "/students")).status, 404);
+    const prototype = await new Promise((resolve) => {
+      const s = createApp(configure(), [], 0, true).listen(0, "127.0.0.1", () => resolve(s));
+    });
+    t.after(() => new Promise((resolve) => prototype.close(resolve)));
+    const previewApi = "http://127.0.0.1:" + prototype.address().port + "/api/v1";
+    const guest = randomUUID();
+    const preview = (path, method = "GET", body) => fetch(previewApi + path, {
+      method,
+      headers: { "Idempotency-Key": guest, "Content-Type": "application/json" },
+      body: body && JSON.stringify(body),
+    });
+    assert.equal((await preview("/stage4/session")).status, 403);
+    const sessions = await Promise.all(Array.from({ length: 2 }, () =>
+      preview("/prototype/session", "POST"),
+    ));
+    for (const session of sessions) {
+      assert.equal(session.status, 200);
+      assert.deepEqual(await session.json(), { enabled: true });
+    }
+    assert.equal(await Student.countDocuments({ prototypeSession: true }), 1);
+    for (const path of ["/stage2/exam/session", "/stage3/session", "/stage4/session"]) {
+      assert.equal((await preview(path)).status, 200);
+      const gated = await fetch(api + path, { headers: { "Idempotency-Key": guest } });
+      assert.equal(gated.status, 403);
+    }
+    const stage4 = await preview("/stage4/start", "POST", { consent: true });
+    assert.equal(stage4.status, 200);
+    assert.equal((await stage4.json()).attempt.questions.length, 60);
   },
 );
 test("Database connection failure exits cleanly without logging connection details", () => {

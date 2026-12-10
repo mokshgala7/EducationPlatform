@@ -6,7 +6,6 @@ const base = {
   fullName: "  Éva D’Souza-J 李  ",
   rollNumber: "001-A/2",
   class10Percentage: 0,
-  class11Percentage: 75.25,
   class12Percentage: 100,
   undergraduateCompleted: false,
   mbaCompleted: false,
@@ -17,14 +16,13 @@ test("School-only submission preserves roll number, Unicode name and percentage 
   assert.equal(data.rollNumber, base.rollNumber);
   assert.equal(
     evaluate(data, configure("prototype")).academicEligibility,
-    "ineligible",
+    "not_evaluated",
   );
 });
 for (const key of [
   "fullName",
   "rollNumber",
   "class10Percentage",
-  "class11Percentage",
   "class12Percentage",
 ]) {
   test("Missing " + key, () =>
@@ -70,39 +68,13 @@ for (const [label, change] of Object.entries({
     assert.equal(submission.safeParse({ ...ug, ...change }).success, false),
   );
 }
-test("Academic criteria must be explicit and versioned", () => {
-  for (const rules of [
-    "{}",
-    '{"version":"test"}',
-    '{"version":"test","mbaRequired":false}',
-  ])
-    assert.throws(() => configure("academic", rules));
-  const config = configure(
-    "academic",
-    JSON.stringify({
-      version: "test",
-      class11Percentage: 75,
-      undergraduateRequired: true,
-      undergraduateCGPA: { minimum: 3, scale: 4 },
-    }),
-  );
-  assert.equal(evaluate(ug, config).academicEligibility, "eligible");
-  assert.equal(
-    evaluate({ ...base, class11Percentage: 70 }, config).eligibilityReasons
-      .length,
-    2,
-  );
-  assert.throws(
-    () => evaluate({ ...ug, undergraduateCGPAScale: 10 }, config),
-    /UNSUPPORTED_SCALE/,
-  );
-});
-
-test("Each applicable qualification must independently meet 75 percent", () => {
-  const data = {...mba, class10Percentage:75, class11Percentage:75, class12Percentage:75, undergraduateCGPA:3, mbaCGPA:5.25};
-  const screen = changes => evaluate({...data, ...changes}, configure()).canProceedToStage2;
-  assert.equal(screen({}), true);
-  for (const key of ["class10Percentage","class11Percentage","class12Percentage","undergraduateCGPA","mbaCGPA"])
-    assert.equal(screen({[key]:data[key]-0.01}), false, key);
-  assert.equal(screen({undergraduateCompleted:false,mbaCompleted:false}),false);
+test("Every valid enrollment opens Stage 2 regardless of marks or degree completion", () => {
+  for (const mode of ["academic", "prototype"]) {
+    const config = configure(mode, JSON.stringify({ class10Percentage: 100, undergraduateRequired: true }));
+    for (const candidate of [base, ug, mba]) {
+      const decision = evaluate(candidate, config);
+      assert.equal(decision.canProceedToStage2, true);
+      assert.deepEqual(decision.eligibilityReasons, []);
+    }
+  }
 });

@@ -1,3 +1,4 @@
+import { initStage4, sweepStage4 } from "./stage4/store";
 import {initStage3,sweepStage3} from "./stage3/store";
 import {initStorage,sweep} from "./assessment/store";
 import "dotenv/config";
@@ -12,6 +13,7 @@ async function start() {
     ELIGIBILITY_MODE,
     ACADEMIC_RULES_JSON,
     PORT,
+    API_HOST,
     RENDER,
   } = process.env;
   if (!MONGODB_URI || !FRONTEND_URL) throw Error("Missing configuration");
@@ -24,16 +26,17 @@ async function start() {
   await Student.init();
   await initStorage();
   await initStage3();
+  await initStage4();
   let sweeping=false;
   async function reconcile(){
     if(sweeping)return;
     sweeping=true;
-    try{await Promise.all([sweep(),sweepStage3()]);}catch{console.error("Assessment expiration reconciliation will retry.");}
+    try{await Promise.all([sweep(), sweepStage3(), sweepStage4()]);}catch{console.error("Assessment expiration reconciliation will retry.");}
     finally{sweeping=false;}
   }
   void reconcile();
   setInterval(reconcile,15000).unref();
-  app.listen(Number(PORT || 5000), () => console.log("Screening API ready."));
+  app.listen({ port: Number(PORT || 5000), host: API_HOST }, () => console.log("Screening API ready."));
 }
 start().catch(() => {
   console.error(

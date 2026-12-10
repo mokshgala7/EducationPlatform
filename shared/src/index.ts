@@ -23,12 +23,13 @@ export const submission = z
         "Use an institutional roll number.",
       ),
     class10Percentage: percent,
-    class11Percentage: percent,
     class12Percentage: percent,
     undergraduateCompleted: z.boolean(),
     mbaCompleted: z.boolean(),
     undergraduateCGPA: optionalNumber,
     undergraduateCGPAScale: optionalNumber,
+    undergraduateConversionUniversity: z.string().trim().min(1).max(160).optional(),
+    undergraduateEquivalentPercentage: z.number().finite().min(0).max(100).optional(),
     mbaCGPA: optionalNumber,
     mbaCGPAScale: optionalNumber,
   })
@@ -41,6 +42,10 @@ export const submission = z
         "mbaCompleted",
         "Confirm undergraduate completion before adding an MBA.",
       );
+    if (s.undergraduateConversionUniversity && s.undergraduateEquivalentPercentage !== undefined)
+      issue("undergraduateEquivalentPercentage", "Use either the configured university conversion or the official equivalent percentage.");
+    if (!s.undergraduateCompleted && (s.undergraduateEquivalentPercentage !== undefined || s.undergraduateConversionUniversity))
+      issue("undergraduateEquivalentPercentage", "An equivalent percentage requires a completed undergraduate degree.");
     for (const degree of ["undergraduate", "mba"] as const) {
       const cgpa = s[`${degree}CGPA`],
         scale = s[`${degree}CGPAScale`];
@@ -64,3 +69,5 @@ export const submission = z
 export type Submission = z.infer<typeof submission>;
 export * from "./assessment";
 export * from "./stage3";
+export * from "./discount";
+export * from "./stage4";

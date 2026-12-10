@@ -673,3 +673,103 @@
   text-decoration: underline;
   font-weight: bold;
 }
+
+.stage4 .exam-document section {
+  min-width: 0;
+}
+.stage4-section-header, .stage4-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .75rem;
+}
+.stage4-section-header {
+  justify-content: space-between;
+}
+.stage4-section-header [role="timer"] {
+  font-variant-numeric: tabular-nums;
+  font-weight: bold;
+}
+.stage4-progress, .stage4-key {
+  display: grid;
+  gap: .35rem;
+  margin-block: 1rem;
+}
+.stage4-key {
+  max-width: 24rem;
+}
+.stage4-progress progress {
+  width: 100%;
+}
+.stage4-grid {
+  grid-template-columns: repeat(auto-fit, minmax(2.35rem, 1fr));
+  margin-block: 1rem;
+}
+.stage4-grid [aria-current="step"] {
+  outline: 2px solid currentColor;
+}
+.stage4-question {
+  margin: 1.25rem 0;
+}
+.stage4-question legend {
+  font-weight: 700;
+}
+.stage4-question label {
+  margin-top: .65rem;
+}
+.stage4-profile-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  align-items: start;
+  gap: 1rem;
+}
+.stage4-profile-grid section {
+  padding: .8rem;
+  border: 1px solid #cbd5e1;
+  border-radius: .4rem;
+}
+.stage4-scores {
+  list-style: none;
+  padding: 0;
+}
+.stage4-scores li {
+  display: grid;
+  margin-bottom: .35rem;
+}
+.stage4-scores meter {
+  width: 100%;
+}
+@media print {
+  .stage4 .mast, .stage4-no-print {
+    display: none !important;
+  }
+  .stage4 .exam-document {
+    margin: 0;
+    width: 100%;
+    max-width: none;
+    border: 0;
+    box-shadow: none;
+    padding: 0;
+  }
+  .stage4-profile {
+    padding: 10mm;
+    font-size: 10pt;
+  }
+  .stage4-profile h1 {
+    font-size: 16pt;
+  }
+  .stage4-profile h2 {
+    font-size: 12pt;
+  }
+  .stage4-profile-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+  .stage4-profile-grid section {
+    break-inside: avoid;
+  }
+}
+
+.webinar-decision { break-inside: avoid; }
+.webinar-decision [data-status="Eligible for Webinar"] { color: #166534; }
+.webinar-decision [data-status="Not Eligible for Webinar"] { color: #991b1b; }
+.webinar-decision [data-status="Assessment Incomplete"] { color: #854d0e; }

@@ -5,11 +5,12 @@ import {
   minimumWords,
   type CaseQuestion,
   type SetId,
-  type WrittenView,
+  type WrittenReview,
   type WrittenResponse,
 } from "@bfsi/validation";
-import { InstitutionalHeader } from "../components";
+import { BackToHome, InstitutionalHeader } from "../components";
 import { Modal } from "./Exam";
+import { SubmissionConfirmation } from "./DeveloperReview";
 import { useWritten } from "./useWritten";
 import "./exam.css";
 
@@ -62,152 +63,18 @@ function Reference({ q }: { q: CaseQuestion }) {
     </details>
   );
 }
-function Completion({ view }: { view: WrittenView }) {
-  const a = view.attempt!,
-    evaluation = a.evaluation!,
-    progress = view.progression;
-  const responses = a.questions.map((q) => a.responses[q.id] ?? empty);
-  const elapsed = Math.max(
-    0,
-    Math.floor((a.submittedAt! - a.startedAt) / 1000),
-  );
-  const answered = responses.filter((r) => r.words > 0).length;
+function Completion({ report }: { report: WrittenReview }) {
   return (
-    <>
-      <InstitutionalHeader />
-      <main className="exam-document report">
-        <h1>Stage 3 Assessment Completed</h1>
-        <p>
-          {view.student.fullName} · {view.student.rollNumber}
-          <br />
-          {view.student.college}
-        </p>
-        <p>
-          Set {a.setId} · Attempt {a.id}
-          <br />
-          Submitted {new Date(a.submittedAt!).toLocaleString()} · Time taken:{" "}
-          {Math.floor(elapsed / 60)} min {elapsed % 60} sec
-        </p>
-        {a.showAnswers && (
-          <p className="exam-note">
-            Demonstration attempt. Reference answers were available while
-            writing.
-          </p>
-        )}
-        <p>
-          {answered} answered · {3 - answered} unanswered ·{" "}
-          {responses.reduce((sum, r) => sum + r.words, 0)} words
-        </p>
-        <h2>
-          {evaluation.status === "pending"
-            ? "Evaluation Pending"
-            : `${evaluation.totalMarks} / 1,500 marks · ${percent(evaluation.totalMarks!)}`}
-        </h2>
-        <div className="stage3-table">
-          <table>
-            <thead>
-              <tr>
-                <th>Case</th>
-                <th>Category</th>
-                <th>Words</th>
-                <th>Minimum</th>
-                <th>Maximum</th>
-                <th>Marks</th>
-                <th>Evaluation</th>
-              </tr>
-            </thead>
-            <tbody>
-              {a.questions.map((q, i) => {
-                const r = responses[i],
-                  line = evaluation.lines.find((x) => x.questionId === q.id);
-                return (
-                  <tr key={q.id}>
-                    <td>{i + 1}</td>
-                    <td>{q.category}</td>
-                    <td>{r.words}</td>
-                    <td>{r.words >= minimumWords ? "Met" : "Below 100"}</td>
-                    <td>{q.marks}</td>
-                    <td>{line?.marks ?? "—"}</td>
-                    <td>
-                      {!r.words
-                        ? "Unanswered"
-                        : line?.marks == null
-                          ? "Pending"
-                          : "Evaluated"}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-        <h2>Submitted responses</h2>
-        {a.questions.map((q, i) => {
-          const line = evaluation.lines.find((x) => x.questionId === q.id);
-          return (
-            <details key={q.id}>
-              <summary>
-                Question {i + 1} · {q.title}
-              </summary>
-              <p>{q.question}</p>
-              <h3>Your response</h3>
-              <p className="written-original">
-                {responses[i].text || "Unanswered"}
-              </p>
-              <Reference q={q} />
-              {line?.criteria && (
-                <ul className="rules">
-                  {line.criteria.map((c) => (
-                    <li key={c.criterion}>
-                      {c.criterion} · {c.marks} marks
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {line?.feedback && <p>{line.feedback}</p>}
-            </details>
-          );
-        })}
-        {evaluation.strengths && (
-          <p>
-            <strong>Strengths</strong> {evaluation.strengths}
-          </p>
-        )}
-        {evaluation.improvements && (
-          <p>
-            <strong>Areas for improvement</strong> {evaluation.improvements}
-          </p>
-        )}
-        {evaluation.feedback && <p>{evaluation.feedback}</p>}
-        <h2>Progress through all stages</h2>
-        <p>
-          Stage 1 ·{" "}
-          {progress.academic === "eligible"
-            ? "Academically eligible"
-            : "Prototype progression approved"}
-        </p>
-        <p>
-          Stage 2 · {progress.stage2Marks} / 1,500 (
-          {percent(progress.stage2Marks)}) ·{" "}
-          {progress.simulated ? "Simulated qualification" : "Qualified"}
-        </p>
-        <ul className="rules">
-          {progress.categories.map((c) => (
-            <li key={c.name}>
-              {c.name} · {c.earned} / {c.maximum}
-            </li>
-          ))}
-        </ul>
-        <p>
-          Stage 3 · Completed ·{" "}
-          {evaluation.totalMarks === null
-            ? "Evaluation Pending"
-            : `${evaluation.totalMarks} / 1,500`}
-        </p>
-        <p>Combined maximum across Stages 2 and 3 · 3,000 marks</p>
-        <p className="exam-note">Stage 4 is under development.</p>
-      </main>
-    </>
+    <article className="report">
+      <h1>Stage 3 Assessment Report</h1>
+      <p>{report.student.fullName} · {report.student.rollNumber}</p>
+      <h2>{report.totalMarks === null ? "Evaluation Pending" :
+        `${report.totalMarks} / 1,500 marks · ${percent(report.totalMarks)}`}</h2>
+      <p>{report.answered} of 3 answered · {report.words} words</p>
+      {report.strengths && <p><strong>Strengths </strong>{report.strengths}</p>}
+      {report.improvements && <p><strong>Areas for improvement </strong>{report.improvements}</p>}
+      {report.feedback && <p>{report.feedback}</p>}
+    </article>
   );
 }
 export default function Stage3() {
@@ -246,10 +113,10 @@ export default function Stage3() {
   if (exam.denied)
     return (
       <div className="exam">
-        <InstitutionalHeader />
+        <InstitutionalHeader home />
         <main className="exam-document">
-          <h1>Stage 2 qualification required</h1>
-          <p>Stage 3 opens after your Stage 2 qualification is confirmed.</p>
+          <h1>{title}</h1>
+          <p>Submit Stage 2 to open Stage 3.</p>
           <Link className="dark-btn" to="/stage-2">
             Return to Stage 2
           </Link>
@@ -259,29 +126,29 @@ export default function Stage3() {
   if (!v)
     return (
       <main className="exam exam-document">
+        <BackToHome />
         {feedback || "Checking Stage 3 access…"}
       </main>
     );
   if (a?.submittedAt)
     return (
-      <div className="exam">
-        {feedback}
-        <Completion view={v} />
-      </div>
+      <SubmissionConfirmation<WrittenReview> stage={3} nextStagePath="/stage-4" path="/stage3/review"
+        render={report => <Completion report={report} />} />
     );
   if (!a)
     return (
       <div className="exam">
-        <InstitutionalHeader />
+        <InstitutionalHeader home />
         {feedback}
         <main className="exam-document">
           <h1>{title}</h1>
           <p>
             {v.student.fullName} · Roll number {v.student.rollNumber}
           </p>
-          {v.progression.simulated && (
+          {v.progression.prototypeDirect && <p className="exam-note">Prototype access · Start Stage 3 directly.</p>}
+          {!v.progression.prototypeDirect && v.progression.simulated && (
             <p className="exam-note">
-              Access granted through a simulated Stage 2 qualification.
+              You completed a demonstration attempt in Stage 2.
             </p>
           )}
           <div className="intro-columns">
@@ -411,6 +278,7 @@ export default function Stage3() {
           <strong>{title}</strong>
           <div className="top-links">
             Set {a.setId} ·{" "}
+            <BackToHome beforeLeave={exam.flush} disabled={exam.busy} />
             <button onClick={() => setDialog("directions")}>Directions</button>
           </div>
         </div>

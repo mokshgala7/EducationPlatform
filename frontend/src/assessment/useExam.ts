@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ExamView, ResponseState, SetId } from "@bfsi/validation";
-import { accessKey } from "../api";
-const base = () =>
-  String(import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "") +
-  "/stage2/exam";
+import { apiUrl, assessmentKey } from "../api";
+const base = () => apiUrl("/stage2/exam");
 class RequestError extends Error {
   constructor(
     public status: number,
@@ -17,8 +15,7 @@ async function call(
   method = "GET",
   body?: object,
 ): Promise<ExamView> {
-  const token =
-    localStorage.getItem(accessKey) || sessionStorage.getItem(accessKey);
+  const token = await assessmentKey();
   if (!token) throw new RequestError(403, "Complete Stage 1 first.");
   const r = await fetch(base() + path, {
     method,

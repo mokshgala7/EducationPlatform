@@ -11,23 +11,37 @@ async function main() {
     const base = process.env.TEST_FRONTEND_URL || "http://127.0.0.1:5173";
     const pageErrors = [];
     page.on("pageerror", (err) => pageErrors.push(err.message));
-    await page.goto(base + "/stage-2");
-    await page.waitForURL(base + "/");
+    await page.goto(base + "/");
+    await page.getByRole("heading", { name: "BFSI Assessment Portal" }).waitFor();
+    assert.equal(await page.getByLabel("Full Name").count(), 0);
+    for (const [stage, path, gate] of [
+      [2, "/stage-2", "Complete Stage 1 screening"],
+      [3, "/stage3", "Submit Stage 2 to open Stage 3"],
+      [4, "/stage-4", "Submit Stage 3 to open Stage 4"],
+    ]) {
+      await page.getByRole("navigation", { name: "Assessment stages" }).getByRole("link", { name: new RegExp("Stage " + stage) }).click();
+      await page.waitForURL(base + path);
+      await page.getByText(gate, { exact: false }).waitFor();
+      await page.getByRole("link", { name: "Kunal Sir's Educational Platform" }).click();
+    }
+    await page.getByRole("navigation", { name: "Assessment stages" }).getByRole("link", { name: /Stage 1/ }).click();
+    await page.waitForURL(base + "/stage-1");
     const name = page.getByLabel("Full Name");
     await name.waitFor();
-    await page.getByText("Class 10: at least 75%.").waitFor();
+    await page.getByRole("heading", { name: "Academic discount brackets" }).waitFor();
     assert.ok(await page.evaluate(() => [...document.querySelectorAll("body *")].filter(el => el.getClientRects().length && [...el.childNodes].some(n=>n.nodeType === 3 && n.textContent.trim())).every(el => getComputedStyle(el).color === "rgb(0, 0, 0)")));
+    await page.getByRole("link", { name: "Developer review", exact: true }).focus();
     await page.keyboard.press("Tab");
     assert.equal(
       await name.evaluate((el) => el === document.activeElement),
       true,
     );
-    const submit = page.getByRole("button", { name: "Check Eligibility" });
+    const submit = page.getByRole("button", { name: "Go to Stage 2" });
     await submit.click();
     assert.ok(await page.getByText("Enter your full name.").isVisible());
     await name.fill("Demo O’Brien");
     await page.getByLabel("Roll Number").fill("00DEMO-" + randomUUID());
-    for (const n of [10, 11, 12])
+    for (const n of [10, 12])
       await page.getByLabel("Class " + n + " marks").fill("78.25");
     const ug = page.getByLabel("Have you completed your undergraduate degree?");
     const mba = page.getByLabel("Have you completed your MBA?");
@@ -75,16 +89,11 @@ async function main() {
     await page.getByRole("button", { name: "Retry submission" }).click();
     const body = (await requestPromise).postDataJSON();
     assert.equal(body.mbaCompleted, false);
+    assert.ok(!("class11Percentage" in body));
     assert.ok(!("mbaCGPA" in body));
     assert.ok(!("mbaCGPAScale" in body));
     assert.equal(body.undergraduateCGPAScale, 12);
-    await page.getByRole("heading", {name:"Eligibility Requirements Not Met"}).waitFor();
-    assert.equal(await page.getByRole("link", {name:"Proceed to Stage 2"}).count(),0);
-    await page.getByRole("button",{name:"Correct academic details"}).click();
-    await page.getByLabel("Undergraduate CGPA").fill("9");
-    await submit.click();
-    await page.getByRole("heading", { name: "You are eligible for Stage 2" }).waitFor();
-    await page.getByRole("link", { name: "Proceed to Stage 2" }).click();
+    await page.waitForURL("**/stage-2/instructions");
     await page.reload();
     await page
       .getByRole("heading", { name: "Aptitude and Behavioural Assessment" })

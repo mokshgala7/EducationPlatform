@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Navigate, useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Bookmark, ChevronUp, LockKeyhole } from "lucide-react";
 import {
   blankResponse,
@@ -7,8 +7,9 @@ import {
   type ExamView,
   type SetId,
 } from "@bfsi/validation";
-import { InstitutionalHeader } from "../components";
+import { BackToHome, InstitutionalHeader } from "../components";
 import { useExam } from "./useExam";
+import { SubmissionConfirmation } from "./DeveloperReview";
 import { Diagram, Report } from "./Report";
 import "./exam.css";
 
@@ -117,7 +118,7 @@ function Intro({
     [confirm, setConfirm] = useState(false);
   return (
     <>
-      <InstitutionalHeader />
+      <InstitutionalHeader home />
       <main className="exam-document">
         <p className="eyebrow">Stage 2 · Assessment instructions</p>
         <h1>Aptitude and Behavioural Assessment</h1>
@@ -247,7 +248,16 @@ export default function Exam() {
           a!.id;
     if (location.pathname !== path) nav(path, { replace: true });
   }, [view?.stage, a?.id, location.pathname]);
-  if (exam.denied) return <Navigate to="/" replace />;
+  if (exam.denied) return (
+    <div className="exam">
+      <InstitutionalHeader home />
+      <main className="exam-document">
+        <h1>Stage 2: Aptitude Assessment</h1>
+        <p>Complete Stage 1 screening before starting Stage 2.</p>
+        <Link className="dark-btn" to="/stage-1">Open Stage 1</Link>
+      </main>
+    </div>
+  );
   const feedback = exam.error && (
     <div className="exam-feedback" role="alert">
       {exam.error} <button onClick={() => void exam.retry()}>Retry</button>
@@ -256,6 +266,7 @@ export default function Exam() {
   if (!view)
     return (
       <main className="exam exam-document">
+        <BackToHome />
         {feedback || "Checking assessment access…"}
       </main>
     );
@@ -268,11 +279,8 @@ export default function Exam() {
     );
   if (view.stage === "result")
     return (
-      <div className="exam">
-        <InstitutionalHeader />
-        {feedback}
-        <Report view={view} />
-      </div>
+      <SubmissionConfirmation<ExamView> stage={2} nextStagePath="/stage3" path="/stage2/exam/review"
+        render={review => <Report view={review} />} />
     );
   if (!a) return null;
   const q = a.questions[a.index],
@@ -348,6 +356,7 @@ export default function Exam() {
           <div className="top-links">
             Set {a.setId}
             <span>·</span>
+            <BackToHome beforeLeave={exam.flush} disabled={busy} />
             <button onClick={() => setModal("directions")}>Directions</button>
           </div>
         </div>

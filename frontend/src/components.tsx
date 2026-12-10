@@ -1,5 +1,7 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import {
+  ArrowLeft,
   BookOpen,
   Check,
   ClipboardList,
@@ -8,15 +10,43 @@ import {
   LockKeyhole,
 } from "lucide-react";
 import { college } from "@bfsi/validation";
-export function InstitutionalHeader() {
+type HomeAction = { disabled?: boolean; beforeLeave?: () => boolean | Promise<boolean> };
+
+export function BackToHome({ disabled, beforeLeave }: HomeAction = {}) {
+  const navigate = useNavigate();
+  const [leaving, setLeaving] = useState(false);
+
+  async function goHome() {
+    if (!beforeLeave) {
+      navigate("/");
+      return;
+    }
+    setLeaving(true);
+    try {
+      if (await beforeLeave()) navigate("/");
+    } finally {
+      setLeaving(false);
+    }
+  }
+
+  return (
+    <button type="button" className="back-to-home" disabled={disabled || leaving} onClick={() => void goHome()}>
+      <ArrowLeft size={16} aria-hidden="true" />
+      Back to Home
+    </button>
+  );
+}
+
+export function InstitutionalHeader({ home }: { home?: boolean | HomeAction } = {}) {
   return (
     <header className="mast">
       <div className="mast-inner">
         <img src="/assets/college-logo.png" alt="College crest" />
         <div>
-          <h1>Kunal Sir's Educational Platform</h1>
+          <h1><Link to="/">Kunal Sir's Educational Platform</Link></h1>
           <p>{college}</p>
         </div>
+        {home && <BackToHome {...(home === true ? {} : home)} />}
       </div>
     </header>
   );
@@ -29,7 +59,7 @@ export function StageProgressIndicator({ complete = false, second = false }) {
         Screening stages
       </div>
       <ol className="steps">
-        {["Eligibility Screening", "Assessment", "Further Screening"].map(
+        {["Enrollment", "Assessment", "Further Screening", "Personality, Behavioural & Career Assessment"].map(
           (name, i) => {
             const active = second ? i === 1 : i === 0;
             return (
@@ -90,6 +120,7 @@ export function Field({
   error,
   percentage = false,
   numeric = false,
+  required = true,
   placeholder,
 }: {
   id: string;
@@ -99,17 +130,18 @@ export function Field({
   error?: string;
   percentage?: boolean;
   numeric?: boolean;
+  required?: boolean;
   placeholder?: string;
 }) {
   return (
     <div className="field">
       <label htmlFor={id}>
-        {label} <em>*</em>
+        {label} {required && <em>*</em>}
       </label>
       <div className={"input-wrap " + (error ? "invalid" : "")}>
         <input
           id={id}
-          required
+          required={required}
           autoComplete="off"
           inputMode={percentage || numeric ? "decimal" : "text"}
           value={value}
@@ -132,7 +164,7 @@ export function Breadcrumb({ stage = 1 }) {
   return (
     <div className="crumb">
       <ClipboardList size={15} />
-      <span>Assessment portal</span>
+      <Link to="/">Assessment portal</Link>
       <b>/</b>Stage {stage}
     </div>
   );

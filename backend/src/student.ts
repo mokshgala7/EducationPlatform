@@ -3,6 +3,8 @@ const degree = {
   completed: { type: Boolean, required: true },
   cgpa: Number,
   gradingScale: Number,
+  equivalentPercentage: Number,
+  conversionUniversity: String,
 };
 const stage1 = {
   status: String,
@@ -21,14 +23,15 @@ const schema = new mongoose.Schema(
     rollKey: { type: String, required: true },
     ownerHash: { type: String, required: true, unique: true },
     requestHash: String,
+    prototypeSession: Boolean,
     academicQualifications: {
       class10Percentage: Number,
-      class11Percentage: Number,
+      class11Percentage: Number, // Retained for historical records.
       class12Percentage: Number,
       undergraduate: degree,
       mba: degree,
     },
-    screening: { stage1, stage2: {attemptId:String,status:String,marks:Number,qualification:String,canProceedToStage3:Boolean}, stage3:{attemptId:String,status:String,submittedAt:Date,evaluationStatus:String,marks:Number} },
+    screening: { stage1, stage4: { attemptId: String, submittedAt: Date, webinarEligibility: mongoose.Schema.Types.Mixed }, stage2: {attemptId:String,status:String,marks:Number,qualification:String,canProceedToStage3:Boolean}, stage3:{attemptId:String,status:String,submittedAt:Date,evaluationStatus:String,marks:Number} },
     currentStage: Number,
   },
   { timestamps: true, bufferCommands: false },

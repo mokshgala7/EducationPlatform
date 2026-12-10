@@ -1,6 +1,6 @@
 # Kunal Sir's Educational Platform
 
-Stage 1 collects student details and records a server-issued screening decision. Use fictional data in this unauthenticated prototype. The supplied college crest is in `frontend/public/assets`. Stage 2 provides a 35-minute assessment and server-scored report. Stage 3 gives qualifying students a 20-minute applied financial learning assessment with written case responses.
+Stage 1 collects student details and records a server-issued screening decision. Use fictional data in this unauthenticated prototype. The supplied college crest is in `frontend/public/assets`. Stage 2 provides a 35-minute assessment and server-scored report. Stage 3 gives students a 20-minute applied financial learning assessment with written case responses. The landing page links to all four stages. Stages open in sequence on submission outside direct prototype mode.
 
 ## Run locally
 
@@ -18,6 +18,10 @@ Set `MONGODB_URI` in `backend/.env` to your dedicated demo database connection s
 npm run dev:api
 npm run dev:web
 ```
+
+To open any stage directly in a prototype, start the API with `PROTOTYPE_DIRECT_STAGE_ACCESS=true`. Stages 2–4 then use a fictional identity saved in the current browser, so each assessment can start independently and resume on refresh. Stage 1 still accepts its own form submissions. Use a dedicated demo database.
+
+To proxy local browser requests through Vite, run the frontend with `LOCAL_SCREENING_API=http://127.0.0.1:5000 VITE_API_BASE_URL=/api/v1 npm run dev:web`.
 
 Open the URL printed by Vite. The default example uses localhost on ports 5173 and 5000. For Stage 2, use an Atlas cluster or a local replica set. Local port and connection settings belong in the ignored environment files.
 
@@ -42,20 +46,13 @@ Open the URL printed by Vite. The default example uses localhost on ports 5173 a
 
 The student document stores separate academic qualifications and a versioned Stage 1 result. Stage 2 uses separate collections for versioned questions, attempts, stimuli and cohorts. The student retains a compact attempt and qualification summary.
 
-## Screening configuration
+## Enrollment and developer review
 
-`ELIGIBILITY_MODE=prototype` requires undergraduate completion and accepts valid academic information and returns `academicEligibility: "not_evaluated"`. The backend confirms successful persistence before the student can proceed.
+Every valid Stage 1 enrollment opens Stage 2, regardless of school marks or graduation completion. After submitting Stage 2 or Stage 3, candidates can continue to the next stage. Stage 4 displays a submission confirmation.
 
-Academic mode is the default. Undergraduate completion is compulsory. Each of Classes 10, 11 and 12 requires at least 75%. Each completed undergraduate or MBA degree requires at least 75% of its reported maximum CGPA. To override the built-in policy, provide a JSON object in `ACADEMIC_RULES_JSON`. Set its `version` string and at least one active business-approved rule. The service rejects empty or invalid overrides at startup. Restart the backend after changing configuration.
+The Stage 1 form shows academic discount brackets. The fee estimate uses the equally weighted Class 10, Class 12 and undergraduate percentages. Undergraduate percentage is CGPA divided by its maximum grading scale, multiplied by 100. The discount is 40% from 90%, 30% from 80%, 20% from 70%, 10% from 60%, and zero below 60%. The Stage 1 Developer Review lists enrolled students with their marks and payable amounts. Stages 2–4 Developer Review shows protected score summaries. The candidate API omits fees, submitted reports and answer breakdowns.
 
-| Optional rule | Meaning |
-| --- | --- |
-| class10Percentage, class11Percentage, class12Percentage | Inclusive minimum percentage for each named class, between 0 and 100 |
-| degreeScalePercentage | Inclusive minimum as a percentage of the grading scale for each completed degree |
-| mbaRequired | Optional MBA completion requirement. Undergraduate completion is always compulsory. |
-| undergraduateCGPA, mbaCGPA | An object with numeric minimum and scale, applied to a completed qualification |
-
-Each configured degree rule uses its explicit grading scale. An unmatched scale returns a configuration error so the administrator can resolve it. The service performs no assumed conversion. Historic records retain their decision and rule version.
+Configure `STAGE4_REVIEW_KEYS` to provide comma-separated keys shared by all Developer Review pages. The legacy singular setting is also supported. Review in Stages 2–4 also requires the candidate's browser session and any applicable internal Stage 4 access key.
 
 ## API and persistence
 
@@ -87,7 +84,7 @@ The database integration test creates and removes a randomly named test database
 
 Both production builds and all 29 Node tests passed with the imported bank and an isolated MongoDB replica set. The Stage 2 browser test exercises the complete flow with a fictional student, including the undergraduate gate, both timed exposures, question controls, review, refresh recovery, and automatic scoring. It checks horizontal overflow and panel/footer boundaries at widths of 320, 390, 768, 1024 and 1366 pixels. Its expiry fixture shortens only the deadline of its private test record. For full coverage, supply the private bank and the local test URI. Tests requiring absent inputs are reported as skipped.
 
-To include the Stage 3 browser flow, add `TEST_STAGE3=true TEST_MANUAL_SUBMISSION=true` to the browser command and seed with both local bank files available. The browser fixture grants its test student Stage 2 qualification only inside the disposable database.
+To include the Stage 3 browser flow, add `TEST_STAGE3=true TEST_MANUAL_SUBMISSION=true` to the browser command and seed with both local bank files available.
 
 The local API has connected to Atlas. Vercel and Render production deployments require their respective environment variables and provider-side verification.
 
@@ -120,10 +117,20 @@ npm run build
 npm run seed:stage3 -w backend
 ```
 
-The seed validates all nine cases and creates versioned questions, including the rubric and alternative-answer guidance. Each set contains three cases and 1,500 available marks. The supplied JSON was checked against the corresponding PDF for every case stem, theory paragraph, model answer, expected elements and explanation. The PDF and JSON agree on the duration and per-case marks. Stage 3 unlocks only for a confirmed Stage 2 qualification. Set selection is independent of Stage 2. `STAGE3_SET_POLICY=random` enables server assignment for future starts. Existing attempts keep their set and deadline.
+The seed validates all nine cases and creates versioned questions, including the rubric and alternative-answer guidance. Each set contains three cases and 1,500 available marks. The supplied JSON was checked against the corresponding PDF for every case stem, theory paragraph, model answer, expected elements and explanation. The PDF and JSON agree on the duration and per-case marks. Stage 3 opens after Stage 2 submission. Set selection is independent of Stage 2. `STAGE3_SET_POLICY=random` enables server assignment for future starts. Existing attempts keep their set and deadline.
 
-The 100-word minimum is advisory. The Stage 3 review page supports early submission. The deadline still submits stored responses automatically. The completion report indicates that Stage 4 is under development. The evaluation status remains pending, and answered items have null marks until graded. Model answers are only included in active data when `SHOW_PROTOTYPE_ANSWERS` is enabled. The submitted report includes reference material. No combined selection score is assigned.
+The 100-word minimum is advisory. The Stage 3 review page supports early submission. The deadline still submits stored responses automatically. The completion report opens Stage 4 once Stage 3 has been submitted. The evaluation status remains pending, and answered items have null marks until graded. Model answers are only included in active data when `SHOW_PROTOTYPE_ANSWERS` is enabled. The protected report shows the written score and overall evaluator feedback. No combined selection score is assigned.
 
 An authorized operator can load a privately stored external evaluation using `npm run evaluate:stage3 -w backend -- /path/to/evaluation.json`. The file contains `attemptId`, `method`, and `lines`, each with `questionId` and `marks` (five criterion marks in rubric order). Each line may include `feedback`. Top-level `feedback`, `strengths`, and `improvements` are optional. The command validates per-criterion ceilings, evaluates each answered case once, and persists the assessment and student summary atomically. There is no public score-editing endpoint.
 
 New Stage 2 attempts last 35 minutes. Existing deadlines and historical option IDs are preserved. New attempts store stable option IDs independently of displayed letters. The private question bank and URI are excluded from Git.
+
+## Stage 4 bank and developer review
+
+Stage 4 opens after Stage 3 submission. The pending written evaluation does not delay access. Each attempt has one set of 93 questions and four independently timed sections totalling 35 minutes. The API stores assigned order, answers and deadlines, and automatically scores the completed profile.
+
+By default, the backend supplies synthetic questions for demonstrations. For authorised internal use, store the supplied JSON outside source control and set `STAGE4_INTERNAL_BANK_PATH` to its file path and `STAGE4_INTERNAL_ACCESS_KEY` to a strong private key. The internal bank requires this key before any questionnaire content is served. The key is entered on the Stage 4 page. Keep official questionnaire access restricted pending publisher permission for broader use.
+
+Set `STAGE4_REVIEW_KEYS` to one or more comma-separated keys to enable developer review for submitted attempts. The legacy `STAGE4_REVIEW_KEY` setting still accepts a single key. From the Stage 4 submission confirmation, open Developer review and enter any configured key. The candidate view shows a confirmation. Developer review includes the overall situational judgement score, the personality profile and aggregate scores. The review requires the same candidate browser session and any applicable internal access key.
+
+Include `TEST_STAGE4=true` with the Stage 3 browser check to exercise submission and review. Set `TEST_STAGE4_BANK` to the private JSON path when running `npm test` to verify its scoring blueprint.

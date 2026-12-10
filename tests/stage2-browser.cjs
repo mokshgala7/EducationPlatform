@@ -19,6 +19,12 @@ async function main() {
   try {
     await Student.init();
     await store.seed();
+    const reviewKeys = [randomUUID(), randomUUID()];
+    process.env.STAGE4_REVIEW_KEYS = reviewKeys.join(",");
+    if (process.env.TEST_STAGE4_INTERNAL_BANK) {
+      process.env.STAGE4_INTERNAL_BANK_PATH = process.env.TEST_STAGE4_INTERNAL_BANK;
+      process.env.STAGE4_INTERNAL_ACCESS_KEY = randomUUID();
+    }
     api = await new Promise((resolve) => {
       const s = createApp(configure(), [url]).listen(0, "127.0.0.1", () =>
         resolve(s),
@@ -58,23 +64,54 @@ async function main() {
       errors.push(e.message);
       console.error(e.message);
     });
-    await page.goto(url + "/stage-2");
-    await page.waitForURL(url + "/");
+    await page.goto(url);
+    await page.getByRole("heading", { name: "BFSI Assessment Portal" }).waitFor();
+    assert.equal(await page.getByLabel("Full Name").count(), 0);
+    for (const [stage, path, gate] of [
+      [2, "/stage-2", "Complete Stage 1 screening"],
+      [3, "/stage3", "Submit Stage 2 to open Stage 3"],
+      [4, "/stage-4", "Submit Stage 3 to open Stage 4"],
+    ]) {
+      await page.getByRole("navigation", { name: "Assessment stages" }).getByRole("link", { name: new RegExp("Stage " + stage) }).click();
+      await page.waitForURL(url + path);
+      await page.getByText(gate, { exact: false }).waitFor();
+      if (stage === 4) await page.getByRole("link", { name: "Open Stage 3" }).waitFor();
+      await page.getByRole("link", { name: "Kunal Sir's Educational Platform" }).click();
+    }
+    await page.getByRole("navigation", { name: "Assessment stages" }).getByRole("link", { name: /Stage 1/ }).click();
+    await page.waitForURL(url + "/stage-1");
     await page.getByLabel("Full Name").fill("Fictional Graduate");
     await page.getByLabel("Roll Number").fill("TEST-" + randomUUID());
-    for (const i of [10, 11, 12])
+    for (const i of [10, 12])
       await page.getByLabel("Class " + i + " marks").fill("75");
     const click = (text) =>
       page.getByRole("button", { name: text, exact: true }).click();
-    await click("Check Eligibility");
-    await page
-      .getByRole("heading", { name: "Eligibility Requirements Not Met" })
-      .waitFor();
-    await click("Correct academic details");
+    async function returnToStage(number) {
+      await click("Back to Home");
+      await page.getByRole("heading", { name: "BFSI Assessment Portal" }).waitFor();
+      await page.getByRole("navigation", { name: "Assessment stages" })
+        .getByRole("link", { name: new RegExp("Stage " + number) }).click();
+    }
+    await returnToStage(1);
+    assert.equal(await page.getByLabel("Full Name").inputValue(), "Fictional Graduate");
+    assert.equal(await page.getByLabel("Class 10 marks").inputValue(), "75");
+    await page.getByRole("heading", { name: "Academic discount brackets" }).waitFor();
+    await page.getByText("90–100%", { exact: true }).waitFor();
+    assert.equal(await page.getByText(/₹/).count(), 0);
+    await page.getByLabel("Class 10 marks").fill("92.5");
+    await page.getByLabel("Class 12 marks").fill("90");
     await page.getByLabel(/completed your undergraduate/).check();
-    await page.getByLabel("Undergraduate CGPA").fill("7.5");
-    await click("Check Eligibility");
-    await page.getByRole("link", { name: "Proceed to Stage 2" }).click();
+    await page.locator("#undergraduateSelect").selectOption("4");
+    await page.getByLabel("Undergraduate CGPA").fill("3.5");
+    assert.equal(await page.getByText(/₹/).count(), 0);
+    await click("Go to Stage 2");
+    await returnToStage(1);
+    await page.getByRole("link", { name: "Developer review" }).click();
+    await page.getByLabel("Developer review key").fill(reviewKeys[0]);
+    await click("Open review");
+    await page.getByRole("cell", { name: "₹1,20,000", exact: true }).waitFor();
+    await page.getByRole("link", { name: "Back to enrollment" }).click();
+    await click("Go to Stage 2");
     await page.getByText("Marking scheme", { exact: true }).waitFor();
     for (const set of ["A", "B", "C"])
       await page.getByLabel("SET " + set, { exact: true }).check();
@@ -149,6 +186,11 @@ async function main() {
     await patch(() => opt.nth(0).click());
     assert.equal(await opt.nth(0).getAttribute("aria-pressed"), "false");
     await patch(() => opt.nth(1).click());
+    await returnToStage(2);
+    await opt.nth(1).waitFor();
+    assert.equal(await opt.nth(1).getAttribute("aria-pressed"), "true");
+    assert.equal(await current(), vindex);
+    assert.equal((await store.attempts().findOne({ _id: doc._id })).expiresAt, doc.expiresAt);
     await click("Toggle answer elimination");
     await patch(() => click("Eliminate B"));
     assert.ok(await opt.nth(1).isDisabled());
@@ -278,7 +320,7 @@ async function main() {
       await page.getByRole("heading", { name: "Check Your Work" }).waitFor();
       await click("Submit Test");
       await confirmation.getByRole("button", { name: "Submit Test" }).click();
-      await page.getByRole("heading", { name: "Assessment report" }).waitFor();
+      await page.getByRole("heading", { name: "Stage 2 submitted" }).waitFor();
       const saved = await store.attempts().findOne({ _id: doc._id });
       assert.equal(saved.status, "submitted");
       assert.ok(saved.submittedAt < saved.expiresAt);
@@ -294,24 +336,21 @@ async function main() {
         );
       await page.reload();
     }
+    await page.getByRole("heading", { name: "Stage 2 submitted" }).waitFor();
+    assert.equal(await page.getByRole("heading", { name: "Assessment report" }).count(), 0);
+    await click("Developer review");
+    await page.getByLabel("Developer review key").fill(reviewKeys[1]);
+    await click("Open review");
     await page.getByRole("heading", { name: "Assessment report" }).waitFor();
-    assert.equal(await page.locator(".report details").count(), 50);
+    assert.equal(await page.locator(".report details").count(), 0);
     assert.equal(await page.locator(".report progress").count(), 8);
-    assert.ok(await page.getByText(/Demonstration result/).isVisible());
+    await click("Back to submission confirmation");
     if (process.env.TEST_STAGE3 === "true") {
       await page.setViewportSize({ width: 1366, height: 768 });
       const stage3 = require("../backend/dist/stage3/store");
       await stage3.initStage3();
       await require("../backend/dist/stage3/bank").seedStage3();
-      // Isolated fixture grants qualification; the API authorization still runs normally.
-      await store
-        .attempts()
-        .updateOne(
-          { _id: doc._id },
-          { $set: { "qualification.status": "qualified" } },
-        );
-      await page.reload();
-      await page.getByRole("link", { name: "Proceed to Stage 3" }).click();
+      await page.getByRole("link", { name: "Go to Stage 3" }).click();
       await page.getByRole("heading", { name: "Marking scheme" }).waitFor();
       for (const s of ["A", "C", "B"])
         await page.getByLabel("Set " + s, { exact: true }).check();
@@ -334,7 +373,12 @@ async function main() {
       await click("Show");
       const textarea = page.getByLabel("Your written response");
       const answer = "  Preserve cash and compare costs.\n";
+      const beforeSwitch = await stage3.written().findOne({});
       await textarea.fill(answer);
+      await returnToStage(3);
+      await textarea.waitFor();
+      assert.equal(await textarea.inputValue(), answer);
+      assert.equal((await stage3.written().findOne({ _id: beforeSwitch._id })).expiresAt, beforeSwitch.expiresAt);
       await page.getByText(/5 words \/ Minimum 100/).waitFor();
       await click("Mark for Review");
       await page.reload();
@@ -373,18 +417,126 @@ async function main() {
       await click("Submit Test");
       await submitDialog.getByRole("button", { name: "Submit Test" }).click();
       await page
-        .getByRole("heading", { name: "Stage 3 Assessment Completed" })
+        .getByRole("heading", { name: "Stage 3 submitted" })
         .waitFor();
+      assert.equal(await page.getByRole("heading", { name: "Evaluation Pending" }).count(), 0);
+      await click("Developer review");
+      await page.getByLabel("Developer review key").fill(reviewKeys[0]);
+      await click("Open review");
       await page.getByRole("heading", { name: "Evaluation Pending" }).waitFor();
-      await page
-        .getByText("Stage 4 is under development.", { exact: true })
-        .waitFor();
+      assert.equal(await page.locator(".report details").count(), 0);
+      await click("Back to submission confirmation");
       const submitted = await stage3.written().findOne({ _id: saved._id });
       assert.equal(submitted.responses.B1.text, answer);
       assert.ok(submitted.submittedAt < submitted.expiresAt);
       console.log(
         "PASS: Stage 3 case material, writing, reload, review, early submission and pending evaluation.",
       );
+      if (process.env.TEST_STAGE4 === "true") {
+        const s4 = require("../backend/dist/stage4/store");
+        await s4.initStage4();
+        await page.getByRole("link", { name: "Go to Stage 4" }).click();
+        await page.waitForURL(url + "/stage-4");
+        if (process.env.TEST_STAGE4_INTERNAL_BANK) {
+          const keyInput = page.getByLabel("Internal access key");
+          await keyInput.waitFor();
+          assert.equal(await page.getByRole("button", { name: "Start Stage 4" }).count(), 0);
+          await keyInput.fill(process.env.STAGE4_INTERNAL_ACCESS_KEY);
+          await click("Continue");
+        }
+        await page.getByText(/93 questions · 35 minutes/).waitFor();
+        const start = page.getByRole("button", { name: "Start Stage 4" });
+        assert.equal(await start.isDisabled(), true);
+        await page.getByRole("checkbox").check();
+        const [startResponse] = await Promise.all([
+          page.waitForResponse(r => r.url().endsWith("/stage4/start")),
+          start.click(),
+        ]);
+        const started = await startResponse.json();
+        assert.equal(started.attempt.questions.length, 60);
+        assert.equal(started.attempt.questions[0].id, "A01");
+        assert.deepEqual(Object.keys(started.attempt.questions[0]).sort(), ["id", "options", "text"]);
+        assert.deepEqual(Object.keys(started.attempt.questions[0].options[0]).sort(), ["id", "text"]);
+        const first = page.getByRole("radio", { name: "Agree", exact: true });
+        await Promise.all([
+          page.waitForResponse(r => r.url().endsWith("/stage4/session") && r.request().method() === "PATCH"),
+          first.check(),
+        ]);
+        await page.getByText("Overall progress · 1 of 93 answered").waitFor();
+        await returnToStage(4);
+        await first.waitFor();
+        assert.equal(await first.isChecked(), true);
+        const record = await s4.stage4Attempts().findOne({});
+        assert.equal(record.expiresAt, started.attempt.expiresAt);
+        assert.deepEqual(record.bank.map(x => x.length), [60, 8, 15, 10]);
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        const submitSection = async () => {
+          await click("Submit section");
+          await click("Confirm submission");
+        };
+        await submitSection();
+        await page.getByRole("heading", { name: /Section B/ }).waitFor();
+        const sectionB = await s4.stage4Attempts().findOne({});
+        assert.equal(sectionB.expiresAt - sectionB.startedAt, 180_000);
+        await s4.stage4Attempts().updateOne({ _id: record._id }, { $set: { expiresAt: Date.now() - 1 } });
+        await page.reload();
+        await page.getByRole("heading", { name: /Section C/ }).waitFor();
+        await submitSection();
+        await page.getByRole("heading", { name: /Section D/ }).waitFor();
+        const [submitted] = await Promise.all([
+          page.waitForResponse(r => r.url().endsWith("/stage4/submit")),
+          submitSection(),
+        ]);
+        const publicView = await submitted.json();
+        const finalized = await s4.stage4Attempts().findOne({ _id: record._id });
+        const student = await Student.findById(finalized.studentId).lean();
+        assert.equal(finalized.report.webinarEligibility.status, "Assessment Incomplete");
+        assert.deepEqual(student.screening.stage4.webinarEligibility, finalized.report.webinarEligibility);
+        assert.equal(JSON.stringify(publicView).includes("webinarEligibility"), false);
+        assert.ok(publicView.attempt.submittedAt);
+        for (const field of ["report", "questions", "answers", "progress"])
+          assert.equal(field in publicView.attempt, false);
+        await page.getByRole("heading", { name: "We will get back to you" }).waitFor();
+        assert.equal(await page.getByRole("heading", { name: "Personality profile" }).count(), 0);
+        const [session] = await Promise.all([
+          page.waitForResponse(r => r.url().endsWith("/stage4/session")),
+          page.reload(),
+        ]);
+        assert.deepEqual((await session.json()).attempt, publicView.attempt);
+        await page.getByRole("link", { name: "Developer review" }).click();
+        await page.getByLabel("Developer review key").fill("invalid");
+        await click("Open review");
+        await page.getByText("A valid developer review key is required.").waitFor();
+        assert.equal(await page.getByRole("heading", { name: "Overall situational judgement score" }).count(), 0);
+        for (const [i, key] of reviewKeys.entries()) {
+          const completeProfile = i === 1 && process.env.TEST_STAGE4_PRINT_PATH;
+          if (completeProfile) {
+            const filled = await s4.stage4Attempts().findOne({});
+            const answers = Object.fromEntries(filled.bank.flat().map(q => [q.id, { optionId: q.options[0].id, activeMs: 3200 }]));
+            const { stage4Report } = require("../backend/dist/stage4/scoring");
+            await s4.stage4Attempts().updateOne({ _id: filled._id }, {
+              $set: { answers, report: stage4Report(filled.bank, answers, filled.timing) },
+            });
+          }
+          await page.getByLabel("Developer review key").fill(key);
+          await click("Open review");
+          await page.getByRole("heading", { name: "Overall situational judgement score" }).waitFor();
+          await page.getByRole("heading", { name: "Personality profile" }).waitFor();
+          assert.equal(await page.locator("details").count(), 0);
+          await page.getByText(completeProfile ? /Complete · 93\/93 answered/ : /Incomplete · 1\/93 answered/).waitFor();
+          const stored = await s4.stage4Attempts().findOne({ _id: record._id });
+          await page.getByRole("heading", { name: stored.report.webinarEligibility.status, exact: true }).waitFor();
+          if (completeProfile) assert.equal(await page.getByRole("meter").count(), 6);
+          if (process.env.TEST_STAGE4_PRINT_PATH) {
+            const version = completeProfile ? "complete" : "incomplete";
+            await page.pdf({ path: process.env.TEST_STAGE4_PRINT_PATH + "-" + version + ".pdf", format: "A4" });
+          }
+          await page.reload();
+        }
+        await page.getByRole("link", { name: "Back to submission confirmation" }).click();
+        await page.getByRole("heading", { name: "We will get back to you" }).waitFor();
+        console.log("PASS: Stage 4 consent, answer-key isolation, refresh, section expiry, timed progression, incomplete profile and restricted review.");
+      }
     }
     assert.deepEqual(errors, []);
     console.log(

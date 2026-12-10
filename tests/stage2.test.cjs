@@ -116,6 +116,8 @@ test(
     process.env.ASSESSMENT_COHORT = "unit-" + dbName;
     process.env.QUALIFICATION_MODE = "top_n";
     process.env.TOP_N_LIMIT = "1";
+    const reviewKey = randomUUID();
+    process.env.STAGE4_REVIEW_KEYS = reviewKey;
     process.env.SHOW_PROTOTYPE_ANSWERS = "false";
     await m.connect(process.env.TEST_MONGODB_URI, {
       dbName,
@@ -141,10 +143,11 @@ test(
     });
     t.after(() => new Promise((resolve) => server.close(resolve)));
     const api = "http://127.0.0.1:" + server.address().port + "/api/v1";
-    const send = async (key, path, method = "GET", body) => {
+    const send = async (key, path, method = "GET", body, developerKey) => {
       const r = await fetch(api + path, {
         method,
-        headers: { "Content-Type": "application/json", "Idempotency-Key": key },
+        headers: { "Content-Type": "application/json", "Idempotency-Key": key,
+          ...(developerKey ? { "Stage4-Review-Key": developerKey } : {}) },
         body: body ? JSON.stringify(body) : undefined,
       });
       return { status: r.status, ...(await r.json()) };
@@ -155,19 +158,18 @@ test(
         fullName: "Demo Graduate",
         rollNumber: "00" + randomUUID(),
         class10Percentage: 75,
-        class11Percentage: 75,
         class12Percentage: 75,
         undergraduateCompleted: ug,
         ...(ug ? { undergraduateCGPA: 3, undergraduateCGPAScale: 4 } : {}),
         mbaCompleted: false,
       });
-      assert.equal(r.canProceedToStage2, ug);
+      assert.equal(r.canProceedToStage2, true);
       return key;
     }
     const path = "/stage2/exam",
       start = (k, setId) => send(k, path + "/start", "POST", { setId });
     assert.equal((await start(randomUUID(), "A")).status, 403);
-    assert.equal((await start(await student(false), "A")).status, 403);
+    assert.equal((await send(await student(false), path + "/session")).status, 200);
     const [k, k2] = await Promise.all([student(), student()]);
     const [one, dup, other] = await Promise.all([
       start(k, "A"),
@@ -303,24 +305,20 @@ test(
       response: { answer: "A", marked: false, eliminated: [] },
     });
     assert.equal(late.stage, "result");
-    assert.equal(late.attempt.result.total, 40);
+    assert.equal(late.attempt.result, undefined);
     await Promise.all([store.sweep(), store.sweep()]);
     const end = await send(k, path + "/session");
-    assert.deepEqual(end.attempt.result, late.attempt.result);
-    assert.equal(end.attempt.qualification.status, "pending");
-    assert.equal(
-      (await send(k, "/stage3/start", "POST", { setId: "A" })).status,
-      403,
-    );
+    assert.equal(end.attempt.result, undefined);
+    assert.equal(end.attempt.qualification, undefined);
+    const review = (token) => send(token, path + "/review", "POST", {}, reviewKey);
+    assert.equal((await send(k, path + "/review", "POST", {})).status, 403);
+    const pending = (await review(k)).attempt;
+    assert.equal(pending.result.total, 40);
+    assert.equal(pending.result.details, undefined);
+    assert.equal(pending.qualification.status, "pending");
     await store.closeCohort();
-    assert.equal(
-      (await send(k, path + "/session")).attempt.qualification.status,
-      "qualified",
-    );
-    assert.equal(
-      (await send(k2, path + "/session")).attempt.qualification.status,
-      "not_qualified",
-    );
+    assert.equal((await review(k)).attempt.qualification.status, "qualified");
+    assert.equal((await review(k2)).attempt.qualification.status, "not_qualified");
     if (fs.existsSync("backend/private/stage3.json")) {
       const { cases, seedStage3 } = require("../backend/dist/stage3/bank");
       const s3 = require("../backend/dist/stage3/store");
@@ -351,7 +349,7 @@ test(
         marked: true,
       };
       const path3 = "/stage3/" + a.id;
-      assert.equal((await send(k2, path3, "PATCH", change)).status, 403);
+      assert.equal((await send(k2, path3, "PATCH", change)).status, 404);
       const edit = await send(k, path3, "PATCH", change);
       assert.deepEqual(edit.attempt.responses[change.id], {
         text: answer,
@@ -359,7 +357,7 @@ test(
         marked: true,
       });
       assert.equal((await send(k, path3, "PATCH", change)).status, 409);
-      assert.equal((await send(k2, path3 + "/submit", "POST", {})).status, 403);
+      assert.equal((await send(k2, path3 + "/submit", "POST", {})).status, 404);
       await s3
         .written()
         .updateOne({ _id: a.id }, { $set: { expiresAt: Date.now() - 1 } });
@@ -375,13 +373,13 @@ test(
         (await send(k, path3 + "/submit", "POST", {})).attempt,
         report,
       );
-      assert.equal(report.responses[change.id].text, answer);
-      assert.equal(report.evaluation.totalMarks, null);
-      assert.deepEqual(
-        report.evaluation.lines.map((q) => q.marks),
-        [null, 0, 0],
-      );
-      assert.ok(report.questions[0].reference.model);
+      assert.deepEqual(report.responses, {});
+      assert.deepEqual(report.questions, []);
+      assert.equal(report.evaluation, undefined);
+      assert.equal((await s3.written().findOne({ _id: a.id })).responses[change.id].text, answer);
+      assert.equal((await send(k, "/stage3/review", "POST", {})).status, 403);
+      const writtenReview = () => send(k, "/stage3/review", "POST", {}, reviewKey);
+      assert.equal((await writtenReview()).totalMarks, null);
       const marking = {
         attemptId: a.id,
         method: "internal fixture",
@@ -395,10 +393,10 @@ test(
       );
       await recordEvaluation(marking);
       assert.equal(
-        (await send(k, "/stage3/session")).attempt.evaluation.totalMarks,
+        (await writtenReview()).totalMarks,
         300,
       );
-      assert.equal((await send(k, path + "/session")).attempt.result.total, 40);
+      assert.equal((await review(k)).attempt.result.total, 40);
     }
   },
 );

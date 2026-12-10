@@ -44,15 +44,21 @@ export interface WrittenEvaluation {
   improvements?: string;
   evaluatedAt?: number;
 }
+export interface WrittenReview {
+  student: WrittenView["student"];
+  totalMarks: number | null;
+  answered: number;
+  words: number;
+  feedback?: string;
+  strengths?: string;
+  improvements?: string;
+}
 export interface WrittenView {
   serverNow: number;
   student: { fullName: string; rollNumber: string; college: string };
   selection: "manual" | "random";
   progression: {
-    academic: string;
-    stage2Marks: number;
-    categories: { name: string; earned: number; maximum: number }[];
-    qualification: string;
+    prototypeDirect?: boolean;
     simulated: boolean;
   };
   attempt?: {
@@ -66,6 +72,5 @@ export interface WrittenView {
     showAnswers: boolean;
     questions: CaseQuestion[];
     responses: Record<string, WrittenResponse>;
-    evaluation?: WrittenEvaluation;
   };
 }

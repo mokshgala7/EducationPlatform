@@ -50,6 +50,7 @@ export interface Qualification {
   version: string;
 }
 export interface ExamView {
+  prototypeDirect?: boolean;
   student: { fullName: string; rollNumber: string; college: string };
   stage: "instructions" | "exam" | "result";
   serverNow: number;
@@ -65,7 +66,7 @@ export interface ExamView {
     locked: number[];
     exposure?: { type: Memory; value?: string; until: number };
     showAnswers: boolean;
-    result?: Score;
+    result?: Omit<Score, "details">;
     qualification?: Qualification;
     submittedAt?: number;
   };

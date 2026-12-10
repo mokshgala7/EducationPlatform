@@ -10,6 +10,10 @@ services:
         sync: false
       - key: FRONTEND_URL
         sync: false
+      - key: STAGE4_REVIEW_KEYS
+        sync: false
+      - key: PROTOTYPE_DIRECT_STAGE_ACCESS
+        value: "true"
       - key: ELIGIBILITY_MODE
         value: academic
       - key: SHOW_PROTOTYPE_ANSWERS

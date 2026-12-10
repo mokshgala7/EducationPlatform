@@ -1,3 +1,5 @@
+import { developerReviewLimit, requireDeveloperKey } from "../developerReview";
+import { enrolledStage1 } from "../eligibility";
 import { Router } from "express";
 import { rateLimit } from "express-rate-limit";
 import { createHash } from "node:crypto";
@@ -43,8 +45,10 @@ type Identity = { fullName: string; rollNumber: string; college: string };
 async function present(
   student: Identity,
   a: Attempt | null,
+  prototypeDirect: boolean,
+  developerReview = false,
 ): Promise<ExamView> {
-  if (!a) return { student, stage: "instructions", serverNow: Date.now() };
+  if (!a) return { student, prototypeDirect, stage: "instructions", serverNow: Date.now() };
   a = await finalise(a);
   const active = a.status === "in_progress";
   const qs = active ? await bankFor(a.bankVersion, a.setId) : [];
@@ -52,6 +56,7 @@ async function present(
   const exposure = types.find((t) => (a.memory[t].end ?? 0) > now);
   return {
     student,
+    prototypeDirect,
     serverNow: now,
     stage: active ? "exam" : "result",
     attempt: {
@@ -75,14 +80,17 @@ async function present(
       ...(active
         ? {}
         : {
-            result: a.result,
-            qualification: a.qualification,
             submittedAt: a.submittedAt,
+            ...(developerReview && a.result ? {
+              result: { total: a.result.total, categories: a.result.categories,
+                answered: a.result.answered, correct: a.result.correct },
+              qualification: a.qualification,
+            } : {}),
           }),
     },
   };
 }
-export function examRoutes(mode: string, version: string) {
+export function examRoutes(directStageAccess = false) {
   const router = Router();
   router.use(
     rateLimit({
@@ -99,19 +107,17 @@ export function examRoutes(mode: string, version: string) {
       const student = await Student.findOne(
         {
           ownerHash: createHash("sha256").update(token).digest("hex"),
-          "academicQualifications.undergraduate.completed": true,
-          "screening.stage1.canProceedToStage2": true,
-          "screening.stage1.screeningMode": mode,
-          "screening.stage1.ruleVersion": version,
+          ...(directStageAccess ? { $or: [enrolledStage1, { prototypeSession: true }] } : enrolledStage1),
         },
-        "fullName rollNumber college",
+        "fullName rollNumber college prototypeSession",
       ).lean();
       if (!student)
         throw new ExamError(
           403,
-          "Stage 1 eligibility and a completed undergraduate degree are required.",
+          "Complete Stage 1 to enter this assessment.",
         );
       res.locals.studentId = String(student._id);
+      res.locals.prototypeDirect = directStageAccess && student.prototypeSession === true;
       res.locals.student = {
         fullName: student.fullName,
         rollNumber: student.rollNumber,
@@ -120,12 +126,18 @@ export function examRoutes(mode: string, version: string) {
       next();
     },
   );
+  router.post("/review", developerReviewLimit, requireDeveloperKey, async (_req, res) => {
+    const a = await attempts().findOne({ studentId: res.locals.studentId, cohort: cohortId() });
+    const report = await present(res.locals.student, a, res.locals.prototypeDirect, true);
+    if (!report.attempt?.result) throw new ExamError(403, "Review opens after Stage 2 submission.");
+    res.json(report);
+  });
   router.get("/session", async (_req, res) => {
     const a = await attempts().findOne({
       studentId: res.locals.studentId,
       cohort: cohortId(),
     });
-    res.json(await present(res.locals.student, a));
+    res.json(await present(res.locals.student, a, res.locals.prototypeDirect));
   });
   router.get("/:id/exposure", async (req, res) => {
     const a = await attempts().findOne({
@@ -157,7 +169,7 @@ export function examRoutes(mode: string, version: string) {
       .safeParse(req.body);
     if (!parsed.success) throw new ExamError(422, "Choose Set A, B or C.");
     const a = await startAttempt(res.locals.studentId, parsed.data.setId);
-    res.json(await present(res.locals.student, a));
+    res.json(await present(res.locals.student, a, res.locals.prototypeDirect));
   });
   router.post("/:id/submit", async (req, res) => {
     const attempt = await attempts().findOne({
@@ -166,7 +178,7 @@ export function examRoutes(mode: string, version: string) {
       cohort: cohortId(),
     });
     if (!attempt) throw new ExamError(404, "Attempt unavailable.");
-    res.json(await present(res.locals.student, await finalise(attempt, true)));
+    res.json(await present(res.locals.student, await finalise(attempt, true), res.locals.prototypeDirect));
   });
   router.patch("/:id", async (req, res) => {
     const parsed = action.safeParse(req.body);
@@ -180,7 +192,7 @@ export function examRoutes(mode: string, version: string) {
     if (!a) throw new ExamError(404, "Attempt unavailable.");
     const now = Date.now();
     if (a.status === "submitted" || now >= a.expiresAt) {
-      res.json(await present(res.locals.student, a));
+      res.json(await present(res.locals.student, a, res.locals.prototypeDirect));
       return;
     }
     if (change.revision !== a.revision)
@@ -260,7 +272,7 @@ export function examRoutes(mode: string, version: string) {
         );
     });
     a.revision++;
-    res.json(await present(res.locals.student, a));
+    res.json(await present(res.locals.student, a, res.locals.prototypeDirect));
   });
   return router;
 }

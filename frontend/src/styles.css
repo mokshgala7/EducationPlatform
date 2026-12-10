@@ -490,3 +490,74 @@ button:disabled {
 
 .requirements { background: var(--wash); border-left: 3px solid var(--ink); padding: 12px 16px; margin-bottom: 18px; }
 .requirements ul { margin: 5px 0 0 18px; list-style: disc; font-size: .9rem; }
+
+.stage-home {
+  width: min(900px, calc(100% - 2rem));
+  margin: 2.5rem auto;
+}
+.stage-links {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: 1rem;
+}
+.stage-link {
+  display: grid;
+  gap: .4rem;
+  padding: 1.25rem;
+  color: inherit;
+  text-decoration: none;
+}
+.stage-link:hover, .stage-link:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+.back-to-home {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  padding: .4rem .65rem;
+  border: 1px solid currentColor;
+  border-radius: var(--radius);
+  background: #fff;
+  color: var(--ink);
+  font-size: .875rem;
+  white-space: nowrap;
+}
+.back-to-home:disabled {
+  opacity: .55;
+  cursor: default;
+}
+.mast-inner:has(.back-to-home) {
+  flex-wrap: wrap;
+}
+.mast-inner > .back-to-home {
+  margin-inline-start: auto;
+}
+.exam-top .top-links {
+  flex-wrap: wrap;
+}
+.exam.exam-document > .back-to-home {
+  margin-inline-end: .75rem;
+}
+@media print {
+  .back-to-home {
+    display: none !important;
+  }
+}
+
+.discount-brackets h3 {
+  font-weight: 700;
+}
+.discount-brackets p {
+  margin-block: .3rem .65rem;
+}
+.discount-brackets dl > div {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 1rem;
+  padding-block: .25rem;
+}
+.enrollment-review-link {
+  margin-block: .75rem;
+  text-decoration: underline;
+}

@@ -1,8 +1,10 @@
+import { developerReviewLimit, requireDeveloperKey } from "../developerReview";
+import { enrolledStage1 } from "../eligibility";
 import { Router } from "express";
 import { rateLimit } from "express-rate-limit";
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { countWords, type WrittenView } from "@bfsi/validation";
+import { countWords, type WrittenView, type WrittenReview } from "@bfsi/validation";
 import { Student } from "../student";
 import { attempts, cohortId, ExamError } from "../assessment/store";
 import { cases, visibleCase } from "./bank";
@@ -33,7 +35,7 @@ const action = z.discriminatedUnion("action", [
     })
     .strict(),
 ]);
-export function stage3Routes() {
+export function stage3Routes(directStageAccess = false) {
   const router = Router();
   router.use(
     rateLimit({
@@ -46,29 +48,31 @@ export function stage3Routes() {
       res.set("Cache-Control", "no-store");
       const token = req.get("Idempotency-Key") ?? "";
       if (!z.string().uuid().safeParse(token).success)
-        throw new ExamError(403, "Stage 2 qualification is required.");
+        throw new ExamError(403, "Submit Stage 2 to open Stage 3.");
       const student = await Student.findOne(
         {
           ownerHash: createHash("sha256").update(token).digest("hex"),
-          "screening.stage1.canProceedToStage2": true,
+          ...(directStageAccess ? {
+            $or: [enrolledStage1, { prototypeSession: true }],
+          } : enrolledStage1),
         },
-        "fullName rollNumber college screening.stage1.academicEligibility",
+        "fullName rollNumber college prototypeSession",
       ).lean();
       if (!student)
-        throw new ExamError(403, "Stage 2 qualification is required.");
+        throw new ExamError(403, "Submit Stage 2 to open Stage 3.");
+      const prototypeDirect = directStageAccess;
       const stage2 = await attempts().findOne({
         studentId: String(student._id),
         cohort: cohortId(),
         status: "submitted",
-        "qualification.status": "qualified",
       });
-      if (!stage2?.result)
+      if (!prototypeDirect && !stage2?.result)
         throw new ExamError(
           403,
-          "A confirmed Stage 2 qualification is required.",
+          "A confirmed Submit Stage 2 to open Stage 3.",
         );
       res.locals.studentId = String(student._id);
-      res.locals.stage2 = stage2._id;
+      res.locals.stage2 = prototypeDirect ? `prototype:${cohortId()}:${student._id}` : stage2!._id;
       res.locals.context = {
         student: {
           fullName: student.fullName,
@@ -77,12 +81,8 @@ export function stage3Routes() {
         },
         selection: setPolicy(),
         progression: {
-          academic:
-            student.screening?.stage1?.academicEligibility ?? "completed",
-          stage2Marks: stage2.result.total,
-          categories: stage2.result.categories,
-          qualification: "qualified",
-          simulated: stage2.showAnswers,
+          simulated: stage2?.showAnswers ?? false,
+          prototypeDirect,
         },
       } satisfies Omit<WrittenView, "serverNow">;
       next();
@@ -94,10 +94,10 @@ export function stage3Routes() {
   ): Promise<WrittenView> {
     if (!record) return { ...context, serverNow: Date.now() };
     const a = await finishWritten(record);
-    const qs = await cases()
+    const qs = a.submittedAt ? [] : await cases()
       .find({ version: a.version, id: { $in: a.order } })
       .toArray();
-    if (qs.length !== 3)
+    if (!a.submittedAt && qs.length !== 3)
       throw new ExamError(503, "The assessment bank is unavailable.");
     return {
       ...context,
@@ -111,17 +111,27 @@ export function stage3Routes() {
         expiresAt: a.expiresAt,
         submittedAt: a.submittedAt,
         showAnswers: a.showAnswers,
-        questions: a.order.map((id) =>
-          visibleCase(
-            qs.find((q) => q.id === id)!,
-            a.showAnswers || !!a.submittedAt,
-          ),
+        questions: a.submittedAt ? [] : a.order.map(id =>
+          visibleCase(qs.find(q => q.id === id)!, a.showAnswers),
         ),
-        responses: a.responses,
-        evaluation: a.evaluation,
+        responses: a.submittedAt ? {} : a.responses,
       },
     };
   }
+  router.post("/review", developerReviewLimit, requireDeveloperKey, async (_req, res) => {
+    const record = await written().findOne({ stage2AttemptId: res.locals.stage2 });
+    if (!record) throw new ExamError(403, "Review opens after Stage 3 submission.");
+    const a = await finishWritten(record);
+    if (!a.submittedAt || !a.evaluation) throw new ExamError(403, "Review opens after Stage 3 submission.");
+    const words = Object.values(a.responses).map(response => response.words);
+    res.json({
+      student: res.locals.context.student,
+      totalMarks: a.evaluation.totalMarks,
+      answered: words.filter(count => count > 0).length,
+      words: words.reduce((sum, count) => sum + count, 0),
+      feedback: a.evaluation.feedback, strengths: a.evaluation.strengths, improvements: a.evaluation.improvements,
+    } satisfies WrittenReview);
+  });
   router.get("/session", async (_req, res) =>
     res.json(
       await view(

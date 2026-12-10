@@ -1,5 +1,4 @@
-import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { useState } from "react";
 import type { ExamView, Item } from "@bfsi/validation";
 export function Diagram({ item, option }: { item: Item; option?: string }) {
   const [zoom, setZoom] = useState(false);
@@ -31,36 +30,14 @@ export function Diagram({ item, option }: { item: Item; option?: string }) {
 }
 export function Report({ view }: { view: ExamView }) {
   const a = view.attempt!,
-    s = a.result!,
-    qual = a.qualification!;
-  useEffect(() => {
-    let collapsed: HTMLDetailsElement[] = [];
-    const expand = () => {
-      collapsed = Array.from(
-        document.querySelectorAll<HTMLDetailsElement>(
-          ".report details:not([open])",
-        ),
-      );
-      collapsed.forEach((d) => (d.open = true));
-    };
-    const restore = () => {
-      collapsed.forEach((d) => (d.open = false));
-      collapsed = [];
-    };
-    window.addEventListener("beforeprint", expand);
-    window.addEventListener("afterprint", restore);
-    return () => {
-      window.removeEventListener("beforeprint", expand);
-      window.removeEventListener("afterprint", restore);
-    };
-  }, []);
+    s = a.result!;
   const seconds = Math.max(
     0,
     Math.floor((a.submittedAt! - a.startedAt) / 1000),
   );
   const pct = (n: number, max: number) => ((100 * n) / max).toFixed(2) + "%";
   return (
-    <main className="exam-document report">
+    <article className="report">
       <p className="eyebrow">Stage 2 · Set {a.setId}</p>
       <h1>Assessment report</h1>
       <p>
@@ -122,74 +99,9 @@ export function Report({ view }: { view: ExamView }) {
           </tr>
         </tfoot>
       </table>
-      <h2>Delayed recall</h2>
-      {s.details
-        .filter((d) => d.item.memory)
-        .map((d) => (
-          <p key={d.item.id}>
-            <strong>
-              {d.item.memory === "word" ? "Word" : "Number"} recall
-            </strong>{" "}
-            · {d.status} · {d.earned}/{d.maximum}
-            <br />
-            Your answer: {d.response || "Unanswered"} · Correct answer:{" "}
-            {d.correct}
-          </p>
-        ))}
-      <h2>
-        {qual.status === "qualified"
-          ? "Qualified for Stage 3"
-          : qual.status === "not_qualified"
-            ? qual.mode === "threshold"
-              ? "Stage 3 Qualification Threshold Not Met"
-              : "Outside the Stage 3 selection limit"
-            : "Stage 3 Qualification Pending"}
-      </h2>
-      <p>
-        {qual.mode === "threshold"
-          ? "Qualification threshold: 75% (1,125 of 1,500 marks)."
-          : qual.status === "pending"
-            ? "Your assessment has been completed. Stage 3 qualification will be determined after the assessment window closes."
-            : `Cohort rank: ${qual.rank}. Qualifying positions: ${qual.limit}.`}
-        {qual.status === "tie" &&
-          " A boundary tie requires administrator review."}
-      </p>
-      {qual.status === "qualified" && (
-        <Link className="dark-btn" to="/stage3">
-          Proceed to Stage 3
-        </Link>
-      )}
-      <h2>Question-by-question results</h2>
-      {s.details.map((d, i) => (
-        <details key={d.item.id}>
-          <summary>
-            Question {i + 1} · {d.status} · {d.earned}/{d.maximum}
-          </summary>
-          <p>{d.item.stem}</p>
-          <Diagram item={d.item} />
-          {d.item.visual && /-(002|007)$/.test(d.item.visual) && (
-            <div className="report-tiles">
-              {d.item.options.map((o, i) => (
-                <span key={o.id}>
-                  {String.fromCharCode(65 + i)}{" "}
-                  <Diagram item={d.item} option={o.id} />
-                </span>
-              ))}
-            </div>
-          )}
-          <p>
-            {d.item.category}
-            <br />
-            Your answer: {d.response || "Unanswered"}
-            <br />
-            Correct answer: {d.correct}
-          </p>
-          <p>{d.explanation}</p>
-        </details>
-      ))}
       <button className="print-btn" onClick={() => window.print()}>
         Print report
       </button>
-    </main>
+    </article>
   );
 }

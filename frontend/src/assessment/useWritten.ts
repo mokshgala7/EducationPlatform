@@ -5,7 +5,7 @@ import {
   type WrittenView,
   type WrittenResponse,
 } from "@bfsi/validation";
-import { accessKey } from "../api";
+import { apiUrl, assessmentKey } from "../api";
 
 type Draft = {
   id: string;
@@ -37,19 +37,15 @@ export function useWritten() {
       new URLSearchParams(window.location.search).get("demo") === "1"
     )
       return import.meta.env.VITE_STAGE3_DEMO_TOKEN as string | undefined;
-    return localStorage.getItem(accessKey) || sessionStorage.getItem(accessKey);
+    return assessmentKey();
   }
   async function request(path: string, method = "GET", body?: object) {
-    const token = key();
+    const token = await key();
     if (!token) {
       setDenied(true);
       throw Error("Complete Stage 2 before opening Stage 3.");
     }
-    const base = String(import.meta.env.VITE_API_BASE_URL || "").replace(
-      /\/$/,
-      "",
-    );
-    const r = await fetch(base + "/stage3" + path, {
+    const r = await fetch(apiUrl("/stage3" + path), {
       method,
       headers: {
         "Idempotency-Key": token,
