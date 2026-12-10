@@ -77,7 +77,7 @@ export function SubmissionConfirmation<T>({ stage, path, nextStagePath, render }
         ) : (
           <>
             <h1>Stage {stage} submitted</h1>
-            <div className="stage4-actions">
+            <div className="submission-actions">
               <Link className="dark-btn" to={nextStagePath}>Go to Stage {stage + 1}</Link>
               <button type="button" className="back-to-home" onClick={() => showReview(true)}>Developer review</button>
             </div>

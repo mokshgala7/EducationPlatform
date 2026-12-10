@@ -792,3 +792,20 @@
 .stage4-key input { border: 1px solid #888; border-radius: 4px; padding: .45rem .65rem; background: white; }
 .section-navigation button:not(.dark-btn) { border: 1px solid #999; border-radius: 5px; padding: .5em 1.1em; background: white; }
 .exam .return-link { text-decoration: underline; text-underline-offset: .15em; }
+
+.submission-actions {
+  display: flex;
+  align-items: stretch;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin-block-start: 1.5rem;
+}
+.submission-actions > .back-to-home,
+.submission-actions > .dark-btn {
+  min-height: 44px;
+  padding: .5rem 1.1rem;
+  justify-content: center;
+}
+@media (max-width: 420px) {
+  .submission-actions { flex-direction: column; gap: .75rem; }
+}
