@@ -17,6 +17,7 @@ import {
 } from "./store";
 
 const action = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("autofill"), revision: z.number().int().nonnegative() }).strict(),
   z
     .object({
       action: z.literal("visit"),
@@ -185,8 +186,20 @@ export function stage3Routes(directStageAccess = false) {
         409,
         "The current question changed. Reload to continue.",
       );
-    const update =
-      c.action === "visit"
+    if (c.action === "autofill" && !directStageAccess) throw new ExamError(403, "Autofill requires prototype mode.");
+    const sample = [
+      "This is a sample written response for prototype testing.",
+      "I would first identify the customer's objective and confirm which facts in the case are supported by records.",
+      "I would compare the available options using their costs, time commitments and possible risks.",
+      "Before making a recommendation, I would check the relevant policy and explain any assumptions in plain language.",
+      "I would invite the customer to ask questions and confirm that they understand the proposed next step.",
+      "Finally, I would record the decision, document any outstanding information, and arrange a follow up to check whether the outcome matches the customer's original objective.",
+    ].join(" ");
+    const update = c.action === "autofill"
+      ? Object.fromEntries(a.order.filter(id => !a.responses[id]?.text.trim()).map(id => [
+          "responses." + id, { text: sample, words: countWords(sample), marked: a.responses[id]?.marked ?? false },
+        ]))
+      : c.action === "visit"
         ? { index: c.index }
         : {
             ["responses." + c.id]: {

@@ -8,6 +8,7 @@ import { ExamError } from "./assessment/store";
 
 export function prototypeSession(enabled: boolean) {
   const router = Router();
+  router.get("/settings", (_req, res) => res.set("Cache-Control", "no-store").json({ autofill: enabled }));
   router.post("/session", rateLimit({ windowMs: 60_000, limit: 60 }), async (req, res) => {
     res.set("Cache-Control", "no-store");
     if (!enabled) {

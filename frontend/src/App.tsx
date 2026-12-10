@@ -1,3 +1,4 @@
+import { AutofillButton } from "./AutofillButton";
 import Stage4 from "./assessment/Stage4";
 import Stage3 from "./assessment/Stage3";
 import Exam from "./assessment/Exam";
@@ -265,6 +266,24 @@ function Stage1({ draft, setDraft }: {
         <Breadcrumb />
         <h2>Stage 1: Enrollment</h2>
         <p className="intro">Enter your personal and academic details to continue to Stage 2.</p>
+        <AutofillButton disabled={busy || draft.submitted} onFill={() => {
+          const samples: Record<string, string> = {
+            fullName: "Demo Student", rollNumber: "TEST-" + crypto.randomUUID().slice(0, 12),
+            class10Percentage: "84", class12Percentage: "88",
+          };
+          for (const degree of degrees.filter(d => completed[d])) {
+            const scale = values[degree + "Select"] === "other"
+              ? values[degree + "CGPAScale"] || "10" : values[degree + "Select"] || "10";
+            samples[degree + "CGPAScale"] = scale;
+            samples[degree + "CGPA"] = String(Math.round(Number(scale) * 85) / 100);
+          }
+          setDraft(old => ({ ...old, values: { ...old.values, ...Object.fromEntries(
+            Object.entries(samples).filter(([id]) => !old.values[id]?.trim())
+          ) } }));
+          setErrors({});
+          setMessage("");
+          return true;
+        }} />
         <DiscountBrackets />
         <p className="enrollment-review-link"><Link to="/stage-1/review">Developer review</Link></p>
         <form className="sheet" onSubmit={send} noValidate>

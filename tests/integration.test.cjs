@@ -110,7 +110,45 @@ test(
     }
     const stage4 = await preview("/stage4/start", "POST", { consent: true });
     assert.equal(stage4.status, 200);
-    assert.equal((await stage4.json()).attempt.questions.length, 60);
+    const started = (await stage4.json()).attempt;
+    assert.equal(started.questions.length, 60);
+    assert.deepEqual(await (await preview("/prototype/settings")).json(), { autofill: true });
+    assert.deepEqual(await (await fetch(api + "/prototype/settings")).json(), { autofill: false });
+    const manual = started.questions[0].options[1].id;
+    const edited = await (await preview("/stage4/session", "PATCH", {
+      revision: started.revision, index: 0, optionId: manual, activeMs: null,
+    })).json();
+    const filled = await (await preview("/stage4/autofill", "POST", { revision: edited.attempt.revision })).json();
+    assert.equal(filled.attempt.progress, 93);
+    assert.equal(filled.attempt.answers[started.questions[0].id], manual);
+    assert.equal(filled.attempt.expiresAt, started.expiresAt);
+    assert.equal(filled.attempt.submittedAt, undefined);
+    assert.equal((await preview("/stage4/autofill", "POST", { revision: started.revision })).status, 409);
+
+    if (require("node:fs").existsSync("backend/private/bank.json")) {
+      await require("../backend/dist/assessment/store").seed();
+      const exam = (await (await preview("/stage2/exam/start", "POST", { setId: "A" })).json()).attempt;
+      const path = "/stage2/exam/" + exam.id;
+      const answer = exam.questions[0].options[1]?.id ?? "123";
+      const response = { answer, eliminated: [], marked: true };
+      const saved = (await (await preview(path, "PATCH", {
+        action: "save", revision: exam.revision, id: exam.questions[0].id, response,
+      })).json()).attempt;
+      const all = (await (await preview(path, "PATCH", { action: "autofill", revision: saved.revision })).json()).attempt;
+      assert.equal(Object.values(all.responses).filter(r => r.answer).length, 50);
+      assert.deepEqual(all.responses[exam.questions[0].id], response);
+    }
+    if (require("node:fs").existsSync("backend/private/stage3.json")) {
+      await require("../backend/dist/stage3/bank").seedStage3();
+      const written = (await (await preview("/stage3/start", "POST", { setId: "A" })).json()).attempt;
+      const path = "/stage3/" + written.id;
+      const saved = (await (await preview(path, "PATCH", {
+        action: "save", revision: written.revision, id: written.questions[0].id, text: "My answer", marked: true,
+      })).json()).attempt;
+      const all = (await (await preview(path, "PATCH", { action: "autofill", revision: saved.revision })).json()).attempt;
+      assert.equal(Object.values(all.responses).filter(r => r.words > 0).length, 3);
+      assert.deepEqual(all.responses[written.questions[0].id], saved.responses[written.questions[0].id]);
+    }
   },
 );
 test("Database connection failure exits cleanly without logging connection details", () => {

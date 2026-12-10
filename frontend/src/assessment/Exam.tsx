@@ -1,3 +1,4 @@
+import { AutofillButton } from "../AutofillButton";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Bookmark, ChevronUp, LockKeyhole } from "lucide-react";
@@ -356,6 +357,7 @@ export default function Exam() {
           <div className="top-links">
             Set {a.setId}
             <span>·</span>
+            <AutofillButton disabled={disabled} onFill={exam.autofill} />
             <BackToHome beforeLeave={exam.flush} disabled={busy} />
             <button onClick={() => setModal("directions")}>Directions</button>
           </div>

@@ -240,6 +240,25 @@ export function useExam() {
       setBusy(false);
     }
   }
+  async function autofill() {
+    setBusy(true);
+    try {
+      return await queue(async () => {
+        if (!(await save())) return false;
+        const a = latest.current?.attempt;
+        if (!a || a.submittedAt) return false;
+        const next = await call("/" + a.id, "PATCH", { action: "autofill", revision: a.revision });
+        accept(next);
+        setError("");
+        return !next.attempt?.submittedAt;
+      });
+    } catch (e) {
+      fail(e);
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
   async function submitTest() {
     setBusy(true);
     try {
@@ -279,6 +298,7 @@ export function useExam() {
         }
       }),
     flush: () => queue(save),
+    autofill,
     submitTest,
   };
 }

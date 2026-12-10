@@ -4,7 +4,7 @@ import { Router } from "express";
 import { rateLimit } from "express-rate-limit";
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { type ExamView, type Memory } from "@bfsi/validation";
+import { blankResponse, type ExamView, type Memory } from "@bfsi/validation";
 import { Student } from "../student";
 import {
   attempts,
@@ -19,6 +19,7 @@ import { locked, publicItem, schedule, types, type Attempt } from "./domain";
 import mongoose from "mongoose";
 
 const action = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("autofill"), revision: z.number().int().nonnegative() }).strict(),
   z
     .object({
       action: z.literal("visit"),
@@ -203,7 +204,17 @@ export function examRoutes(directStageAccess = false) {
     if (types.some((t) => (a.memory[t].end ?? 0) > now))
       throw new ExamError(409, "The memory display is still active.");
     let exposing: Memory | undefined;
-    if (change.action === "save") {
+    if (change.action === "autofill") {
+      if (!directStageAccess) throw new ExamError(403, "Autofill requires prototype mode.");
+      for (const [index, id] of a.order.entries()) {
+        const response = a.responses[id] ?? blankResponse();
+        if (response.answer.trim()) continue;
+        const options = a.options[id].filter(option => !response.eliminated.includes(option));
+        const answer = a.options[id].length ? options[index % options.length]
+          : index === schedule.word.recall ? "sample" : "42";
+        if (answer) a.responses[id] = { ...response, answer };
+      }
+    } else if (change.action === "save") {
       if (change.id !== a.order[a.index])
         throw new ExamError(409, "Question has changed. Reload to continue.");
       const t = types.find((t) => schedule[t].recall === a.index);

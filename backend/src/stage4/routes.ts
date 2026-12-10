@@ -98,6 +98,26 @@ export function stage4Routes(directStageAccess = false) {
     if (!saved) throw new ExamError(409, "Stage 4 changed. Reload the assessment to continue.");
     res.json(stage4View(candidate, await advanceStage4(saved), internal));
   });
+  if (directStageAccess) router.post("/autofill", async (req, res) => {
+    const { record, candidate, internal } = res.locals;
+    if (!record) throw new ExamError(404, "Stage 4 attempt unavailable.");
+    const a = await advanceStage4(record);
+    if (a.submittedAt || a.section !== record.section) {
+      res.json(stage4View(candidate, a, internal));
+      return;
+    }
+    if (req.body?.revision !== a.revision) throw new ExamError(409, "Stage 4 changed. Reload the assessment to continue.");
+    const answers = { ...a.answers };
+    for (const [index, question] of a.bank.slice(a.section).flat().entries()) {
+      answers[question.id] ??= { optionId: question.options[index % question.options.length].id, activeMs: null };
+    }
+    const saved = await stage4Attempts().findOneAndUpdate(
+      { _id: a._id, revision: a.revision, submittedAt: { $exists: false }, expiresAt: { $gt: Date.now() } },
+      { $set: { answers }, $inc: { revision: 1 } }, { returnDocument: "after" },
+    );
+    if (!saved) throw new ExamError(409, "Stage 4 changed. Reload the assessment to continue.");
+    res.json(stage4View(candidate, saved, internal));
+  });
   router.post("/submit", async (req, res) => {
     const { record, candidate, internal } = res.locals;
     if (!record) throw new ExamError(404, "Stage 4 attempt unavailable.");

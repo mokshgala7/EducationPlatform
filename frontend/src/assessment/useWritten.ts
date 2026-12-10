@@ -240,6 +240,25 @@ export function useWritten() {
     }, 150);
     return () => clearInterval(timer);
   }, [active]);
+  async function autofill() {
+    setBusy(true);
+    try {
+      return await queue(async () => {
+        if (!(await save())) return false;
+        const a = live.current?.attempt;
+        if (!a || a.submittedAt) return false;
+        const next = await request("/" + a.id, "PATCH", { action: "autofill", revision: a.revision });
+        accept(next);
+        setError("");
+        return !next.attempt?.submittedAt;
+      });
+    } catch (e) {
+      fail(e);
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
   async function submitTest() {
     setBusy(true);
     setError("");
@@ -270,6 +289,7 @@ export function useWritten() {
     go,
     start,
     flush: () => queue(save),
+    autofill,
     submitTest,
     retry: () =>
       queue(async () => {

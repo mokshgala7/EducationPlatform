@@ -577,3 +577,6 @@ button:disabled {
 .requirements { border-color: var(--accent); border-radius: var(--radius); }
 .discount-brackets dl > div + div { border-top: 1px solid var(--line); }
 .enrollment-review-link a { color: var(--brand); font-weight: 600; }
+.prototype-fill { display: inline-flex; align-items: center; flex-wrap: wrap; gap: .4rem; }
+.prototype-fill small { color: var(--accent); }
+.layout .prototype-fill { margin-bottom: 1rem; }

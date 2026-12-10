@@ -1,3 +1,4 @@
+import { AutofillButton } from "../AutofillButton";
 import { useCallback, useEffect, useState, useRef, type ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { stage4Sections, type Stage4Report, type Stage4ReviewView, type Stage4Score, type Stage4View } from "@bfsi/validation";
@@ -341,6 +342,7 @@ export default function Stage4() {
           ))}
         </fieldset>
         <div className="stage4-actions">
+          <AutofillButton disabled={disabled} onFill={() => send("/autofill", "POST", { revision: a.revision })} />
           <button disabled={disabled || a.index === 0} onClick={() => void update(a.index - 1)}>Previous</button>
           <button className="dark-btn" disabled={disabled || a.index === questions.length - 1}
             onClick={() => void update(a.index + 1)}>Next</button>

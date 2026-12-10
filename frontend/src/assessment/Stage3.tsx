@@ -1,3 +1,4 @@
+import { AutofillButton } from "../AutofillButton";
 import { useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Bookmark, ChevronUp } from "lucide-react";
@@ -278,6 +279,7 @@ export default function Stage3() {
           <strong>{title}</strong>
           <div className="top-links">
             Set {a.setId} ·{" "}
+            <AutofillButton disabled={disabled} onFill={exam.autofill} />
             <BackToHome beforeLeave={exam.flush} disabled={exam.busy} />
             <button onClick={() => setDialog("directions")}>Directions</button>
           </div>
