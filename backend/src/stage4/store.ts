@@ -19,6 +19,7 @@ export interface Stage4Attempt {
   visitedAt: number;
   timing: Timing[];
   answers: Answers;
+  marked?: Record<string, boolean>;
   dwell: Record<string, number | null>;
   submittedAt?: number;
   report?: ReturnType<typeof stage4Report>;
@@ -117,6 +118,7 @@ export function stage4View(candidate: Stage4View["candidate"], a: Stage4Attempt 
     attempt: {
       id: a._id, section: a.section, index: a.index, revision: a.revision, expiresAt: a.expiresAt,
       progress: Object.keys(a.answers).length, questions, answers,
+      marked: questions.filter(q => a.marked?.[q.id]).map(q => q.id),
     },
   };
 }

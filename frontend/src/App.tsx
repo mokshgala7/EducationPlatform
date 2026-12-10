@@ -13,7 +13,7 @@ import {
   useLocation,
   useNavigate,
 } from "react-router-dom";
-import { ArrowRight, ClipboardList, ListChecks } from "lucide-react";
+import { ClipboardList, ListChecks } from "lucide-react";
 import { academicDiscountBands, submission } from "@bfsi/validation";
 import { accessKey, submit, SubmissionError, type Errors } from "./api";
 import {
@@ -50,7 +50,6 @@ function Home() {
             <Link className="sheet stage-link" key={path} to={path}>
               <strong>Stage {index + 1}</strong>
               <span>{name}</span>
-              <ArrowRight size={20} aria-hidden="true" />
             </Link>
           ))}
         </nav>

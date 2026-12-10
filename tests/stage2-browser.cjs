@@ -470,7 +470,17 @@ async function main() {
         assert.equal(record.expiresAt, started.attempt.expiresAt);
         assert.deepEqual(record.bank.map(x => x.length), [60, 8, 15, 10]);
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        await click("Mark for review");
+        await page.getByRole("button", { name: "Mark for review", pressed: true }).waitFor();
+        await page.reload();
+        await page.getByRole("button", { name: "Mark for review", pressed: true }).waitFor();
+        await click("Check your work");
+        await page.getByRole("button", { name: "Question 1, answered, marked for review", exact: true }).click();
+        assert.equal(await first.isChecked(), true);
+        await click("Mark for review");
+        await page.getByRole("button", { name: "Mark for review", pressed: false }).waitFor();
         const submitSection = async () => {
+          await click("Check your work");
           await click("Submit section");
           await click("Confirm submission");
         };
@@ -494,7 +504,7 @@ async function main() {
         assert.deepEqual(student.screening.stage4.webinarEligibility, finalized.report.webinarEligibility);
         assert.equal(JSON.stringify(publicView).includes("webinarEligibility"), false);
         assert.ok(publicView.attempt.submittedAt);
-        for (const field of ["report", "questions", "answers", "progress"])
+        for (const field of ["report", "questions", "answers", "progress", "marked"])
           assert.equal(field in publicView.attempt, false);
         await page.getByRole("heading", { name: "We will get back to you" }).waitFor();
         assert.equal(await page.getByRole("heading", { name: "Personality profile" }).count(), 0);

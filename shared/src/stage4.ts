@@ -62,6 +62,7 @@ export interface Stage4View {
     revision: number;
     expiresAt: number;
     progress?: number;
+    marked?: string[];
     questions?: Stage4Question[];
     answers?: Record<string, string>;
     submittedAt?: number;

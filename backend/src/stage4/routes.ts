@@ -17,6 +17,7 @@ const matches = (value?: string, expected?: string) =>
 const revision = z.number().int().nonnegative();
 const patch = z.object({
   revision, index: z.number().int().min(0).max(59), optionId: z.string().max(1).optional(),
+  marked: z.boolean().optional(),
   activeMs: z.number().int().min(0).max(720_000).nullable(),
 }).strict();
 
@@ -92,7 +93,7 @@ export function stage4Routes(directStageAccess = false) {
     };
     const saved = await stage4Attempts().findOneAndUpdate(
       { _id: a._id, revision: change.revision, expiresAt: { $gt: now }, submittedAt: { $exists: false } },
-      { $set: { ...response, index: change.index, visitedAt: now, ["dwell." + q.id]: dwell }, $inc: { revision: 1 } },
+      { $set: { ...response, ...(change.marked !== undefined && { ["marked." + q.id]: change.marked }), index: change.index, visitedAt: now, ["dwell." + q.id]: dwell }, $inc: { revision: 1 } },
       { returnDocument: "after" },
     );
     if (!saved) throw new ExamError(409, "Stage 4 changed. Reload the assessment to continue.");

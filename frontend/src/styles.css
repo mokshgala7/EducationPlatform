@@ -3,19 +3,15 @@
 @tailwind utilities;
 
 :root {
-  --brand: #174e68;
-  --hover: #103950;
-  --accent: #08746d;
-  --muted: #506779;
-  --wash: #eaf3f4;
-  --page: #f5f8fa;
-  --ink: #172f40;
+  --wash: #f2f2f2;
+  --page: #fafafa;
+  --ink: #000;
   color: var(--ink);
-  accent-color: var(--accent);
-  --line: #cbd9df;
-  --radius: 9px;
+  accent-color: var(--ink);
+  --line: #d6d6d6;
+  --radius: 5px;
   --space: 24px;
-  --font: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font: "Times New Roman", Times, serif;
   font: 100%/1.45 var(--font);
 
   background: var(--page);
@@ -32,7 +28,7 @@ select {
   font: inherit;
 }
 ::selection {
-  background: #c9eae5;
+  background: #ccc;
   color: var(--ink);
 }
 :focus-visible {
@@ -40,9 +36,9 @@ select {
   outline-offset: 3px;
 }
 .mast {
-  background: white;
-  border-top: 4px solid var(--accent);
-  border-bottom: 1px solid var(--line);
+  background: #f2f2f2;
+  border-top: 5px solid var(--ink);
+  border-bottom: 1px solid #bdbdbd;
 }
 .mast-inner,
 .layout {
@@ -63,8 +59,7 @@ select {
 }
 .mast h1 {
   font:
-    700 clamp(1.25rem, 2vw, 1.75rem) / 1.2 Georgia,
-    serif;
+    700 clamp(1.25rem, 2vw, 1.75rem) / 1.2 var(--font);
   letter-spacing: -0.035em;
 
 }
@@ -114,7 +109,7 @@ select {
   border-left: 3px solid transparent;
 }
 .steps .active {
-  background: var(--wash);
+  background: #e8e8e8;
   border-color: var(--ink);
 
   border-radius: 0 4px 4px 0;
@@ -132,7 +127,7 @@ select {
 }
 .active .step-num,
 .done {
-  background: var(--wash);
+  background: #dedede;
 
   border-color: var(--ink);
 }
@@ -188,8 +183,7 @@ main {
 }
 h2 {
   font:
-    700 clamp(1.65rem, 2.6vw, 2.25rem) / 1.16 Georgia,
-    serif;
+    700 clamp(1.65rem, 2.6vw, 2.25rem) / 1.16 var(--font);
   letter-spacing: -0.04em;
 
 }
@@ -211,7 +205,7 @@ h2 {
   align-items: center;
   justify-content: space-between;
   padding: 13px var(--space);
-  background: var(--wash);
+  background: #dedede;
 
 }
 .sheet-title span {
@@ -239,7 +233,7 @@ fieldset {
 .section-head span {
   display: grid;
   place-items: center;
-  background: var(--wash);
+  background: #eeeeee;
   border: 1px solid #d4d4d4;
   border-radius: 3px;
   width: 24px;
@@ -294,7 +288,7 @@ select {
   outline: none;
 }
 .input-wrap input::placeholder {
-  color: var(--muted);
+  color: var(--ink);
   opacity: 1;
 
 }
@@ -305,7 +299,7 @@ select {
   font-size: 0.86rem;
 }
 .input-wrap.invalid {
-  border-color: #a83638;
+  border-color: #4e4e4e;
 }
 .check {
   display: flex;
@@ -318,7 +312,7 @@ select {
 .check input {
   width: 17px;
   height: 17px;
-  accent-color: var(--accent);
+  accent-color: var(--ink);
   flex: none;
 }
 .degree-fields {
@@ -330,7 +324,7 @@ select {
   justify-content: space-between;
   gap: 18px;
   padding: 16px var(--space);
-  background: var(--page);
+  background: #f6f6f6;
 }
 .notice {
   gap: 9px;
@@ -344,7 +338,7 @@ select {
   border: 1px solid var(--ink);
   display: inline-flex;
   gap: 9px;
-  background: var(--wash);
+  background: #dedede;
 
   padding: 11px 18px;
   font-weight: 600;
@@ -353,12 +347,14 @@ select {
   white-space: nowrap;
 }
 .primary:hover {
-  background: var(--hover);
+  background: #cccccc;
 }
 button:disabled {
-  cursor: not-allowed;
+  cursor: wait;
 }
-.error { color: #a33136; }
+.error {
+
+}
 .field small,
 .feedback {
   display: block;
@@ -564,19 +560,7 @@ button:disabled {
   text-decoration: underline;
 }
 
-.primary { color: white; background: var(--brand); border-color: var(--brand); }
-.back-to-home { color: var(--brand); border-color: #aabfc9; font-weight: 600; }
-.back-to-home:hover:enabled { background: var(--wash); }
-.mast p, .intro, .crumb, .rail-note { color: var(--muted); }
-.stage-home { margin-block: clamp(2rem, 6vw, 5rem); }
-.stage-link { position: relative; align-content: start; padding: 1.6rem 3.5rem 1.6rem 1.5rem; border-top: 3px solid var(--accent); }
-.stage-link strong { font-size: .8rem; color: var(--accent); letter-spacing: .06em; text-transform: uppercase; }
-.stage-link span { font-weight: 650; font-size: 1.15rem; }
-.stage-link svg { position: absolute; right: 1.2rem; top: 1.55rem; color: var(--brand); }
-.stage-link:hover { background: var(--wash); outline: none; border-color: var(--accent); }
-.requirements { border-color: var(--accent); border-radius: var(--radius); }
-.discount-brackets dl > div + div { border-top: 1px solid var(--line); }
-.enrollment-review-link a { color: var(--brand); font-weight: 600; }
-.prototype-fill { display: inline-flex; align-items: center; flex-wrap: wrap; gap: .4rem; }
-.prototype-fill small { color: var(--accent); }
+:root { color-scheme: light; }
+img, progress, meter, select { filter: grayscale(1); }
+.prototype-fill { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 .layout .prototype-fill { margin-bottom: 1rem; }

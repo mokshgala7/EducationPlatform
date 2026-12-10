@@ -1,6 +1,7 @@
 import { AutofillButton } from "../AutofillButton";
 import { useCallback, useEffect, useState, useRef, type ReactNode } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { Flag } from "lucide-react";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { stage4Sections, type Stage4Report, type Stage4ReviewView, type Stage4Score, type Stage4View } from "@bfsi/validation";
 import { InstitutionalHeader } from "../components";
 import { apiUrl, assessmentKey } from "../api";
@@ -72,6 +73,9 @@ function ScoreList({ scores, bars = false }: { scores: Stage4Score[]; bars?: boo
 
 function Profile({ view, report }: { view: Stage4View; report: Stage4Report }) {
   const { confidence, judgement, webinarEligibility } = report;
+  const overall = judgement.score === null
+    ? "Unavailable"
+    : `${judgement.score} / ${judgement.maximum} · ${(judgement.score / judgement.maximum * 100).toFixed(1)}%`;
   return (
     <article className="stage4-profile">
       <h1>Stage 4 Candidate Profile</h1>
@@ -81,16 +85,18 @@ function Profile({ view, report }: { view: Stage4View; report: Stage4Report }) {
       </p>
       <section className="webinar-decision" aria-label="Webinar eligibility">
         <h2 data-status={webinarEligibility.status}>{webinarEligibility.status}</h2>
+        <ul>{webinarEligibility.checks.map(check => (
+          <li key={check.name}><strong>{check.name}</strong> · {check.score ?? "Unavailable"} / {check.maximum} (minimum {check.minimum})</li>
+        ))}</ul>
         {webinarEligibility.reasons.map(reason => <p key={reason}>{reason}</p>)}
-        <div className="threshold-grid">{webinarEligibility.checks.map((check, index) => (
-          <section key={check.name}>
-            <h3>{index === 0 ? "Overall situational judgement score" : check.name}</h3>
-            <strong>{check.score ?? "Unavailable"} <small>/ {check.maximum}</small></strong>
-            <span>Required minimum {check.minimum}</span>
-            {index === 0 && <span>{judgement.band} · {judgement.answered}/{judgement.questions} answered
-              {check.score !== null && ` · ${(100 * check.score / check.maximum).toFixed(1)}%`}</span>}
-          </section>
-        ))}</div>
+        <p>Response Confidence Score · {confidence.score === null ? "Unavailable" : `${confidence.score} / 100`}</p>
+        {webinarEligibility.lowResponseConfidence && <p><strong>Informational flag</strong> · Low response confidence.</p>}
+      </section>
+      <section>
+        <h2>Overall situational judgement score</h2>
+        <p><strong>{overall}</strong> · {judgement.band}
+          {judgement.answered < judgement.questions && ` · ${judgement.answered}/${judgement.questions} answered`}
+        </p>
       </section>
       <div className="stage4-profile-grid">
         <section>
@@ -100,16 +106,15 @@ function Profile({ view, report }: { view: Stage4View; report: Stage4Report }) {
         </section>
         <section>
           <h2>Response quality</h2>
-          <p><strong>Response Confidence Score</strong> · {confidence.score === null ? "Unavailable" : `${confidence.score} / 100 · ${confidence.band}`}</p>
-          {webinarEligibility.lowResponseConfidence && <p className="confidence-flag">Informational flag · Low response confidence</p>}
+          <p>{confidence.score === null ? "Unavailable" : `${confidence.score} / 100 · ${confidence.band}`}</p>
           {confidence.answered < 68 && <p>Partial confidence assessment · {confidence.answered}/68 answered.</p>}
           <p>Confidence indicators are informational and cannot establish cheating.</p>
-          {confidence.deductions.length > 0 && <div>
-            <strong>Deductions</strong><ul className="review-checks">{confidence.deductions.map(d => <li key={d.check}>{d.check} (−{d.points})</li>)}</ul>
-          </div>}
-          {confidence.unavailable.length > 0 && <div>
-            <strong>Unavailable checks</strong><ul className="review-checks">{confidence.unavailable.map(item => <li key={item}>{item}</li>)}</ul>
-          </div>}
+          {confidence.deductions.length > 0 && <p>
+            <strong>Deductions </strong>{confidence.deductions.map(d => `${d.check} (−${d.points})`).join(", ")}
+          </p>}
+          {confidence.unavailable.length > 0 && <p>
+            <strong>Unavailable checks </strong>{confidence.unavailable.join(", ")}
+          </p>}
         </section>
         <section>
           <h2>Professional judgement</h2>
@@ -140,7 +145,7 @@ function Review({ view, internal }: { view: Stage4View; internal: string }) {
   return (
     <Stage4Frame>
       <div className="stage4-no-print">
-        {!review && <h1>Stage 4 Developer Review</h1>}
+        <h1>Stage 4 Developer Review</h1>
         <p><Link className="return-link" to="/stage-4">Back to submission confirmation</Link></p>
       </div>
       {!review && <form onSubmit={async (event) => {
@@ -169,6 +174,7 @@ function Review({ view, internal }: { view: Stage4View; internal: string }) {
 
 export default function Stage4() {
   const { pathname } = useLocation();
+  const [params, setParams] = useSearchParams();
   const [view, setView] = useState<Stage4View>();
   const [error, setError] = useState<{ status?: number; message: string }>();
   const [internal, setInternal] = useState(() => sessionStorage.getItem(internalKey) || "");
@@ -181,6 +187,7 @@ export default function Stage4() {
   const processing = useRef(false);
   const activeTime = useRef<ReturnType<typeof clock> | undefined>(undefined);
   const a = view?.attempt;
+  const reviewing = !!a && !a.submittedAt && params.get("check") === stage4Sections[a.section].code;
   const checkpoint = a && !a.submittedAt ? `stage4-time:${a.id}:${a.revision}` : null;
   const send = useCallback(async (endpoint: string, method: string, body?: object) => {
     if (processing.current) return;
@@ -204,13 +211,14 @@ export default function Stage4() {
   useEffect(() => {
     if (!checkpoint) return;
     const track = clock();
+    if (reviewing) track.visibleSince = null;
     const stored = sessionStorage.getItem(checkpoint);
     if (stored !== null) track.elapsed = Number(stored);
     activeTime.current = track;
     const save = () => sessionStorage.setItem(checkpoint, String(elapsed(track)));
     const changeVisibility = () => {
       track.elapsed = elapsed(track);
-      track.visibleSince = document.hidden ? null : performance.now();
+      track.visibleSince = document.hidden || reviewing ? null : performance.now();
       save();
     };
     document.addEventListener("visibilitychange", changeVisibility);
@@ -219,7 +227,7 @@ export default function Stage4() {
       document.removeEventListener("visibilitychange", changeVisibility);
       window.removeEventListener("pagehide", save);
     };
-  }, [checkpoint]);
+  }, [checkpoint, reviewing]);
   useEffect(() => {
     if (!view || !a || a.submittedAt) return;
     const deadline = performance.now() + Math.max(0, a.expiresAt - view.serverNow);
@@ -288,14 +296,12 @@ export default function Stage4() {
       </ol>
       <p>Choose the agreement response that reflects your view in Sections A and B, the most effective response in Section C, and the option closest to your preference in Section D.</p>
       <p>Responses save when selected. Each section submits when its own timer expires. You may submit early. Submitted sections are closed, and unused time does not carry forward.</p>
-      <section className="consent-panel">
       <h2>Privacy and consent</h2>
       <p>The assessment stores your candidate details, answers and timing to produce an assessment profile and support authorised review.</p>
       <label className="check"><input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} />
         I consent to storing and using this assessment data for the purposes described above.
       </label>
       <button className="dark-btn" disabled={!consent || busy} onClick={() => void send("/start", "POST", { consent })}>Start Stage 4</button>
-      </section>
     </Stage4Frame>
   );
 
@@ -306,13 +312,15 @@ export default function Stage4() {
   const count = Object.keys(answers).length;
   const left = remaining ?? 0;
   const disabled = busy || left === 0 || error?.status === 409;
-  async function update(index: number, optionId?: string) {
+  async function update(index: number, optionId?: string, marked?: boolean) {
     if (processing.current) return;
     if (optionId) setPendingAnswer({ questionId: question.id, optionId });
     const activeMs = activeTime.current ? Math.min(720_000, elapsed(activeTime.current)) : null;
-    if (await send("/session", "PATCH", { revision: a!.revision, index, optionId, activeMs }) && checkpoint)
+    const saved = await send("/session", "PATCH", { revision: a!.revision, index, optionId, marked, activeMs });
+    if (saved && checkpoint)
       sessionStorage.removeItem(checkpoint);
     setPendingAnswer(undefined);
+    return saved;
   }
   return (
     <Stage4Frame saving={busy} beforeHome={() => {
@@ -331,6 +339,25 @@ export default function Stage4() {
           <progress value={a.progress} max={93} />
         </label>
         {feedback}
+        {reviewing ? <section className="section-check" aria-label="Check your work">
+          <h2>Check your work</h2>
+          <p>{count} answered · {questions.length - count} unanswered · {a.marked?.length ?? 0} marked for review</p>
+          <nav aria-label="Section questions" className="stage4-grid question-grid">
+            {questions.map((q, i) => {
+              const flagged = a.marked?.includes(q.id);
+              return <button key={q.id} disabled={disabled} className={answers[q.id] ? "answered" : ""}
+                aria-label={`Question ${i + 1}, ${answers[q.id] ? "answered" : "unanswered"}${flagged ? ", marked for review" : ""}`}
+                onClick={async () => { if (await update(i)) setParams({}, { replace: true }); }}>
+                {i + 1}{flagged && <Flag aria-hidden="true" size={12} className="grid-flag" />}
+              </button>;
+            })}
+          </nav>
+          <p className="grid-legend">Filled squares are answered. Dashed squares are unanswered. A flag marks a question for review.</p>
+          <div className="stage4-actions section-navigation">
+            <button disabled={disabled} onClick={() => setParams({}, { replace: true })}>Back to question</button>
+            <button className="dark-btn" disabled={disabled} onClick={() => setConfirm(true)}>Submit section</button>
+          </div>
+        </section> : <>
         {section.code === "C" && <p>Choose the most effective response.</p>}
         <fieldset className="stage4-question" disabled={disabled} key={question.id}>
           <legend>Question {a.index + 1} of {questions.length} · {question.text}</legend>
@@ -341,20 +368,21 @@ export default function Stage4() {
             </label>
           ))}
         </fieldset>
-        <div className="stage4-actions">
+        <div className="section-tools">
+          <button className="flag-toggle" disabled={disabled} aria-pressed={a.marked?.includes(question.id) ?? false}
+            onClick={() => void update(a.index, undefined, !a.marked?.includes(question.id))}>
+            <Flag size={16} aria-hidden="true" />Mark for review
+          </button>
           <AutofillButton disabled={disabled} onFill={() => send("/autofill", "POST", { revision: a.revision })} />
-          <button disabled={disabled || a.index === 0} onClick={() => void update(a.index - 1)}>Previous</button>
-          <button className="dark-btn" disabled={disabled || a.index === questions.length - 1}
-            onClick={() => void update(a.index + 1)}>Next</button>
-          <button disabled={disabled} onClick={() => setConfirm(true)}>Submit section</button>
         </div>
-        <nav aria-label="Section questions" className="stage4-grid question-grid">
-          {questions.map((q, i) => (
-            <button key={q.id} type="button" disabled={disabled} aria-current={i === a.index ? "step" : undefined}
-              className={answers[q.id] ? "answered" : ""} onClick={() => void update(i)}
-              aria-label={`Question ${i + 1}, ${answers[q.id] ? "answered" : "unanswered"}`}>{i + 1}</button>
-          ))}
-        </nav>
+        <div className="stage4-actions section-navigation">
+          <button disabled={disabled || a.index === 0} onClick={() => void update(a.index - 1)}>Previous</button>
+          {a.index < questions.length - 1 && <button className="dark-btn" disabled={disabled}
+            onClick={() => void update(a.index + 1)}>Next</button>}
+          <button className={a.index === questions.length - 1 ? "dark-btn" : undefined} disabled={disabled}
+            onClick={() => setParams({ check: section.code }, { replace: true })}>Check your work</button>
+        </div>
+        </>}
         {confirm && <Modal title="Submit this section?" close={() => setConfirm(false)}>
           <p>{count} answered · {questions.length - count} unanswered. You can no longer edit this section after submission.</p>
           {feedback}
