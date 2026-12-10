@@ -809,3 +809,11 @@
 @media (max-width: 420px) {
   .submission-actions { flex-direction: column; gap: .75rem; }
 }
+
+.stage4 .stage4-consent {
+  align-items: flex-start;
+  margin-block: 1rem 1.5rem;
+}
+.stage4-consent input {
+  margin-block-start: .15em;
+}

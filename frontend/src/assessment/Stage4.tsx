@@ -298,7 +298,7 @@ export default function Stage4() {
       <p>Responses save when selected. Each section submits when its own timer expires. You may submit early. Submitted sections are closed, and unused time does not carry forward.</p>
       <h2>Privacy and consent</h2>
       <p>The assessment stores your candidate details, answers and timing to produce an assessment profile and support authorised review.</p>
-      <label className="check"><input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} />
+      <label className="check stage4-consent"><input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} />
         I consent to storing and using this assessment data for the purposes described above.
       </label>
       <button className="dark-btn" disabled={!consent || busy} onClick={() => void send("/start", "POST", { consent })}>Start Stage 4</button>
