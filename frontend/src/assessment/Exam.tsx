@@ -1,5 +1,5 @@
 import { AutofillButton } from "../AutofillButton";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Bookmark, ChevronUp, LockKeyhole } from "lucide-react";
 import {
@@ -13,6 +13,8 @@ import { useExam } from "./useExam";
 import { SubmissionConfirmation } from "./DeveloperReview";
 import { Diagram, Report } from "./Report";
 import "./exam.css";
+import { useProctoring, type Proctor } from "../proctoring/useProctoring";
+import { ProctoringConsent, ProctoringMonitor } from "../proctoring/Proctoring";
 
 export function Modal({
   title,
@@ -83,7 +85,7 @@ function MemoryDisplay({ type, value }: { type: string; value?: string }) {
 function Rules() {
   return (
     <ul className="rules">
-      <li>Choose one set of 50 questions. The maximum score is 1,500 marks.</li>
+      <li>Choose one set of 50 questions. Easy, medium and difficult questions carry different weights in your competency scores.</li>
       <li>
         The server randomises your questions. You have 35 minutes, including two
         four-second memory displays. The timer cannot be paused or restarted.
@@ -110,10 +112,12 @@ function Intro({
   view,
   start,
   busy,
+  proctor,
 }: {
   view: ExamView;
   start: (s: SetId) => Promise<void>;
   busy: boolean;
+  proctor: Proctor;
 }) {
   const [set, select] = useState<SetId>(),
     [confirm, setConfirm] = useState(false);
@@ -132,21 +136,19 @@ function Intro({
             <Rules />
           </section>
           <section>
-            <h2>Marking scheme</h2>
+            <h2>Question blueprint</h2>
             <table>
               <thead>
                 <tr>
                   <th>Competency</th>
                   <th>Questions</th>
-                  <th>Marks</th>
                 </tr>
               </thead>
               <tbody>
-                {blueprint.map(([name, count, marks]) => (
+                {blueprint.map(([name, count]) => (
                   <tr key={name}>
                     <td>{name}</td>
                     <td>{count}</td>
-                    <td>{marks}</td>
                   </tr>
                 ))}
               </tbody>
@@ -154,12 +156,12 @@ function Intro({
                 <tr>
                   <th>Total</th>
                   <td>50</td>
-                  <td>1,500</td>
                 </tr>
               </tfoot>
             </table>
           </section>
         </div>
+        <ProctoringConsent proctor={proctor} />
         <fieldset className="set-picker">
           <legend>Choose your question set</legend>
           <div>
@@ -178,7 +180,7 @@ function Intro({
         </fieldset>
         <button
           className="dark-btn"
-          disabled={!set || busy}
+          disabled={!set || busy || !proctor.ready}
           onClick={() => setConfirm(true)}
         >
           Confirm &amp; Start Assessment
@@ -249,6 +251,11 @@ export default function Exam() {
           a!.id;
     if (location.pathname !== path) nav(path, { replace: true });
   }, [view?.stage, a?.id, location.pathname]);
+  const deadline = useMemo(
+    () => (a && view ? Date.now() + a.expiresAt - view.serverNow : undefined),
+    [a?.expiresAt, view?.serverNow],
+  );
+  const proctor = useProctoring({ stage: 2, attemptId: a?.id, active: view?.stage === "exam", deadline });
   if (exam.denied) return (
     <div className="exam">
       <InstitutionalHeader home />
@@ -275,7 +282,7 @@ export default function Exam() {
     return (
       <div className="exam">
         {feedback}
-        <Intro view={view} start={exam.start} busy={busy} />
+        <Intro view={view} start={exam.start} busy={busy} proctor={proctor} />
       </div>
     );
   if (view.stage === "result")
@@ -373,14 +380,17 @@ export default function Exam() {
             {hidden ? "Show" : "Hide"}
           </button>
         </div>
-        <div className="save-status" role="status">
-          {remaining === 0
-            ? "Time expired · submitting"
-            : draft
-              ? "Changes pending"
-              : a.showAnswers
-                ? "Prototype · Saved"
-                : "Saved"}
+        <div className="exam-top-end">
+          <ProctoringMonitor proctor={proctor} placement="header" />
+          <div className="save-status" role="status">
+            {remaining === 0
+              ? "Time expired · submitting"
+              : draft
+                ? "Changes pending"
+                : a.showAnswers
+                  ? "Prototype · Saved"
+                  : "Saved"}
+          </div>
         </div>
       </header>
       <div className="institution-strip">KUNAL SIR'S EDUCATIONAL PLATFORM</div>

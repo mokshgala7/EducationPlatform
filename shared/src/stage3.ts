@@ -1,3 +1,4 @@
+import type { ScoreValue } from "./competency";
 import type { SetId } from "./assessment";
 export const STAGE_2_DURATION_SECONDS = 35 * 60;
 export const STAGE_3_DURATION_SECONDS = 20 * 60;
@@ -31,8 +32,13 @@ export interface WrittenResponse {
 }
 export interface EvaluationLine {
   questionId: string;
+  /** Case marks after the approach ceiling (exact value in `exact`). */
   marks: number | null;
-  criteria?: { criterion: string; marks: number }[];
+  exact?: string;
+  approachIndex?: number | null;
+  tier?: string;
+  levels?: number[];
+  criteria?: { criterion: string; marks: number; exact?: string; level?: number }[];
   feedback?: string;
 }
 export interface WrittenEvaluation {
@@ -46,7 +52,10 @@ export interface WrittenEvaluation {
 }
 export interface WrittenReview {
   student: WrittenView["student"];
-  totalMarks: number | null;
+  /** Stage 3 score out of 10; null until manual evaluation is complete. */
+  score10: ScoreValue | null;
+  learningAbility: ScoreValue | null;
+  criticalThinking: ScoreValue | null;
   answered: number;
   words: number;
   feedback?: string;

@@ -1,6 +1,6 @@
 import mongoose from "mongoose";
 import { randomUUID, createHash } from "node:crypto";
-import { type SetId, type Qualification, type Memory } from "@bfsi/validation";
+import { type SetId, type Memory } from "@bfsi/validation";
 import { Student } from "../student";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -8,9 +8,7 @@ import {
   bankVersion,
   duration,
   optionId,
-  initialQualification,
-  ranks,
-  score,
+  evidence,
   sequence,
   shuffle,
   types,
@@ -40,8 +38,9 @@ interface Stimulus {
 }
 interface Cohort {
   _id: string;
-  mode: Qualification["mode"];
-  limit: number;
+  /** Legacy selection fields kept only on historical cohort records. */
+  mode?: string;
+  limit?: number;
   status: "open" | "closing" | "closed";
   starts: number;
   openedAt: number;
@@ -143,20 +142,10 @@ export async function seed() {
         },
       })),
     );
-  const mode = process.env.QUALIFICATION_MODE ?? "threshold",
-    limit = Number(process.env.TOP_N_LIMIT ?? 200);
-  if (
-    !["threshold", "top_n"].includes(mode) ||
-    !Number.isSafeInteger(limit) ||
-    limit < 1
-  )
-    throw Error("Invalid cohort configuration");
   await cohorts().updateOne(
     { _id: cohortId() },
     {
       $setOnInsert: {
-        mode: mode as Cohort["mode"],
-        limit,
         status: "open",
         starts: 0,
         openedAt: Date.now(),
@@ -276,41 +265,24 @@ export async function finalise(a: Attempt, manual = false) {
   await mongoose.connection.transaction(async (session) => {
     const current = await attempts().findOne({ _id: a._id }, { session });
     if (!current || current.status === "submitted") return;
-    const campaign = await cohorts().findOne(
-      { _id: current.cohort },
-      { session },
-    );
-    if (!campaign) throw Error("Cohort missing");
-    const result = score(current, qs),
-      qualification = initialQualification(
-        campaign.mode,
-        campaign.limit,
-        result.total,
-      );
-    if (campaign.mode === "threshold") qualification.finalisedAt = Date.now();
+    const result = evidence(current, qs);
     const update = {
       status: "submitted" as const,
       submittedAt: Math.min(current.expiresAt, Date.now()),
       result,
-      qualification,
     };
     await attempts().updateOne(
       { _id: a._id, status: "in_progress" },
       { $set: update, $inc: { revision: 1 } },
       { session },
     );
+    // Every student continues to Stage 3; there is no intermediate qualification or elimination.
     await Student.updateOne(
       { _id: a.studentId, "screening.stage2.attemptId": a._id },
       {
         $set: {
-          currentStage: qualification.status === "qualified" ? 3 : 2,
-          "screening.stage2": {
-            attemptId: a._id,
-            status: "submitted",
-            marks: result.total,
-            qualification: qualification.status,
-            canProceedToStage3: qualification.status === "qualified",
-          },
+          currentStage: 3,
+          "screening.stage2": { attemptId: a._id, status: "submitted", canProceedToStage3: true },
         },
       },
       { session },
@@ -325,6 +297,7 @@ export async function sweep() {
   }))
     await finalise(a);
 }
+/** Closes the cohort to new attempts. Ranking and qualification were removed in Revision 3. */
 export async function closeCohort() {
   const id = cohortId();
   await cohorts().updateOne(
@@ -336,46 +309,8 @@ export async function closeCohort() {
     throw Error(
       "Admissions closed. Run close again after all active timers expire.",
     );
-  const campaign = await cohorts().findOne({ _id: id });
-  if (!campaign || campaign.status === "closed") return;
-  const all = await attempts()
-    .find({ cohort: id, status: "submitted" })
-    .toArray();
-  const ranking = ranks(
-      all.map((a) => a.result!.total),
-      campaign.limit,
-    ),
-    now = Date.now();
-  await mongoose.connection.transaction(async (session) => {
-    if (campaign.mode === "top_n")
-      for (const [i, a] of all.entries()) {
-        const qualification = {
-          ...a.qualification!,
-          ...ranking[i],
-          finalisedAt: now,
-        };
-        await attempts().updateOne(
-          { _id: a._id },
-          { $set: { qualification } },
-          { session },
-        );
-        await Student.updateOne(
-          { _id: a.studentId, "screening.stage2.attemptId": a._id },
-          {
-            $set: {
-              currentStage: qualification.status === "qualified" ? 3 : 2,
-              "screening.stage2.qualification": qualification.status,
-              "screening.stage2.canProceedToStage3":
-                qualification.status === "qualified",
-            },
-          },
-          { session },
-        );
-      }
-    await cohorts().updateOne(
-      { _id: id },
-      { $set: { status: "closed", rankingFinalised: true, closedAt: now } },
-      { session },
-    );
-  });
+  await cohorts().updateOne(
+    { _id: id, status: { $ne: "closed" } },
+    { $set: { status: "closed", closedAt: Date.now() } },
+  );
 }

@@ -2,11 +2,14 @@ import { AutofillButton } from "../AutofillButton";
 import { useCallback, useEffect, useState, useRef, type ReactNode } from "react";
 import { Flag } from "lucide-react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
-import { stage4Sections, type Stage4Report, type Stage4ReviewView, type Stage4Score, type Stage4View } from "@bfsi/validation";
+import { ipipAcknowledgement, stage4Sections, type Stage4Report, type Stage4ReviewView, type Stage4Score, type Stage4View } from "@bfsi/validation";
 import { InstitutionalHeader } from "../components";
 import { apiUrl, assessmentKey } from "../api";
 import { Modal } from "./Exam";
 import "./exam.css";
+import { useProctoring, type Proctor } from "../proctoring/useProctoring";
+import { ProctoringConsent, ProctoringMonitor } from "../proctoring/Proctoring";
+import "../admin/admin.css";
 
 const title = "Stage 4: Personality, Behavioural & Career Assessment";
 const internalKey = "stage4-internal-access";
@@ -71,8 +74,17 @@ function ScoreList({ scores, bars = false }: { scores: Stage4Score[]; bars?: boo
   );
 }
 
+export function IpipAcknowledgement() {
+  return (
+    <section className="ipip-acknowledgement" aria-label="Personality item source">
+      <p>{ipipAcknowledgement.text}</p>
+      <p>Source: <a href={ipipAcknowledgement.sourceUrl} target="_blank" rel="noopener noreferrer">{ipipAcknowledgement.sourceLabel}</a></p>
+    </section>
+  );
+}
+
 function Profile({ view, report }: { view: Stage4View; report: Stage4Report }) {
-  const { confidence, judgement, webinarEligibility } = report;
+  const { confidence, judgement } = report;
   const overall = judgement.score === null
     ? "Unavailable"
     : `${judgement.score} / ${judgement.maximum} · ${(judgement.score / judgement.maximum * 100).toFixed(1)}%`;
@@ -80,18 +92,11 @@ function Profile({ view, report }: { view: Stage4View; report: Stage4Report }) {
     <article className="stage4-profile">
       <h1>Stage 4 Candidate Profile</h1>
       <p>{view.candidate.fullName} · {view.candidate.rollNumber}<br />
-        {new Date(view.attempt!.submittedAt!).toLocaleDateString()} · {report.answered >= webinarEligibility.requiredAnswers ? "Complete" : "Incomplete"} · {report.answered}/{webinarEligibility.requiredAnswers} answered
+        {new Date(view.attempt!.submittedAt!).toLocaleDateString()} · {report.answered >= report.required ? "Complete" : "Incomplete"} · {report.answered}/{report.required} answered
         {!view.internal && " · Synthetic demo"}
       </p>
-      <section className="webinar-decision" aria-label="Webinar eligibility">
-        <h2 data-status={webinarEligibility.status}>{webinarEligibility.status}</h2>
-        <ul>{webinarEligibility.checks.map(check => (
-          <li key={check.name}><strong>{check.name}</strong> · {check.score ?? "Unavailable"} / {check.maximum} (minimum {check.minimum})</li>
-        ))}</ul>
-        {webinarEligibility.reasons.map(reason => <p key={reason}>{reason}</p>)}
-        <p>Response Confidence Score · {confidence.score === null ? "Unavailable" : `${confidence.score} / 100`}</p>
-        {webinarEligibility.lowResponseConfidence && <p><strong>Informational flag</strong> · Low response confidence.</p>}
-      </section>
+      <p>This descriptive profile has no pass mark. Competency, category and classification results are produced in the final
+        report after all four stages are complete and Stage 3 has been evaluated.</p>
       <section>
         <h2>Overall situational judgement score</h2>
         <p><strong>{overall}</strong> · {judgement.band}
@@ -102,7 +107,7 @@ function Profile({ view, report }: { view: Stage4View; report: Stage4Report }) {
         <section>
           <h2>Personality profile</h2>
           <ScoreList scores={report.personality} bars />
-          <p>Descriptive self-reported tendencies.</p>
+          <p>Descriptive self-reported tendencies (trait averages out of 5). Higher is not always better.</p>
         </section>
         <section>
           <h2>Response quality</h2>
@@ -122,14 +127,12 @@ function Profile({ view, report }: { view: Stage4View; report: Stage4Report }) {
           <p>Ethics and Compliance red flags: {report.redFlags}</p>
         </section>
         <section>
-          <h2>Career motivation</h2>
-          <ScoreList scores={report.career} />
-          <p>Stability and long-term commitment reflect one stated preference each.</p>
-          <p><strong>Preferred sector </strong>{report.sector ?? "Unanswered"}<br />
-            <strong>Preferred role </strong>{report.role ?? "Unanswered"}</p>
+          <h2>Career &amp; professional behaviour</h2>
+          <ScoreList scores={report.behaviour} />
+          <p>Averages on a 1–4 scale of self-described behaviour.</p>
         </section>
       </div>
-      <p>Personality, response confidence and career preferences are descriptive and do not determine progression.</p>
+      {view.internal && <IpipAcknowledgement />}
       <div className="stage4-actions stage4-no-print">
         <button className="dark-btn" onClick={() => window.print()}>Print profile</button>
       </div>
@@ -189,6 +192,7 @@ export default function Stage4() {
   const a = view?.attempt;
   const reviewing = !!a && !a.submittedAt && params.get("check") === stage4Sections[a.section].code;
   const checkpoint = a && !a.submittedAt ? `stage4-time:${a.id}:${a.revision}` : null;
+  const proctor = useProctoring({ stage: 4, attemptId: a?.id, active: !!a && !a.submittedAt });
   const send = useCallback(async (endpoint: string, method: string, body?: object) => {
     if (processing.current) return;
     processing.current = true;
@@ -282,7 +286,7 @@ export default function Stage4() {
     : (
       <Stage4Frame>
         <h1>We will get back to you</h1>
-        <p><Link className="dark-btn" to="/stage-4/review">Developer review</Link></p>
+        <div className="submission-actions"><Link className="dark-btn" to="/stage-4/review">Developer review</Link></div>
       </Stage4Frame>
     );
   if (!a) return (
@@ -291,17 +295,28 @@ export default function Stage4() {
       {feedback}
       <p>One question set · 93 questions · 35 minutes</p>
       {!view.internal && <p>This demo uses synthetic questions. Use fictional candidate details.</p>}
+      <h2>Sections and timing</h2>
       <ol className="rules">
-        {stage4Sections.map(s => <li key={s.code}>{!view.internal && s.code === "A" ? "Practice Personality Questionnaire" : s.name} · {s.questions} questions · {s.minutes} minutes</li>)}
+        {stage4Sections.map(s => <li key={s.code}>Section {s.code} · {!view.internal && s.code === "A" ? "Practice Personality Questionnaire" : s.name} · {s.questions} questions · {s.minutes} minutes</li>)}
       </ol>
-      <p>Choose the agreement response that reflects your view in Sections A and B, the most effective response in Section C, and the option closest to your preference in Section D.</p>
       <p>Responses save when selected. Each section submits when its own timer expires. You may submit early. Submitted sections are closed, and unused time does not carry forward.</p>
+      <h2>How to respond</h2>
+      <ul className="rules">
+        <li><strong>Section A.</strong> Each statement describes a way people behave. Read it as beginning with “I” and choose how accurately it describes you as you generally are now: Strongly disagree, Disagree, Neutral, Agree or Strongly agree. There are no right or wrong answers.</li>
+        <li><strong>Section B.</strong> Statements on the same five-point scale. Follow any instruction in a statement. These checks affect only the assessment-confidence indicator, not your scores.</li>
+        <li><strong>Section C.</strong> Workplace scenarios. Choose the most effective response.</li>
+        <li><strong>Section D.</strong> Questions about your career goals and how you usually work. Choose the option that best describes what you actually do.</li>
+      </ul>
+      <h2>How responses are scored</h2>
+      <p>Personality statements are scored 1 to 5; some are reverse-scored (5 to 1). Each of the six personality traits is the average of its ten statements. Scenario and behaviour answers contribute to specific competency parameters. Stage 4 results are combined with Stages 2 and 3 in the final report; Stage 4 has no pass mark of its own.</p>
+      {view.internal && <IpipAcknowledgement />}
       <h2>Privacy and consent</h2>
       <p>The assessment stores your candidate details, answers and timing to produce an assessment profile and support authorised review.</p>
       <label className="check stage4-consent"><input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} />
         I consent to storing and using this assessment data for the purposes described above.
       </label>
-      <button className="dark-btn" disabled={!consent || busy} onClick={() => void send("/start", "POST", { consent })}>Start Stage 4</button>
+      <ProctoringConsent proctor={proctor} />
+      <button className="dark-btn" disabled={!consent || busy || !proctor.ready} onClick={() => void send("/start", "POST", { consent })}>Start Stage 4</button>
     </Stage4Frame>
   );
 
@@ -328,6 +343,7 @@ export default function Stage4() {
         sessionStorage.setItem(checkpoint, String(elapsed(activeTime.current)));
       return true;
     }}>
+      <ProctoringMonitor proctor={proctor} placement="header" />
       <h1>{title}</h1>
       <section aria-label="Current section">
         <div className="stage4-section-header">
@@ -358,7 +374,9 @@ export default function Stage4() {
             <button className="dark-btn" disabled={disabled} onClick={() => setConfirm(true)}>Submit section</button>
           </div>
         </section> : <>
+        {section.code === "A" && <p>Describe yourself as you generally are now. Each statement begins with “I”.</p>}
         {section.code === "C" && <p>Choose the most effective response.</p>}
+        {section.code === "D" && <p>Choose the option that best describes what you actually do.</p>}
         <fieldset className="stage4-question" disabled={disabled} key={question.id}>
           <legend>Question {a.index + 1} of {questions.length} · {question.text}</legend>
           {question.options.map(o => (

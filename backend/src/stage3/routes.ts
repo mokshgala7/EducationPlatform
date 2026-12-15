@@ -1,3 +1,6 @@
+import { scoringConfig } from "../scoring/config";
+import { stage3For } from "../scoring/report";
+import { display } from "../scoring/rational";
 import { developerReviewLimit, requireDeveloperKey } from "../developerReview";
 import { enrolledStage1 } from "../eligibility";
 import { Router } from "express";
@@ -36,6 +39,11 @@ const action = z.discriminatedUnion("action", [
     })
     .strict(),
 ]);
+function stage3Summary(a: WrittenAttempt) {
+  const cfg = scoringConfig();
+  const scores = cfg ? stage3For(cfg, a) : null;
+  return { score10: display(scores?.score10 ?? null), learningAbility: display(scores?.P12 ?? null), criticalThinking: display(scores?.P11 ?? null) };
+}
 export function stage3Routes(directStageAccess = false) {
   const router = Router();
   router.use(
@@ -127,7 +135,7 @@ export function stage3Routes(directStageAccess = false) {
     const words = Object.values(a.responses).map(response => response.words);
     res.json({
       student: res.locals.context.student,
-      totalMarks: a.evaluation.totalMarks,
+      ...stage3Summary(a),
       answered: words.filter(count => count > 0).length,
       words: words.reduce((sum, count) => sum + count, 0),
       feedback: a.evaluation.feedback, strengths: a.evaluation.strengths, improvements: a.evaluation.improvements,

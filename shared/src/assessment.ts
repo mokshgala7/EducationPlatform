@@ -1,3 +1,4 @@
+import type { ScoreValue } from "./competency";
 export const blueprint = [
   ["Reasoning ability", 10, 300],
   ["Business acumen", 7, 220],
@@ -30,24 +31,24 @@ export interface Detail {
   response: string;
   correct: string;
   explanation: string;
-  earned: number;
-  maximum: number;
+  /** Internal difficulty weight (20 / 40 / 60). Not a reported score. */
+  marks: number;
   status: "correct" | "incorrect" | "unanswered";
 }
-export interface Score {
-  total: number;
+/** Stored Stage 2 response evidence. The legacy 1,500-mark total and qualification are no longer produced. */
+export interface Stage2Evidence {
+  version: "stage2-evidence-r3";
   answered: number;
-  correct: number;
-  categories: { name: string; earned: number; maximum: number }[];
   details: Detail[];
 }
-export interface Qualification {
-  mode: "threshold" | "top_n";
-  status: "qualified" | "not_qualified" | "pending" | "tie";
-  limit: number;
-  rank?: number;
-  finalisedAt?: number;
-  version: string;
+/** Stage 2 contribution to the unified competency framework, out of 10 (developer review only). */
+export interface Stage2Review {
+  answered: number;
+  unanswered: number;
+  configVersion: string | null;
+  parameters: { id: string; name: string; score: ScoreValue | null }[];
+  overallPersonality: ScoreValue | null;
+  workingMemory: ScoreValue | null;
 }
 export interface ExamView {
   prototypeDirect?: boolean;
@@ -66,8 +67,7 @@ export interface ExamView {
     locked: number[];
     exposure?: { type: Memory; value?: string; until: number };
     showAnswers: boolean;
-    result?: Omit<Score, "details">;
-    qualification?: Qualification;
+    result?: Stage2Review;
     submittedAt?: number;
   };
 }

@@ -12,28 +12,17 @@ const hasBank = fs.existsSync("backend/private/bank.json");
 const bank = hasBank
   ? JSON.parse(fs.readFileSync("backend/private/bank.json", "utf8"))
   : [];
-test("Threshold and independent Top N policies handle inclusive score, pending status and ties", () => {
-  for (const [x, status] of [
-    [1124, "not_qualified"],
-    [1125, "qualified"],
-    [1500, "qualified"],
-  ])
-    assert.equal(
-      domain.initialQualification("threshold", 200, x).status,
-      status,
-    );
-  assert.equal(
-    domain.initialQualification("top_n", 200, 1500).status,
-    "pending",
-  );
-  assert.deepEqual(
-    domain.ranks([900, 800, 800, 200], 2).map((r) => r.status),
-    ["qualified", "tie", "tie", "not_qualified"],
-  );
-  assert.deepEqual(
-    domain.ranks([20, 0], 200).map((r) => r.status),
-    ["qualified", "qualified"],
-  );
+const { scoringConfig } = require("../backend/dist/scoring/config");
+const { stage2Scores } = require("../backend/dist/scoring/engine");
+const cfg = fs.existsSync("backend/private/scoring/bfsi-scoring-config-r3.json") ? scoringConfig() : null;
+const competencies = (set, a, qs) => stage2Scores(cfg, set, domain.outcomes(a, qs));
+const allTen = (r) =>
+  Object.values(r.parameters).every((v) => v && v.eq(10)) && r.overallPersonality.eq(10) && r.workingMemory.eq(10);
+test("Legacy Stage 2 qualification, ranking and the 1,500-mark total are removed", () => {
+  assert.equal(domain.initialQualification, undefined);
+  assert.equal(domain.ranks, undefined);
+  assert.equal(domain.score, undefined);
+  assert.equal(typeof domain.evidence, "function");
 });
 for (const set of ["A", "B", "C"])
   test(
@@ -53,7 +42,8 @@ for (const set of ["A", "B", "C"])
       assert.equal(qs.find((q) => q.id === a.order[34]).memory, "number");
       assert.equal(qs.find((q) => q.id === a.order[45]).memory, "word");
       assert.equal(new Set(a.order).size, 50);
-      assert.equal(domain.score(a, qs).total, 0);
+      assert.equal(domain.evidence(a, qs).answered, 0);
+      if (cfg) assert.ok(Object.values(competencies(set, a, qs).parameters).every((v) => v === null || v.isZero()));
       for (const q of qs) {
         a.responses[q.id] = {
           marked: true,
@@ -86,13 +76,12 @@ for (const set of ["A", "B", "C"])
               );
         }
       }
-      const score = domain.score(a, qs);
-      assert.equal(score.total, 1500);
-      assert.equal(score.correct, 50);
-      assert.equal(
-        score.categories.reduce((s, c) => s + c.earned, 0),
-        1500,
-      );
+      const result = domain.evidence(a, qs);
+      assert.equal(result.answered, 50);
+      assert.ok(result.details.every((d) => d.status === "correct"));
+      assert.equal(result.details.reduce((s, d) => s + d.marks, 0), 1500);
+      assert.equal("total" in result, false);
+      if (cfg) assert.ok(allTen(competencies(set, a, qs)));
       for (const q of qs.filter((q) => q.kind === "mcq")) {
         a.options[q.id] = a.options[q.id].map(domain.optionId);
         a.responses[q.id].answer = domain.optionId(q.correct);
@@ -102,20 +91,23 @@ for (const set of ["A", "B", "C"])
           item.hint.answer.startsWith(String.fromCharCode(65 + index) + " — "),
         );
       }
-      assert.equal(domain.score(a, qs).total, 1500);
+      if (cfg) assert.ok(allTen(competencies(set, a, qs)));
       a.responses[a.order[34]].answer = "12345";
       a.responses[a.order[45]].answer = "latern";
-      assert.equal(domain.score(a, qs).total, 1420);
+      assert.equal(domain.evidence(a, qs).details.filter((d) => d.status === "incorrect").length, 2);
+      if (cfg) {
+        const wrongMemory = competencies(set, a, qs);
+        assert.ok(wrongMemory.workingMemory.isZero());
+        assert.ok(wrongMemory.parameters.P01.lt(10));
+      }
     },
   );
 test(
-  "Scoped API, concurrent reservations, memory gates, expiration and persisted cohort ranking",
+  "Scoped API, concurrent reservations, memory gates, expiration, no qualification gate and level-based Stage 3 marking",
   { skip: !hasBank || !process.env.TEST_MONGODB_URI },
   async (t) => {
     const dbName = "bfsi_exam_test_" + randomUUID().replaceAll("-", "");
     process.env.ASSESSMENT_COHORT = "unit-" + dbName;
-    process.env.QUALIFICATION_MODE = "top_n";
-    process.env.TOP_N_LIMIT = "1";
     const reviewKey = randomUUID();
     process.env.STAGE4_REVIEW_KEYS = reviewKey;
     process.env.SHOW_PROTOTYPE_ANSWERS = "false";
@@ -309,16 +301,30 @@ test(
     await Promise.all([store.sweep(), store.sweep()]);
     const end = await send(k, path + "/session");
     assert.equal(end.attempt.result, undefined);
-    assert.equal(end.attempt.qualification, undefined);
+    assert.equal("qualification" in end.attempt, false);
     const review = (token) => send(token, path + "/review", "POST", {}, reviewKey);
     assert.equal((await send(k, path + "/review", "POST", {})).status, 403);
     const pending = (await review(k)).attempt;
-    assert.equal(pending.result.total, 40);
+    assert.equal(pending.result.answered, 1);
+    assert.equal(pending.result.unanswered, 49);
     assert.equal(pending.result.details, undefined);
-    assert.equal(pending.qualification.status, "pending");
+    assert.equal("total" in pending.result, false);
+    assert.equal("qualification" in pending, false);
+    if (cfg) {
+      assert.equal(pending.result.configVersion, cfg.meta.configVersion);
+      // Only the number-recall item was answered (correctly); the blank word-recall item scores 0 in the denominator.
+      const wm = Object.values(cfg.stage2.items).filter((it) => it.set === pending.setId && it.weights.WM);
+      const number = wm.find((it) => it.typed.answerSource.includes("number"));
+      const expected = (10 * number.marks) / wm.reduce((t, it) => t + it.marks, 0);
+      assert.equal(pending.result.workingMemory.display, expected.toFixed(2));
+    }
     await store.closeCohort();
-    assert.equal((await review(k)).attempt.qualification.status, "qualified");
-    assert.equal((await review(k2)).attempt.qualification.status, "not_qualified");
+    for (const token of [k, k2]) {
+      assert.equal("qualification" in (await review(token)).attempt, false);
+      const doc = await Student.findOne({ ownerHash: require("node:crypto").createHash("sha256").update(token).digest("hex") }).lean();
+      assert.equal(doc.screening.stage2.canProceedToStage3, true);
+      assert.equal(doc.currentStage, 3);
+    }
     if (fs.existsSync("backend/private/stage3.json")) {
       const { cases, seedStage3 } = require("../backend/dist/stage3/bank");
       const s3 = require("../backend/dist/stage3/store");
@@ -379,24 +385,27 @@ test(
       assert.equal((await s3.written().findOne({ _id: a.id })).responses[change.id].text, answer);
       assert.equal((await send(k, "/stage3/review", "POST", {})).status, 403);
       const writtenReview = () => send(k, "/stage3/review", "POST", {}, reviewKey);
-      assert.equal((await writtenReview()).totalMarks, null);
+      assert.equal((await writtenReview()).score10, null);
       const marking = {
         attemptId: a.id,
         method: "internal fixture",
-        lines: [{ questionId: change.id, marks: [90, 60, 60, 60, 30] }],
+        lines: [{ questionId: change.id, approachIndex: 0, levels: [4, 4, 4, 4, 4] }],
       };
       await assert.rejects(() =>
         recordEvaluation({
           ...marking,
-          lines: [{ ...marking.lines[0], marks: [91, 60, 60, 60, 30] }],
+          lines: [{ ...marking.lines[0], levels: [5, 4, 4, 4, 4] }],
         }),
       );
+      await assert.rejects(() => recordEvaluation({ ...marking, lines: [{ ...marking.lines[0], marks: [90, 60, 60, 60, 30] }] }));
       await recordEvaluation(marking);
-      assert.equal(
-        (await writtenReview()).totalMarks,
-        300,
-      );
-      assert.equal((await review(k)).attempt.result.total, 40);
+      const evaluated = await writtenReview();
+      assert.equal(evaluated.score10.display, "2.00"); // 300 of 1,500 case marks → 2.00 / 10
+      assert.equal(evaluated.learningAbility.display, "2.00");
+      const stored = (await s3.written().findOne({ _id: a.id })).evaluation;
+      assert.deepEqual(stored.lines.find((l) => l.questionId === change.id).levels, [4, 4, 4, 4, 4]);
+      assert.equal(stored.lines.filter((l) => l.questionId !== change.id).every((l) => l.marks === 0), true);
+      assert.equal((await review(k)).attempt.result.answered, 1);
     }
   },
 );

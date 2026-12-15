@@ -108,7 +108,10 @@
   font-weight: bold;
 }
 .set-picker {
-  margin-bottom: 18px;
+  margin-block: 1.5rem;
+}
+.set-picker legend {
+  margin-block: 0 1rem;
 }
 .set-picker > div {
   display: flex;
@@ -193,6 +196,7 @@
   font-size: 1.1rem;
 }
 .top-links {
+  margin-top: .5rem;
   display: flex;
   align-items: center;
   gap: 9px;
@@ -697,6 +701,8 @@
 }
 .stage4-key {
   max-width: 24rem;
+  gap: .5rem;
+  margin-block: 1.25rem 1.5rem;
 }
 .stage4-progress progress {
   width: 100%;
@@ -715,7 +721,7 @@
   font-weight: 700;
 }
 .stage4-question label {
-  margin-top: .65rem;
+  margin-top: .75rem;
 }
 .stage4-profile-grid {
   display: grid;
@@ -769,10 +775,6 @@
   }
 }
 
-.webinar-decision { break-inside: avoid; }
-.webinar-decision [data-status="Eligible for Webinar"] { color: #515151; }
-.webinar-decision [data-status="Not Eligible for Webinar"] { color: #363636; }
-.webinar-decision [data-status="Assessment Incomplete"] { color: #545454; }
 
 .section-tools, .section-navigation {
   display: flex; flex-wrap: wrap; align-items: center; gap: .65rem;
@@ -816,4 +818,19 @@
 }
 .stage4-consent input {
   margin-block-start: .15em;
+}
+
+@media screen {
+  .exam-document h1 + .stage3-table,
+  .exam-document .stage3-table + button,
+  .stage3-review + .review-actions,
+  .section-tools + .section-navigation,
+  .grid-legend + .section-navigation,
+  .stage4-profile > p + .stage4-actions {
+    margin-block-start: 1.25rem;
+  }
+  .exam-modal header { margin-block-end: 1rem; }
+  .exam-modal > div > p:has(+ button.dark-btn) { margin-block-end: 1.25rem; }
+  .stage4-question legend + .check { margin-block-start: 1rem; }
+  .stage4-profile-grid section > h2:first-child { margin-block: 0 1rem; }
 }

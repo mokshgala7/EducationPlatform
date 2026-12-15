@@ -20,3 +20,10 @@ services:
         value: "true"
       - key: ASSESSMENT_COHORT
         value: bfsi-college-demo-1
+      # Private runtime files are uploaded as Render Secret Files (never committed) and read from /etc/secrets.
+      - key: SCORING_CONFIG_PATH
+        value: /etc/secrets/bfsi-scoring-config-r3.json
+      - key: STAGE4_BANK_PATH
+        value: /etc/secrets/stage4-bank-r3.json
+      - key: PROCTORING_LOG_RETENTION_DAYS
+        value: "180"

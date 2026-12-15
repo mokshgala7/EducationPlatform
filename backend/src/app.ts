@@ -3,6 +3,8 @@ import { prototypeSession } from "./prototype";
 import { stage4Routes } from "./stage4/routes";
 import {stage3Routes} from "./stage3/routes";
 import {examRoutes} from "./assessment/routes";
+import { adminRoutes } from "./admin/routes";
+import { proctoringRoutes } from "./proctoring/routes";
 import {ExamError} from "./assessment/store";
 import express, { type ErrorRequestHandler } from "express";
 import cors from "cors";
@@ -28,6 +30,8 @@ export function createApp(
   app.set("trust proxy", proxyHops);
   app.use(helmet(), cors({ origin: origins }));
   app.use("/api/v1/stage3", express.json({limit:"128kb"}), stage3Routes(directStageAccess));
+  app.use("/api/v1/admin", express.json({limit:"64kb"}), adminRoutes());
+  app.use("/api/v1/proctoring", proctoringRoutes(directStageAccess));
   app.use(express.json({limit:"8kb"}));
   app.use("/api/v1/prototype", prototypeSession(directStageAccess));
   app.use("/api/v1/stage4", stage4Routes(directStageAccess));

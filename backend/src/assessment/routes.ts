@@ -1,3 +1,4 @@
+import { stage2Review } from "../scoring/report";
 import { developerReviewLimit, requireDeveloperKey } from "../developerReview";
 import { enrolledStage1 } from "../eligibility";
 import { Router } from "express";
@@ -82,11 +83,7 @@ async function present(
         ? {}
         : {
             submittedAt: a.submittedAt,
-            ...(developerReview && a.result ? {
-              result: { total: a.result.total, categories: a.result.categories,
-                answered: a.result.answered, correct: a.result.correct },
-              qualification: a.qualification,
-            } : {}),
+            ...(developerReview && a.result ? { result: await stage2Review(a) } : {}),
           }),
     },
   };

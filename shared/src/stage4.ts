@@ -1,8 +1,8 @@
 export const stage4Sections = [
-  { code: "A", name: "HEXACO Personality Assessment", questions: 60, minutes: 12 },
+  { code: "A", name: "IPIP–HEXACO Personality Inventory", questions: 60, minutes: 12 },
   { code: "B", name: "Response-Quality Checks", questions: 8, minutes: 3 },
   { code: "C", name: "BFSI Situational Judgement", questions: 15, minutes: 15 },
-  { code: "D", name: "Career Motivation & Ambition", questions: 10, minutes: 5 },
+  { code: "D", name: "Career & Professional Behaviour", questions: 10, minutes: 5 },
 ] as const;
 
 export interface Stage4Question {
@@ -20,16 +20,16 @@ export interface Stage4Score {
   questions: number;
 }
 
-export interface WebinarDecision {
-  status: "Eligible for Webinar" | "Not Eligible for Webinar" | "Assessment Incomplete";
-  requiredAnswers: number;
-  checks: { name: string; score: number | null; maximum: number; minimum: number }[];
-  reasons: string[];
-  lowResponseConfidence: boolean;
-}
+export const ipipAcknowledgement = {
+  text: "Personality assessment adapted from the public-domain IPIP–HEXACO scales, based on the research of Michael C. Ashton, Kibeom Lee and Lewis R. Goldberg (2007).",
+  sourceLabel: "International Personality Item Pool — ipip.ori.org",
+  sourceUrl: "https://ipip.ori.org/",
+};
 
+/** Descriptive Stage 4 profile. It has no pass, fail or eligibility outcome. */
 export interface Stage4Report {
-  webinarEligibility: WebinarDecision;
+  bankVersion: string;
+  required: number;
   answered: number;
   personality: Stage4Score[];
   confidence: {
@@ -42,9 +42,7 @@ export interface Stage4Report {
   judgement: Stage4Score;
   competencies: Stage4Score[];
   redFlags: number;
-  career: Stage4Score[];
-  sector: string | null;
-  role: string | null;
+  behaviour: Stage4Score[];
 }
 
 export interface Stage4ReviewView {

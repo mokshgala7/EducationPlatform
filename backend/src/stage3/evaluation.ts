@@ -1,32 +1,42 @@
 import mongoose from "mongoose";
 import { z } from "zod";
-import { countWords, type WrittenEvaluation } from "@bfsi/validation";
+import {
+  countWords, evaluationLevels, type EvaluationAttemptView, type EvaluationQueueItem, type WrittenEvaluation,
+} from "@bfsi/validation";
 import { Student } from "../student";
+import { ExamError, cohortId } from "../assessment/store";
 import { cases, type BankQuestion } from "./bank";
-import { written, type WrittenAttempt } from "./store";
+import { finishWritten, written, type WrittenAttempt } from "./store";
+import { stage3Case } from "../scoring/engine";
+import { refreshFinalReport, requireConfig, stage3For } from "../scoring/report";
+import { Q, display } from "../scoring/rational";
 
 export interface EvaluationInput {
   response: string;
   item: BankQuestion;
 }
+/** Level-based marking: the evaluator selects an approach and a level (0–4) per criterion; marks are computed. */
 const marking = z
   .object({
     attemptId: z.string().uuid(),
-    method: z.string().trim().min(1),
+    method: z.string().trim().min(1).max(80).default("manual-levels"),
+    evaluator: z.string().trim().max(120).optional(),
     lines: z
       .array(
         z.object({
-          questionId: z.string(),
-          marks: z.array(z.number().nonnegative()).length(5),
-          feedback: z.string().optional(),
-        }),
+          questionId: z.string().regex(/^[ABC][123]$/),
+          approachIndex: z.number().int().min(0),
+          levels: z.array(z.number().int().min(0).max(4)).length(5),
+          feedback: z.string().max(2000).optional(),
+        }).strict(),
       )
       .max(3),
-    feedback: z.string().optional(),
-    strengths: z.string().optional(),
-    improvements: z.string().optional(),
+    feedback: z.string().max(4000).optional(),
+    strengths: z.string().max(2000).optional(),
+    improvements: z.string().max(2000).optional(),
   })
   .strict();
+export type MarkingInput = z.input<typeof marking>;
 
 export function evaluationInputs(
   a: WrittenAttempt,
@@ -37,12 +47,15 @@ export function evaluationInputs(
     item: questions.find((q) => q.id === id)!,
   }));
 }
+
 export async function recordEvaluation(input: unknown) {
   const data = marking.parse(input);
+  const cfg = requireConfig();
+  let studentId: string | undefined;
   await mongoose.connection.transaction(async (session) => {
     const a = await written().findOne({ _id: data.attemptId }, { session });
-    if (!a?.submittedAt || a.evaluation?.status !== "pending")
-      throw Error("A submitted, unevaluated attempt is required.");
+    if (!a?.submittedAt || !a.evaluation)
+      throw new ExamError(409, "A submitted Stage 3 attempt is required.");
     const questions = await cases()
       .find({ version: a.version, id: { $in: a.order } }, { session })
       .toArray();
@@ -53,50 +66,119 @@ export async function recordEvaluation(input: unknown) {
       new Set(data.lines.map((x) => x.questionId)).size !== answered.length ||
       data.lines.some((x) => !answered.some((q) => q.item.id === x.questionId))
     )
-      throw Error("Supply exactly one rubric score per answered case.");
+      throw new ExamError(422, "Select an approach and five criterion levels for every answered case.");
     const lines = inputs.map(({ item, response }) => {
-      if (!countWords(response)) return { questionId: item.id, marks: 0 };
+      if (!countWords(response))
+        return { questionId: item.id, marks: 0, exact: "0", approachIndex: null, levels: undefined, tier: undefined };
       const line = data.lines.find((x) => x.questionId === item.id)!;
-      const criteria = item.rubric.map((r, i) => {
-        if (line.marks[i] > r.maximum)
-          throw Error("A criterion exceeds its maximum.");
-        return { criterion: r.criterion, marks: line.marks[i] };
-      });
+      const approach = cfg.stage3.cases[item.id]?.approaches.find(x => x.index === line.approachIndex);
+      if (!approach) throw new ExamError(422, `Choose a listed approach for case ${item.id}.`);
+      const result = stage3Case(cfg, { questionId: item.id, approachIndex: line.approachIndex, levels: line.levels });
       return {
         questionId: item.id,
-        marks: criteria.reduce((sum, r) => sum + r.marks, 0),
-        criteria,
+        marks: result.marks.toNumber(),
+        exact: result.marks.toString(),
+        approachIndex: line.approachIndex,
+        tier: approach.tier,
+        levels: line.levels,
+        criteria: item.rubric.map((r, i) => ({
+          criterion: r.criterion, level: line.levels[i],
+          marks: result.criterionMarks[i].toNumber(), exact: result.criterionMarks[i].toString(),
+        })),
         feedback: line.feedback,
       };
     });
-    const evaluation: WrittenEvaluation & {
-      method: string;
-      rubricVersion: string;
-    } = {
+    const total = lines.reduce((s, l) => s.add(l.exact), Q.of(0));
+    const evaluation: WrittenEvaluation & Record<string, unknown> = {
       status: "evaluated",
-      totalMarks: lines.reduce((sum, r) => sum + r.marks, 0),
+      totalMarks: total.toNumber(),
       lines,
       evaluatedAt: Date.now(),
       method: data.method,
+      evaluator: data.evaluator,
       rubricVersion: a.version,
+      configVersion: cfg.meta.configVersion,
+      exactTotal: total.toString(),
       feedback: data.feedback,
       strengths: data.strengths,
       improvements: data.improvements,
     };
-    await written().updateOne(
-      { _id: a._id, "evaluation.status": "pending" },
-      { $set: { evaluation }, $inc: { revision: 1 } },
+    // Re-evaluation is allowed; the previous evaluation is preserved in the attempt's history.
+    const update = await written().updateOne(
+      { _id: a._id, revision: a.revision },
+      {
+        $set: { evaluation },
+        ...(a.evaluation.status === "evaluated" ? { $push: { evaluationHistory: a.evaluation } } : {}),
+        $inc: { revision: 1 },
+      } as never,
       { session },
     );
+    if (!update.modifiedCount) throw new ExamError(409, "The attempt changed. Reload and try again.");
     await Student.updateOne(
       { _id: a.studentId, "screening.stage3.attemptId": a._id },
-      {
-        $set: {
-          "screening.stage3.evaluationStatus": "evaluated",
-          "screening.stage3.marks": evaluation.totalMarks,
-        },
-      },
+      { $set: { "screening.stage3.evaluationStatus": "evaluated", "screening.stage3.marks": evaluation.totalMarks } },
       { session },
     );
+    studentId = a.studentId;
+  });
+  if (studentId) await refreshFinalReport(studentId).catch(error => console.error("Final report refresh failed", error));
+}
+
+export async function evaluationQueue(): Promise<EvaluationQueueItem[]> {
+  const list = await written().find({ cohort: cohortId(), submittedAt: { $exists: true } }).sort({ submittedAt: 1 }).toArray();
+  const students = await Student.find({ _id: { $in: list.map(a => a.studentId) } }, "fullName rollNumber").lean();
+  return list.map(a => {
+    const s = students.find(x => String(x._id) === a.studentId);
+    return {
+      attemptId: a._id, studentId: a.studentId, fullName: s?.fullName ?? "Unknown", rollNumber: s?.rollNumber ?? "",
+      setId: a.setId, submittedAt: a.submittedAt!, status: a.evaluation?.status === "evaluated" ? "evaluated" : "pending",
+      answered: Object.values(a.responses).filter(r => countWords(r.text)).length,
+    };
   });
 }
+
+export async function evaluationView(attemptId: string): Promise<EvaluationAttemptView> {
+  const cfg = requireConfig();
+  const record = await written().findOne({ _id: attemptId });
+  if (!record) throw new ExamError(404, "Stage 3 attempt not found.");
+  const a = await finishWritten(record);
+  if (!a.submittedAt) throw new ExamError(409, "This Stage 3 attempt has not been submitted yet.");
+  const student = await Student.findById(a.studentId, "fullName rollNumber").lean();
+  const questions = await cases().find({ version: a.version, id: { $in: a.order } }).toArray();
+  const anchors = (cfg.stage3 as { anchors?: Record<string, string[]> }).anchors ?? {};
+  return {
+    attemptId: a._id,
+    student: { fullName: student?.fullName ?? "Unknown", rollNumber: student?.rollNumber ?? "" },
+    setId: a.setId,
+    status: a.evaluation?.status === "evaluated" ? "evaluated" : "pending",
+    score10: a.evaluation?.status === "evaluated" ? display(stage3For(cfg, a)?.score10 ?? null) : undefined,
+    cases: a.order.map(id => {
+      const q = questions.find(x => x.id === id)!;
+      const c = cfg.stage3.cases[id];
+      const saved = a.evaluation?.lines.find(l => l.questionId === id);
+      const response = a.responses[id]?.text ?? "";
+      return {
+        id, title: q.title, difficulty: q.difficulty, marks: q.marks, question: q.question, concepts: q.concepts,
+        response, words: countWords(response),
+        reference: { expected: q.expected, model: q.model, elements: q.elements, explanation: q.explanation },
+        approaches: c.approaches.map(ap => ({
+          index: ap.index, approach: ap.approach, tier: ap.tier,
+          ceilingPercent: Q.of(cfg.stage3.tiers[ap.tier].fraction).mul(100).truncate(0),
+          ceiling: Q.of(cfg.stage3.tiers[ap.tier].fraction).mul(c.marks).truncate(2),
+          definition: cfg.stage3.tiers[ap.tier].definition,
+        })),
+        criteria: c.criteria.map(cr => ({ ...cr, anchors: anchors[cr.name] ?? [] })),
+        ...(saved && a.evaluation?.status === "evaluated" ? {
+          saved: {
+            approachIndex: saved.approachIndex ?? null,
+            levels: saved.levels ?? [],
+            marks: Q.of(saved.exact ?? saved.marks ?? 0).truncate(2),
+            criterionMarks: (saved.criteria ?? []).map(cr => Q.of(cr.exact ?? cr.marks).truncate(2)),
+            feedback: saved.feedback,
+          },
+        } : {}),
+      };
+    }),
+  };
+}
+export const levelLabels = evaluationLevels;

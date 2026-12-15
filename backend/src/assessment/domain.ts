@@ -5,10 +5,9 @@ import {
   type Detail,
   type Item,
   type Memory,
-  type Qualification,
   type ResponseState,
-  type Score,
   type SetId,
+  type Stage2Evidence,
 } from "@bfsi/validation";
 export const bankVersion = "r003-recall-v1";
 import { STAGE_2_DURATION_SECONDS } from "@bfsi/validation";
@@ -55,8 +54,8 @@ export interface Attempt {
   index: number;
   revision: number;
   status: "in_progress" | "submitted";
-  result?: Score;
-  qualification?: Qualification;
+  /** Response evidence (Revision 3). Older attempts may also hold a legacy total and qualification, preserved untouched. */
+  result?: Stage2Evidence;
 }
 export const schedule = {
   number: { expose: 5, recall: 34 },
@@ -157,71 +156,49 @@ function currency(s: string) {
     return NaN;
   return Number(plain.replaceAll(",", ""));
 }
-export function score(a: Attempt, qs: Question[]): Score {
+function matches(q: Question, a: Attempt, value: string) {
+  const key = q.memory ? a.memory[q.memory].value : keyFor(q, a);
+  return value !== "" &&
+    (q.memory === "word"
+      ? value.toLowerCase() === key.toLowerCase()
+      : q.kind === "typed" && !q.memory
+        ? currency(value) === currency(key)
+        : value === key);
+}
+/** Per-item response evidence. No total is produced: competency scores come from the unified framework. */
+export function evidence(a: Attempt, qs: Question[]): Stage2Evidence {
   const details: Detail[] = a.order.map((id) => {
     const q = qs.find((x) => x.id === id)!;
     const value = (a.responses[id] ?? blankResponse()).answer.trim();
     const key = q.memory ? a.memory[q.memory].value : keyFor(q, a);
-    const right =
-      value !== "" &&
-      (q.memory === "word"
-        ? value.toLowerCase() === key.toLowerCase()
-        : q.kind === "typed" && !q.memory
-          ? currency(value) === currency(key)
-          : value === key);
+    const right = matches(q, a, value);
     const item = publicItem(q, a, false);
     return {
       item,
       response: answerLabel(value, item.options),
       correct: answerLabel(key, item.options),
       explanation: q.explanation,
-      earned: right ? q.marks : 0,
-      maximum: q.marks,
+      marks: q.marks,
       status: !value ? "unanswered" : right ? "correct" : "incorrect",
     };
   });
   return {
-    total: details.reduce((s, d) => s + d.earned, 0),
+    version: "stage2-evidence-r3",
     answered: details.filter((d) => d.status !== "unanswered").length,
-    correct: details.filter((d) => d.status === "correct").length,
     details,
-    categories: blueprint.map(([name, , maximum]) => ({
-      name,
-      maximum,
-      earned: details
-        .filter((d) => d.item.category === name)
-        .reduce((s, d) => s + d.earned, 0),
-    })),
   };
 }
-export function initialQualification(
-  mode: Qualification["mode"],
-  limit: number,
-  total: number,
-): Qualification {
-  return {
-    mode,
-    limit,
-    version: "selection-v1",
-    status:
-      mode === "top_n"
-        ? "pending"
-        : total >= 1125
-          ? "qualified"
-          : "not_qualified",
-  };
-}
-export function ranks(scores: number[], limit: number) {
-  const sorted = [...scores].sort((a, b) => b - a);
-  return scores.map((s) => {
-    const rank = sorted.indexOf(s) + 1;
-    const end = sorted.lastIndexOf(s) + 1;
-    return {
-      rank,
-      status:
-        rank > limit ? "not_qualified" : end > limit ? "tie" : "qualified",
-    } as const;
-  });
+/** Inputs for the competency engine: the stable option ID for multiple-choice items and key matching for typed items. */
+export function outcomes(a: Attempt, qs: Question[]) {
+  return Object.fromEntries(a.order.map((id) => {
+    const q = qs.find((x) => x.id === id)!;
+    const value = (a.responses[id] ?? blankResponse()).answer.trim();
+    return [id, {
+      answered: value !== "",
+      optionId: q.kind === "mcq" && value ? optionId(optionSource(value)) : undefined,
+      correct: matches(q, a, value),
+    }];
+  }));
 }
 export function locked(a: Attempt, t: Memory) {
   return !a.memory[t].end || a.memory[t].visits.length < 20;

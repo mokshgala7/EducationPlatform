@@ -1,4 +1,6 @@
 import { initStage4, sweepStage4 } from "./stage4/store";
+import { initReports } from "./scoring/report";
+import { initProctoring, sweepProctoring } from "./proctoring/store";
 import {initStage3,sweepStage3} from "./stage3/store";
 import {initStorage,sweep} from "./assessment/store";
 import "dotenv/config";
@@ -27,6 +29,8 @@ async function start() {
   await initStorage();
   await initStage3();
   await initStage4();
+  await initReports();
+  await initProctoring();
   let sweeping=false;
   async function reconcile(){
     if(sweeping)return;
@@ -36,6 +40,9 @@ async function start() {
   }
   void reconcile();
   setInterval(reconcile,15000).unref();
+  const retention = () => sweepProctoring().catch(() => console.error("Proctoring retention sweep will retry."));
+  void retention();
+  setInterval(retention, 60 * 60_000).unref();
   app.listen({ port: Number(PORT || 5000), host: API_HOST }, () => console.log("Screening API ready."));
 }
 start().catch(() => {

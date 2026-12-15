@@ -228,7 +228,7 @@ fieldset {
 }
 .section-head {
   gap: 10px;
-  margin-bottom: 13px;
+  margin-bottom: 1rem;
 }
 .section-head span {
   display: grid;
@@ -316,7 +316,7 @@ select {
   flex: none;
 }
 .degree-fields {
-  margin-top: 15px;
+  margin-top: 1rem;
 }
 .actions {
   display: flex;
@@ -556,7 +556,7 @@ button:disabled {
   padding-block: .25rem;
 }
 .enrollment-review-link {
-  margin-block: .75rem;
+  margin-block: 1rem 1.5rem;
   text-decoration: underline;
 }
 

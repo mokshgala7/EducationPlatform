@@ -71,3 +71,5 @@ export * from "./assessment";
 export * from "./stage3";
 export * from "./discount";
 export * from "./stage4";
+export * from "./competency";
+export * from "./proctoring";

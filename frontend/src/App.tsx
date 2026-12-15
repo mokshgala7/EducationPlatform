@@ -3,6 +3,7 @@ import Stage4 from "./assessment/Stage4";
 import Stage3 from "./assessment/Stage3";
 import Exam from "./assessment/Exam";
 import EnrollmentReviewPage from "./assessment/EnrollmentReview";
+import Admin from "./admin/Admin";
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import {
   BrowserRouter,
@@ -53,6 +54,7 @@ function Home() {
             </Link>
           ))}
         </nav>
+        <p><Link className="enrollment-review-link" to="/admin">Administrator dashboard</Link></p>
       </main>
     </>
   );
@@ -369,6 +371,7 @@ export default function App() {
         <Route path="/stage-2/*" element={<Exam />} /><Route path="/stage3" element={<Stage3 />} />
         <Route path="/stage-3" element={<Navigate to="/stage3" replace />} />
         <Route path="/stage-4/*" element={<Stage4 />} />
+        <Route path="/admin" element={<Admin />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>

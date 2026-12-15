@@ -35,11 +35,10 @@ export function Report({ view }: { view: ExamView }) {
     0,
     Math.floor((a.submittedAt! - a.startedAt) / 1000),
   );
-  const pct = (n: number, max: number) => ((100 * n) / max).toFixed(2) + "%";
   return (
     <article className="report">
       <p className="eyebrow">Stage 2 · Set {a.setId}</p>
-      <h1>Assessment report</h1>
+      <h1>Stage 2 competency evidence</h1>
       <p>
         {view.student.fullName} · {view.student.rollNumber}
         <br />
@@ -53,52 +52,44 @@ export function Report({ view }: { view: ExamView }) {
       </p>
       {a.showAnswers && (
         <p className="exam-note">
-          Demonstration result. Answers and explanations were available during
-          this attempt. The qualification decision is simulated.
+          Demonstration attempt. Answers and explanations were available during this attempt.
         </p>
       )}
-      <h2>{s.total.toLocaleString()} / 1,500 marks</h2>
       <p>
-        {pct(s.total, 1500)} overall · {s.answered} of 50 answered ·{" "}
-        {50 - s.answered} unanswered · {s.correct} correct ·{" "}
-        {s.answered - s.correct} incorrect
+        {s.answered} of 50 answered · {s.unanswered} unanswered. Stage 2 has no separate pass mark; these
+        scores feed the unified competency framework, and the final report is produced after all four stages.
       </p>
-      <h2>Competency scores</h2>
-      <table>
-        <thead>
-          <tr>
-            <th>Competency</th>
-            <th>Marks</th>
-            <th>Maximum</th>
-            <th>Percentage</th>
-          </tr>
-        </thead>
-        <tbody>
-          {s.categories.map((c) => (
-            <tr key={c.name}>
-              <td>
-                {c.name}
-                <progress
-                  max={c.maximum}
-                  value={c.earned}
-                  aria-label={c.name}
-                />
-              </td>
-              <td>{c.earned}</td>
-              <td>{c.maximum}</td>
-              <td>{pct(c.earned, c.maximum)}</td>
+      {s.parameters.length ? (
+        <table>
+          <thead>
+            <tr>
+              <th>Competency parameter</th>
+              <th>Stage 2 score (out of 10)</th>
             </tr>
-          ))}
-        </tbody>
-        <tfoot>
-          <tr>
-            <th>Total</th>
-            <td>{s.total}</td>
-            <td>1,500</td>
-            <td>{pct(s.total, 1500)}</td>
-          </tr>
-        </tfoot>
-      </table>
+          </thead>
+          <tbody>
+            {s.parameters.map((p) => (
+              <tr key={p.id}>
+                <td>
+                  {p.id} · {p.name}
+                  {p.score && <progress max={10} value={Number(p.score.display)} aria-label={p.name} />}
+                </td>
+                <td>{p.score ? p.score.display : "Insufficient evidence"}</td>
+              </tr>
+            ))}
+            <tr>
+              <td>P04 · Overall personality (workplace judgement component)</td>
+              <td>{s.overallPersonality ? s.overallPersonality.display : "Insufficient evidence"}</td>
+            </tr>
+            <tr>
+              <td>Working-memory indicator (reported only)</td>
+              <td>{s.workingMemory ? s.workingMemory.display : "Insufficient evidence"}</td>
+            </tr>
+          </tbody>
+        </table>
+      ) : (
+        <p>The scoring configuration is not installed, so Stage 2 competency scores are unavailable.</p>
+      )}
       <button className="print-btn" onClick={() => window.print()}>
         Print report
       </button>

@@ -1,8 +1,8 @@
 import mongoose, { type ClientSession } from "mongoose";
 import { Student } from "../student";
 import { written } from "../stage3/store";
-import { webinarDecision } from "./webinar";
 import { stage4Sections, type Stage4View } from "@bfsi/validation";
+import { refreshFinalReport } from "../scoring/report";
 import { type BankQuestion, stage4Bank } from "./bank";
 import { type Answers, type Timing, publicQuestion, stage4Report } from "./scoring";
 
@@ -10,6 +10,8 @@ export interface Stage4Attempt {
   _id: string;
   studentId?: string; // Older attempts identify the candidate through their attempt ID.
   internal: boolean;
+  /** Absent on attempts made with the superseded HEXACO-60 bank (historical records are preserved). */
+  bankVersion?: string;
   bank: BankQuestion[][];
   section: number;
   index: number;
@@ -27,21 +29,11 @@ export interface Stage4Attempt {
 export const stage4Attempts = () => mongoose.connection.db!.collection<Stage4Attempt>("stage4Attempts");
 export async function initStage4() {
   await stage4Attempts().createIndex({ submittedAt: 1, expiresAt: 1 });
-  const legacy = stage4Attempts().find({ submittedAt: { $exists: true }, "report.webinarEligibility": { $exists: false } });
-  for await (const attempt of legacy) {
-    const report = attempt.report ?? stage4Report(attempt.bank, attempt.answers, attempt.timing);
-    report.webinarEligibility = webinarDecision(report);
-    await mongoose.connection.transaction(async session => {
-      const saved = await stage4Attempts().updateOne(
-        { _id: attempt._id, "report.webinarEligibility": { $exists: false } }, { $set: { report } }, { session },
-      );
-      if (saved.modifiedCount) await saveCandidateDecision(attempt, report, attempt.submittedAt!, session);
-    });
-  }
+  await stage4Attempts().createIndex({ studentId: 1 });
 }
 const duration = (section: number) => stage4Sections[section].minutes * 60_000;
 
-async function saveCandidateDecision(
+async function saveStage4Submission(
   attempt: Stage4Attempt, report: ReturnType<typeof stage4Report>, submittedAt: number, session: ClientSession,
 ) {
   const studentId = attempt.studentId ?? (attempt._id.startsWith("prototype:")
@@ -51,7 +43,8 @@ async function saveCandidateDecision(
   await Student.updateOne({
     _id: studentId,
     $or: [{ "screening.stage4.submittedAt": { $exists: false } }, { "screening.stage4.submittedAt": { $lte: date } }],
-  }, { $set: { "screening.stage4": { attemptId: attempt._id, submittedAt: date, webinarEligibility: report.webinarEligibility } } }, { session });
+  }, { $set: { "screening.stage4": { attemptId: attempt._id, submittedAt: date, bankVersion: report.bankVersion } } }, { session });
+  return studentId;
 }
 
 export async function startStage4(id: string, internal: boolean, studentId: string) {
@@ -59,7 +52,7 @@ export async function startStage4(id: string, internal: boolean, studentId: stri
   if (existing) return existing;
   const bank = stage4Bank(internal);
   const now = Date.now();
-  const record: Stage4Attempt = { _id: id, studentId, internal, bank, section: 0, index: 0, revision: 0,
+  const record: Stage4Attempt = { _id: id, studentId, internal: bank.internal, bankVersion: bank.version, bank: bank.sections, section: 0, index: 0, revision: 0,
     startedAt: now, visitedAt: now, expiresAt: now + duration(0), timing: [], answers: {}, dwell: {} };
   try {
     await stage4Attempts().insertOne(record);
@@ -79,14 +72,16 @@ export async function advanceStage4(a: Stage4Attempt, requestedRevision?: number
     const filter = { _id: a._id, revision: a.revision };
     let saved: Stage4Attempt | null;
     if (section === stage4Sections.length) {
-      const report = stage4Report(a.bank, a.answers, timing);
+      const report = stage4Report(a.bank, a.answers, timing, a.bankVersion ?? "superseded-hexaco-60");
+      let studentId: string | undefined;
       saved = await mongoose.connection.transaction(async session => {
         const final = await stage4Attempts().findOneAndUpdate(filter,
           { $set: { timing, submittedAt: endedAt, report }, $inc: { revision: 1 } },
           { session, returnDocument: "after" });
-        if (final) await saveCandidateDecision(final, report, endedAt, session);
+        if (final) studentId = await saveStage4Submission(final, report, endedAt, session);
         return final;
       });
+      if (studentId) await refreshFinalReport(studentId).catch(error => console.error("Final report refresh failed", error));
     } else {
       saved = await stage4Attempts().findOneAndUpdate(filter,
         { $set: { timing, section, index: 0, startedAt: endedAt, expiresAt: endedAt + duration(section), visitedAt: endedAt },

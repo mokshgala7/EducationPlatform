@@ -30,6 +30,8 @@ Open the URL printed by Vite. The default example uses localhost on ports 5173 a
 | Path | Responsibility |
 | --- | --- |
 | frontend/src/App.tsx | Registration flow, conditional qualifications, screening decisions and routing |
+| frontend/src/admin/Admin.tsx | Administrator dashboard: classification quadrants, final reports and Stage 3 level-based evaluation |
+| backend/src/scoring/ | Unified competency framework: exact rational arithmetic, scoring engine, configuration loader and automatic final reports |
 | frontend/src/components.tsx and styles.css | Institutional header, stage indicator, common form controls and responsive design tokens |
 | frontend/src/api.ts | Configured HTTP client, timeout and API errors |
 | shared/src/index.ts | Typed submission contract and validation at both boundaries |
@@ -44,7 +46,7 @@ Open the URL printed by Vite. The default example uses localhost on ports 5173 a
 | backend/scripts | Reproducible PDF import and vector diagram generation |
 | tests | Business rules, persistence, failure handling and browser checks |
 
-The student document stores separate academic qualifications and a versioned Stage 1 result. Stage 2 uses separate collections for versioned questions, attempts, stimuli and cohorts. The student retains a compact attempt and qualification summary.
+The student document stores separate academic qualifications and a versioned Stage 1 result. Stage 2 uses separate collections for versioned questions, attempts, stimuli and cohorts. The student retains a compact attempt summary. Historical records from earlier scoring revisions are preserved unchanged.
 
 ## Enrollment and developer review
 
@@ -68,7 +70,8 @@ Configure `STAGE4_REVIEW_KEYS` to provide comma-separated keys shared by all Dev
 2. Create the Render web service from the root blueprint. Store the URI in its secret `MONGODB_URI` environment variable. Set `FRONTEND_URL` to the exact HTTPS Vercel origin. Multiple explicitly approved origins can be comma-separated. In Render's Connect menu, copy the service's outbound IP ranges to the Atlas project network access list. For local Atlas development, add your developer IP separately. [Render outbound addresses](https://render.com/docs/outbound-ip-addresses)
 3. Render builds with `npm ci --include=dev && npm run build -w shared && npm run build -w backend` and starts with `npm start -w backend`. The API uses Render's port. Check that `/api/v1/health` returns HTTP 200.
 4. Import the repository into Vercel, select the `frontend` root directory and enable inclusion of source files outside that directory for the shared workspace. Use the root npm lockfile. Set `VITE_API_BASE_URL` to the HTTPS Render origin followed by `/api/v1`, then build or redeploy. The frontend project configuration builds the shared package first and rewrites client routes to the SPA. [Vercel monorepo guide](https://vercel.com/docs/monorepos)
-5. On the deployed frontend, submit one fresh fictional record and inspect the demo database using Atlas Data Explorer. Verify its institution, original roll number, rule version and decision. Refresh the Stage 2 assessment to check SPA routing.
+5. Upload the private runtime files to the Render service as **Secret Files** (Environment → Secret Files), never to the repository: `bfsi-scoring-config-r3.json` and `stage4-bank-r3.json`. Render serves them at `/etc/secrets/<name>`. Set `SCORING_CONFIG_PATH=/etc/secrets/bfsi-scoring-config-r3.json` and `STAGE4_BANK_PATH=/etc/secrets/stage4-bank-r3.json`. Without them the API still starts, but Stage 4 falls back to synthetic demo questions and no final reports are generated. The Stage 2 and Stage 3 banks are seeded into the database from a trusted machine and are not needed on Render.
+6. On the deployed frontend, submit one fresh fictional record and inspect the demo database using Atlas Data Explorer. Verify its institution, original roll number, rule version and decision. Refresh the Stage 2 assessment to check SPA routing.
 
 ## Verification
 
@@ -76,13 +79,15 @@ Configure `STAGE4_REVIEW_KEYS` to provide comma-separated keys shared by all Dev
 npm run build
 npm test
 TEST_MONGODB_URI='mongodb://127.0.0.1:27017/?replicaSet=rs0' npm test
-TEST_MONGODB_URI='mongodb://127.0.0.1:27017/?replicaSet=rs0' node tests/stage2-browser.cjs
+TEST_MONGODB_URI='mongodb://127.0.0.1:27017/?replicaSet=rs0' TEST_STAGE3=true TEST_STAGE4=true node tests/stage2-browser.cjs
+TEST_MONGODB_URI='mongodb://127.0.0.1:27017/?replicaSet=rs0' node tests/admin-browser.cjs
+TEST_MONGODB_URI='mongodb://127.0.0.1:27017/?replicaSet=rs0' node tests/proctoring-browser.cjs
 node tests/browser.cjs
 ```
 
 The database integration test creates and removes a randomly named test database on the supplied server. Use a disposable local MongoDB replica set with permission to create that database. Without the variable, the persistence test is skipped. The browser check needs Google Chrome and a running frontend and API using the default academic rules. Override its default URL with `TEST_FRONTEND_URL`. Each browser run creates one fictional demo submission.
 
-Both production builds and all 29 Node tests passed with the imported bank and an isolated MongoDB replica set. The Stage 2 browser test exercises the complete flow with a fictional student, including the undergraduate gate, both timed exposures, question controls, review, refresh recovery, and automatic scoring. It checks horizontal overflow and panel/footer boundaries at widths of 320, 390, 768, 1024 and 1366 pixels. Its expiry fixture shortens only the deadline of its private test record. For full coverage, supply the private bank and the local test URI. Tests requiring absent inputs are reported as skipped.
+Both production builds and all 115 Node tests passed with the private banks, the Revision 3 scoring configuration and an isolated MongoDB replica set. `tests/scoring.test.cjs` holds the 80 scoring-framework validation checks (V-01 to V-80). `tests/proctoring.test.cjs` and `tests/proctoring-browser.cjs` cover camera monitoring and activity logging; the browser test uses Chrome's fake camera. `tests/report.test.cjs` and `tests/admin-browser.cjs` drive fictional students through all four stages, Stage 3 level evaluation, automatic report generation and the dashboard. The Stage 2 browser test exercises the complete flow with a fictional student, including the undergraduate gate, both timed exposures, question controls, review, refresh recovery, and automatic scoring. It checks horizontal overflow and panel/footer boundaries at widths of 320, 390, 768, 1024 and 1366 pixels. Its expiry fixture shortens only the deadline of its private test record. For full coverage, supply the private bank and the local test URI. Tests requiring absent inputs are reported as skipped.
 
 To include the Stage 3 browser flow, add `TEST_STAGE3=true TEST_MANUAL_SUBMISSION=true` to the browser command and seed with both local bank files available.
 
@@ -104,7 +109,7 @@ The seed validates all three sets and leaves existing questions, attempts and re
 
 `SHOW_PROTOTYPE_ANSWERS` defaults to true and is captured at attempt creation. Set it to false before starting a cohort whose active questions should omit answers. The timer is 35 minutes. Students may also submit early from Check Your Work. A 15-second reconciliation sweep and on-access checking finalise expired work. During a Render cold stop, expiration remains authoritative and finalisation resumes at wake-up.
 
-A cohort captures its policy at seed time. Use a fresh `ASSESSMENT_COHORT` when changing campaign or policy. `QUALIFICATION_MODE=threshold` uses an inclusive 1,125-mark minimum. `top_n` uses `TOP_N_LIMIT` (default 200). Run `npm run close:cohort -w backend` with the intended campaign configuration to close admissions. If timers are running, repeat after they expire. Boundary ties stay pending for administrator review. Independent banks of 100 numbers and 100 words are allocated without replacement. Exhaustion blocks new starts; expand the pool with additional unique available records before admitting more students. Explicitly setting `MEMORY_POOL_EXHAUSTION=new_cycle` permits reuse after all active entries of a type have been allocated. The original value and cycle stay on each attempt.
+Stage 2 has no separate score out of 1,500, qualification threshold, ranking or elimination. Every submitted student continues to Stage 3. Difficulty marks (20/40/60) are kept only as internal weights in the competency framework. The legacy `QUALIFICATION_MODE` and `TOP_N_LIMIT` settings are ignored. Use a fresh `ASSESSMENT_COHORT` for each campaign. `npm run close:cohort -w backend` closes the cohort to new attempts. Independent banks of 100 numbers and 100 words are allocated without replacement. Exhaustion blocks new starts; expand the pool with additional unique available records before admitting more students. Explicitly setting `MEMORY_POOL_EXHAUSTION=new_cycle` permits reuse after all active entries of a type have been allocated. The original value and cycle stay on each attempt.
 
 Sessions use an opaque browser key, whose hash is stored server-side. The key persists in this browser profile for assessment recovery. Use fictional data and a separate browser profile per demo student on shared devices.
 
@@ -119,18 +124,50 @@ npm run seed:stage3 -w backend
 
 The seed validates all nine cases and creates versioned questions, including the rubric and alternative-answer guidance. Each set contains three cases and 1,500 available marks. The supplied JSON was checked against the corresponding PDF for every case stem, theory paragraph, model answer, expected elements and explanation. The PDF and JSON agree on the duration and per-case marks. Stage 3 opens after Stage 2 submission. Set selection is independent of Stage 2. `STAGE3_SET_POLICY=random` enables server assignment for future starts. Existing attempts keep their set and deadline.
 
-The 100-word minimum is advisory. The Stage 3 review page supports early submission. The deadline still submits stored responses automatically. The completion report opens Stage 4 once Stage 3 has been submitted. The evaluation status remains pending, and answered items have null marks until graded. Model answers are only included in active data when `SHOW_PROTOTYPE_ANSWERS` is enabled. The protected report shows the written score and overall evaluator feedback. No combined selection score is assigned.
+The 100-word minimum is advisory. The Stage 3 review page supports early submission. The deadline still submits stored responses automatically. The completion report opens Stage 4 once Stage 3 has been submitted. The evaluation status remains pending, and answered items have null marks until graded. Model answers are only included in active data when `SHOW_PROTOTYPE_ANSWERS` is enabled. The protected review shows the Stage 3 score out of 10 and the learning-ability and critical-thinking components. No Stage 3 selection decision is made.
 
-An authorized operator can load a privately stored external evaluation using `npm run evaluate:stage3 -w backend -- /path/to/evaluation.json`. The file contains `attemptId`, `method`, and `lines`, each with `questionId` and `marks` (five criterion marks in rubric order). Each line may include `feedback`. Top-level `feedback`, `strengths`, and `improvements` are optional. The command validates per-criterion ceilings, evaluates each answered case once, and persists the assessment and student summary atomically. There is no public score-editing endpoint.
+Evaluators normally use the administrator dashboard (`/admin`, Stage 3 evaluation). For each answered case, the evaluator selects the approach the student took and one level for each of the five criteria: 4 Excellent, 3 Good, 2 Satisfactory, 1 Poor or 0 Incorrect. The criteria are selection of solution 30%, understanding 20%, reasoning 20%, practical implementation 20% and risk awareness 10%. The server computes the marks. Each approach carries a ceiling of 100%, 80%, 60%, 30% or 0% of the case marks. Re-evaluation keeps the earlier evaluation in `evaluationHistory`.
+
+An authorised operator can also load a privately stored evaluation using `npm run evaluate:stage3 -w backend -- /path/to/evaluation.json`. The file contains `attemptId`, `method` and `lines`. Each line has `questionId`, `approachIndex` and `levels` (five levels from 0 to 4, in rubric order) and may include `feedback`. Top-level `evaluator`, `feedback`, `strengths` and `improvements` are optional. Typed numeric marks are no longer accepted. There is no public score-editing endpoint.
 
 New Stage 2 attempts last 35 minutes. Existing deadlines and historical option IDs are preserved. New attempts store stable option IDs independently of displayed letters. The private question bank and URI are excluded from Git.
 
 ## Stage 4 bank and developer review
 
-Stage 4 opens after Stage 3 submission. The pending written evaluation does not delay access. Each attempt has one set of 93 questions and four independently timed sections totalling 35 minutes. The API stores assigned order, answers and deadlines, and automatically scores the completed profile.
+Stage 4 opens after Stage 3 submission. The pending written evaluation does not delay access. Each attempt has one set of 93 questions and four independently timed sections totalling 35 minutes. The API stores assigned order, answers and deadlines, and produces a descriptive profile. Stage 4 has no pass mark, selection criterion or webinar eligibility.
 
-By default, the backend supplies synthetic questions for demonstrations. For authorised internal use, store the supplied JSON outside source control and set `STAGE4_INTERNAL_BANK_PATH` to its file path and `STAGE4_INTERNAL_ACCESS_KEY` to a strong private key. The internal bank requires this key before any questionnaire content is served. The key is entered on the Stage 4 page. Keep official questionnaire access restricted pending publisher permission for broader use.
+Section A uses 60 statements selected from the public-domain IPIP–HEXACO scales (ipip.ori.org), 10 per trait with their original IPIP keying. It is a customised selection, not the HEXACO-60. The Stage 4 page shows the IPIP acknowledgement and a source link. The Revision 3 bank is read from `backend/private/stage4-bank-r3.json` by default, or from `STAGE4_BANK_PATH`. Without it, the backend serves a synthetic demonstration bank that cannot be scored. Setting `STAGE4_INTERNAL_ACCESS_KEY` optionally requires an access key before the bank is served. Attempts record their bank version, and attempts on the superseded HEXACO-60 bank are kept but not scored.
 
 Set `STAGE4_REVIEW_KEYS` to one or more comma-separated keys to enable developer review for submitted attempts. The legacy `STAGE4_REVIEW_KEY` setting still accepts a single key. From the Stage 4 submission confirmation, open Developer review and enter any configured key. The candidate view shows a confirmation. Developer review includes the overall situational judgement score, the personality profile and aggregate scores. The review requires the same candidate browser session and any applicable internal access key.
 
-Include `TEST_STAGE4=true` with the Stage 3 browser check to exercise submission and review. Set `TEST_STAGE4_BANK` to the private JSON path when running `npm test` to verify its scoring blueprint.
+Include `TEST_STAGE4=true` with the Stage 3 browser check to exercise submission and review. Set `TEST_STAGE4_BANK` to override the private bank path used by `npm test`.
+
+## Unified competency framework and administrator dashboard
+
+The scoring configuration is private and server-side: `backend/private/scoring/bfsi-scoring-config-r3.json` by default, or `SCORING_CONFIG_PATH`. Revision 2 is kept beside it. The configuration maps every question to the 20 competency parameters and defines stage weights, five category formulas and classification rules. Scores use exact rational arithmetic. Displays truncate to two decimal places, and classification uses the exact values.
+
+The final report is generated automatically once Stages 2, 3 and 4 are submitted and Stage 3 has been evaluated. Each set of inputs produces one stored report version in `finalReports`; earlier versions are kept. The administrator dashboard at `/admin` requires a `STAGE4_REVIEW_KEYS` key. It shows four clickable quadrants with student counts and reports. Students who are in progress, awaiting Stage 3 evaluation, low-confidence or lacking evidence are listed separately. Classifications are provisional prototype outputs, not admission or employment decisions.
+
+## Camera and activity monitoring (Stages 2–4)
+
+Before each of Stages 2, 3 and 4 the student reads a short notice, agrees, and turns on the camera; the stage cannot start without a working camera. During the stage a small live preview sits in the stage header. **The camera feed stays in the student's browser: it is never recorded, uploaded or stored**, and audio is never requested. The preview is a visible deterrent only, as on the Hiring Website.
+
+The browser logs, per stage and attempt:
+
+- **Leaving the assessment window.** A tab switch, minimising the browser or focusing another window counts once, even though browsers fire several signals. Each absence stores its start time, end time, duration and cause. On return the student sees a warning with the count; the timer keeps running.
+- **Camera interruptions.** Disconnection, permission revocation or a camera that stops sending video is logged with its start time and how long the camera was off. A Reconnect camera button appears.
+- **Reloads and reconnections.**
+
+Each event has a client-generated ID, so retries and refreshes never double count. Unsent events wait in `localStorage` and are retried. Counts come from the server, so they survive refreshes. The camera switches off when the stage is submitted or its timer ends.
+
+Monitoring never changes scores, classification or report generation, and never eliminates a student. Administrators see **Proctoring Details** on each student's profile (Dashboard → status list → Open report / Open profile). It shows tab switches, time outside the window and camera interruptions per stage and in total, notice acceptance, and a timestamped activity history.
+
+Data is stored in `proctoringConsents`, `proctoringEvents` and `proctoringAudit` and is served only through the administrator API. Settings:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `PROCTORING_ENABLED` | `true` | `false` hides the camera notice and logging |
+| `PROCTORING_LOG_RETENTION_DAYS` | `180` | Activity logs older than this are deleted hourly |
+
+Administrators can permanently delete a student's activity logs from the profile. They type DELETE to confirm, and an audit entry is kept. Activity documents are a few hundred bytes each, so storage and Render load are negligible.
+

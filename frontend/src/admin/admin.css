@@ -1,0 +1,34 @@
+.admin-nav { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1rem; }
+.admin-nav button { border: 1px solid #111; background: #fff; padding: .35rem .9rem; border-radius: 4px; }
+.admin-nav button[aria-current="true"] { background: #111; color: #fff; }
+.quadrant-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin: 1rem 0 1.5rem; }
+.quadrant { display: grid; gap: .3rem; justify-items: start; text-align: left; border: 2px solid #111; border-radius: 6px; background: #fff; padding: 1.1rem 1.25rem; min-height: 8.5rem; }
+.quadrant:hover, .quadrant:focus-visible { background: #f2f2f2; }
+.quadrant-symbol { font-size: 2rem; font-weight: 700; line-height: 1; }
+.quadrant-count { font-size: 1.1rem; }
+.separate-statuses { list-style: none; padding: 0; display: grid; gap: .35rem; }
+.admin-table { width: 100%; border-collapse: collapse; margin: .75rem 0 1.25rem; }
+.admin-table th, .admin-table td { border: 1px solid #ccc; padding: .45rem .55rem; text-align: left; vertical-align: top; }
+.admin-table th { background: #efefef; }
+.admin .dark-btn.small { padding: .3rem .7rem; font-size: .9rem; }
+.badge { display: inline-block; border: 1px solid #111; border-radius: 3px; padding: 0 .35rem; margin-left: .4rem; font-size: .8rem; }
+.classification { border: 2px solid #111; border-radius: 6px; padding: .5rem 1rem; margin: 1rem 0; }
+.classification .disclaimer { font-style: italic; }
+.evaluation-case { border-top: 2px solid #111; margin-top: 1.5rem; padding-top: .5rem; }
+.evaluation-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem; }
+.student-answer { white-space: pre-wrap; border: 1px solid #ccc; background: #fafafa; padding: .75rem; max-height: 26rem; overflow: auto; }
+.approach-picker { border: 1px solid #ccc; border-radius: 4px; padding: .5rem .9rem; margin: 1rem 0; }
+.approach-picker .check { display: flex; gap: .5rem; align-items: flex-start; margin: .3rem 0; }
+.rubric td { min-width: 7rem; }
+.level-option { display: grid; gap: .25rem; cursor: pointer; }
+.admin-field { display: grid; gap: .3rem; margin: .75rem 0; }
+.admin-field textarea { font: inherit; min-height: 4.5rem; padding: .5rem; }
+.admin .hint { font-size: .9rem; color: #444; }
+.ipip-acknowledgement { border: 1px solid #ccc; border-radius: 4px; padding: .25rem .9rem; margin: 1rem 0; font-size: .95rem; }
+.ipip-acknowledgement a { color: inherit; text-decoration: underline; }
+@media (max-width: 760px) {
+  .quadrant-grid, .evaluation-columns { grid-template-columns: 1fr; }
+  .rubric { display: block; overflow-x: auto; }
+}
+@media print { .admin-nav { display: none; } }
+.proctoring-details { border-top: 2px solid #111; margin-top: 2rem; padding-top: .5rem; }

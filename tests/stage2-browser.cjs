@@ -22,7 +22,7 @@ async function main() {
     const reviewKeys = [randomUUID(), randomUUID()];
     process.env.STAGE4_REVIEW_KEYS = reviewKeys.join(",");
     if (process.env.TEST_STAGE4_INTERNAL_BANK) {
-      process.env.STAGE4_INTERNAL_BANK_PATH = process.env.TEST_STAGE4_INTERNAL_BANK;
+      process.env.STAGE4_BANK_PATH = process.env.TEST_STAGE4_INTERNAL_BANK;
       process.env.STAGE4_INTERNAL_ACCESS_KEY = randomUUID();
     }
     api = await new Promise((resolve) => {
@@ -56,8 +56,15 @@ async function main() {
       } catch {}
       await new Promise((r) => setTimeout(r, 100));
     }
-    browser = await chromium.launch({ channel: "chrome" });
+    // Chrome's fake camera stands in for a webcam: each stage now requires the camera notice and a working camera.
+    browser = await chromium.launch({ channel: "chrome", args: ["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"] });
     page = await browser.newPage({ viewport: { width: 1366, height: 768 } });
+    await page.context().grantPermissions(["camera"], { origin: url });
+    const proctorConsent = async (stage) => {
+      await page.getByLabel(new RegExp("agree to camera monitoring for Stage " + stage)).check();
+      await page.getByRole("button", { name: "Agree and turn on camera", exact: true }).click();
+      await page.getByText("Camera connected. Keep it on until you submit this stage.").waitFor();
+    };
     page.setDefaultTimeout(6500);
     const errors = [];
     page.on("pageerror", (e) => {
@@ -112,9 +119,11 @@ async function main() {
     await page.getByRole("cell", { name: "₹1,20,000", exact: true }).waitFor();
     await page.getByRole("link", { name: "Back to enrollment" }).click();
     await click("Go to Stage 2");
-    await page.getByText("Marking scheme", { exact: true }).waitFor();
+    await page.getByRole("heading", { name: "Question blueprint" }).waitFor();
+    assert.equal(await page.getByText(/1,500|1500/).count(), 0); // Revision 3: no Stage 2 total out of 1,500
     for (const set of ["A", "B", "C"])
       await page.getByLabel("SET " + set, { exact: true }).check();
+    await proctorConsent(2);
     await click("Confirm & Start Assessment");
     await click("Start assessment");
     await page.locator(".exam-panes").waitFor();
@@ -337,13 +346,15 @@ async function main() {
       await page.reload();
     }
     await page.getByRole("heading", { name: "Stage 2 submitted" }).waitFor();
-    assert.equal(await page.getByRole("heading", { name: "Assessment report" }).count(), 0);
+    assert.equal(await page.getByRole("heading", { name: "Stage 2 competency evidence" }).count(), 0);
     await click("Developer review");
     await page.getByLabel("Developer review key").fill(reviewKeys[1]);
     await click("Open review");
-    await page.getByRole("heading", { name: "Assessment report" }).waitFor();
+    await page.getByRole("heading", { name: "Stage 2 competency evidence" }).waitFor();
     assert.equal(await page.locator(".report details").count(), 0);
-    assert.equal(await page.locator(".report progress").count(), 8);
+    await page.getByRole("cell", { name: /^P01 · Reasoning ability/ }).waitFor();
+    await page.getByText("Working-memory indicator (reported only)").waitFor();
+    assert.equal(await page.locator(".report").getByText(/1,500|1500|qualif|rank/i).count(), 0);
     await click("Back to submission confirmation");
     if (process.env.TEST_STAGE3 === "true") {
       await page.setViewportSize({ width: 1366, height: 768 });
@@ -354,6 +365,7 @@ async function main() {
       await page.getByRole("heading", { name: "Marking scheme" }).waitFor();
       for (const s of ["A", "C", "B"])
         await page.getByLabel("Set " + s, { exact: true }).check();
+      await proctorConsent(3);
       await click("Confirm & Start Assessment");
       await click("Start assessment");
       await page
@@ -445,9 +457,17 @@ async function main() {
           await click("Continue");
         }
         await page.getByText(/93 questions · 35 minutes/).waitFor();
+        await page.getByRole("heading", { name: "How responses are scored" }).waitFor();
+        if (require("../backend/dist/stage4/bank").stage4BankAvailable()) {
+          await page.getByText(/adapted from the public-domain IPIP–HEXACO scales, based on the research of Michael C\. Ashton, Kibeom Lee and Lewis R\. Goldberg \(2007\)/).waitFor();
+          assert.equal(await page.getByRole("link", { name: "International Personality Item Pool — ipip.ori.org" }).getAttribute("href"), "https://ipip.ori.org/");
+          assert.equal(await page.getByText(/©|copyright/i).count(), 0);
+        }
         const start = page.getByRole("button", { name: "Start Stage 4" });
         assert.equal(await start.isDisabled(), true);
-        await page.getByRole("checkbox").check();
+        await page.getByLabel(/I consent to storing and using this assessment data/).check();
+        assert.equal(await start.isDisabled(), true, "Stage 4 also needs the camera notice accepted");
+        await proctorConsent(4);
         const [startResponse] = await Promise.all([
           page.waitForResponse(r => r.url().endsWith("/stage4/start")),
           start.click(),
@@ -500,9 +520,11 @@ async function main() {
         const publicView = await submitted.json();
         const finalized = await s4.stage4Attempts().findOne({ _id: record._id });
         const student = await Student.findById(finalized.studentId).lean();
-        assert.equal(finalized.report.webinarEligibility.status, "Assessment Incomplete");
-        assert.deepEqual(student.screening.stage4.webinarEligibility, finalized.report.webinarEligibility);
-        assert.equal(JSON.stringify(publicView).includes("webinarEligibility"), false);
+        // Revision 3: no webinar eligibility or Stage 4 selection decision; the profile is descriptive only.
+        assert.equal("webinarEligibility" in finalized.report, false);
+        assert.equal(student.screening.stage4.bankVersion, finalized.bankVersion);
+        assert.equal(finalized.report.answered, 1);
+        assert.equal(JSON.stringify(publicView).includes("webinar"), false);
         assert.ok(publicView.attempt.submittedAt);
         for (const field of ["report", "questions", "answers", "progress", "marked"])
           assert.equal(field in publicView.attempt, false);
@@ -525,7 +547,7 @@ async function main() {
             const answers = Object.fromEntries(filled.bank.flat().map(q => [q.id, { optionId: q.options[0].id, activeMs: 3200 }]));
             const { stage4Report } = require("../backend/dist/stage4/scoring");
             await s4.stage4Attempts().updateOne({ _id: filled._id }, {
-              $set: { answers, report: stage4Report(filled.bank, answers, filled.timing) },
+              $set: { answers, report: stage4Report(filled.bank, answers, filled.timing, filled.bankVersion) },
             });
           }
           await page.getByLabel("Developer review key").fill(key);
@@ -534,8 +556,8 @@ async function main() {
           await page.getByRole("heading", { name: "Personality profile" }).waitFor();
           assert.equal(await page.locator("details").count(), 0);
           await page.getByText(completeProfile ? /Complete · 93\/93 answered/ : /Incomplete · 1\/93 answered/).waitFor();
-          const stored = await s4.stage4Attempts().findOne({ _id: record._id });
-          await page.getByRole("heading", { name: stored.report.webinarEligibility.status, exact: true }).waitFor();
+          assert.equal(await page.getByText(/webinar/i).count(), 0);
+          await page.getByText(/This descriptive profile has no pass mark/).waitFor();
           if (completeProfile) assert.equal(await page.getByRole("meter").count(), 6);
           if (process.env.TEST_STAGE4_PRINT_PATH) {
             const version = completeProfile ? "complete" : "incomplete";

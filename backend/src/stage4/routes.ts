@@ -10,6 +10,7 @@ import { attempts, cohortId, ExamError } from "../assessment/store";
 import { finishWritten, written } from "../stage3/store";
 import { advanceStage4, stage4Attempts, stage4View, startStage4 } from "./store";
 import { stage4Report } from "./scoring";
+import { stage4BankAvailable } from "./bank";
 
 const digest = (value: string) => createHash("sha256").update(value).digest();
 const matches = (value?: string, expected?: string) =>
@@ -48,8 +49,10 @@ export function stage4Routes(directStageAccess = false) {
         id = stage3._id;
       }
       const record = await stage4Attempts().findOne({ _id: id });
-      const internal = record?.internal ?? Boolean(process.env.STAGE4_INTERNAL_BANK_PATH);
-      if (internal && !matches(req.get("Stage4-Access-Key"), process.env.STAGE4_INTERNAL_ACCESS_KEY))
+      const internal = record?.internal ?? stage4BankAvailable();
+      // The IPIP items are public domain; the optional access key still restricts who can open the private bank.
+      if (internal && process.env.STAGE4_INTERNAL_ACCESS_KEY &&
+          !matches(req.get("Stage4-Access-Key"), process.env.STAGE4_INTERNAL_ACCESS_KEY))
         throw new ExamError(401, "Enter the internal Stage 4 access key.");
       res.locals.id = id;
       res.locals.studentId = String(student._id);
@@ -135,7 +138,7 @@ export function stage4Routes(directStageAccess = false) {
     const a = await advanceStage4(record);
     if (!a.submittedAt) throw new ExamError(403, "Review opens after Stage 4 submission.");
     res.json({
-      report: a.report ?? stage4Report(a.bank, a.answers, a.timing),
+      report: stage4Report(a.bank, a.answers, a.timing, a.bankVersion ?? "superseded-hexaco-60"),
     } satisfies Stage4ReviewView);
   });
   return router;

@@ -1,0 +1,129 @@
+/* Camera monitoring: kept small and monochrome so the assessment layout is unchanged. */
+.proctoring-consent {
+  margin: var(--space, 24px) 0;
+  padding-top: 4px;
+}
+.proctoring-check {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+  align-items: flex-start;
+}
+.proctoring-check form {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+}
+.proctoring-preview {
+  position: relative;
+  width: 160px;
+  aspect-ratio: 4 / 3;
+  background: #222;
+  border: 1px solid #888;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.proctoring-preview video,
+.proctoring-monitor video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scaleX(-1);
+  display: block;
+}
+.proctoring-preview span {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #ddd;
+  font-size: 0.85rem;
+}
+/* The live preview sits in each stage's own header, so it never covers questions or buttons. */
+.exam-top-end {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.proctoring-monitor {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.78rem;
+  line-height: 1.25;
+  min-width: 0;
+}
+.proctoring-monitor video {
+  width: 64px;
+  height: 48px;
+  flex: none;
+  background: #222;
+  border: 1px solid #888;
+  border-radius: 3px;
+}
+.proctoring-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 6px;
+  max-width: 220px;
+}
+.proctoring-state small {
+  flex-basis: 100%;
+  color: #444;
+}
+.stage4 .proctoring-monitor {
+  float: right;
+  margin: 0 0 8px 16px;
+}
+.proctoring-monitor.float {
+  position: fixed;
+  right: 12px;
+  top: 12px;
+  z-index: 40;
+  padding: 6px;
+  background: #fff;
+  border: 1px solid #888;
+  border-radius: 6px;
+}
+.proctoring-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #888;
+  flex: none;
+}
+.proctoring-monitor.live .proctoring-dot {
+  background: #1a7f37;
+  animation: proctoring-pulse 1.6s ease-in-out infinite;
+}
+.proctoring-monitor.attention video {
+  border: 2px solid #111;
+}
+.proctoring-monitor button {
+  border: 1px solid #111;
+  border-radius: 4px;
+  padding: 4px 6px;
+  background: #111;
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+.proctoring-help {
+  font-size: 0.72rem;
+}
+@keyframes proctoring-pulse {
+  50% { opacity: 0.35; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .proctoring-monitor.live .proctoring-dot { animation: none; }
+}
+@media (max-width: 720px) {
+  .exam-top-end { grid-column: 1/-1; justify-content: space-between; }
+  .proctoring-monitor video { width: 48px; height: 36px; }
+}
+@media print {
+  .proctoring-monitor { display: none; }
+}

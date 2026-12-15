@@ -1,5 +1,5 @@
 import { AutofillButton } from "../AutofillButton";
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Bookmark, ChevronUp } from "lucide-react";
 import {
@@ -14,10 +14,11 @@ import { Modal } from "./Exam";
 import { SubmissionConfirmation } from "./DeveloperReview";
 import { useWritten } from "./useWritten";
 import "./exam.css";
+import { useProctoring, type Proctor } from "../proctoring/useProctoring";
+import { ProctoringConsent, ProctoringMonitor } from "../proctoring/Proctoring";
 
 const title = "Stage 3: Applied Financial Learning Assessment";
 const empty: WrittenResponse = { text: "", words: 0, marked: false };
-const percent = (n: number) => ((n / 1500) * 100).toFixed(2) + "%";
 function Guidance() {
   return (
     <ul className="rules">
@@ -69,8 +70,10 @@ function Completion({ report }: { report: WrittenReview }) {
     <article className="report">
       <h1>Stage 3 Assessment Report</h1>
       <p>{report.student.fullName} · {report.student.rollNumber}</p>
-      <h2>{report.totalMarks === null ? "Evaluation Pending" :
-        `${report.totalMarks} / 1,500 marks · ${percent(report.totalMarks)}`}</h2>
+      <h2>{report.score10 === null ? "Evaluation Pending" : `Stage 3 score ${report.score10.display} / 10`}</h2>
+      {report.learningAbility && report.criticalThinking && <p>
+        Learning ability {report.learningAbility.display} / 10 · Critical thinking (Stage 3 component) {report.criticalThinking.display} / 10
+      </p>}
       <p>{report.answered} of 3 answered · {report.words} words</p>
       {report.strengths && <p><strong>Strengths </strong>{report.strengths}</p>}
       {report.improvements && <p><strong>Areas for improvement </strong>{report.improvements}</p>}
@@ -101,6 +104,11 @@ export default function Stage3() {
     () => Number(sessionStorage.getItem("stage3-split")) || 50,
   );
   const area = useRef<HTMLElement>(null);
+  const deadline = useMemo(
+    () => (a && v ? Date.now() + a.expiresAt - v.serverNow : undefined),
+    [a?.expiresAt, v?.serverNow],
+  );
+  const proctor = useProctoring({ stage: 3, attemptId: a?.id, active: !!a && !a.submittedAt, deadline });
   function resize(n: number) {
     n = Math.min(68, Math.max(32, n));
     setSplit(n);
@@ -159,25 +167,29 @@ export default function Stage3() {
             </section>
             <section>
               <h2>Marking scheme</h2>
-              <p>3 questions · 1,500 marks · 20 minutes</p>
+              <p>3 case studies · 20 minutes · evaluated manually and reported out of 10</p>
               <table>
                 <thead>
                   <tr>
                     <th>Question</th>
-                    <th>Maximum marks</th>
+                    <th>Difficulty</th>
+                    <th>Weight</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {[300, 500, 700].map((n, i) => (
-                    <tr key={n}>
+                  {[["Easy", "20%"], ["Medium", "33.33%"], ["Difficult", "46.67%"]].map(([level, weight], i) => (
+                    <tr key={level}>
                       <td>{i + 1}</td>
-                      <td>{n}</td>
+                      <td>{level}</td>
+                      <td>{weight}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
+              <p>Each answer is judged on solution selection (30%), understanding of the concepts (20%), reasoning (20%), practical implementation (20%) and risk awareness (10%).</p>
             </section>
           </div>
+          <ProctoringConsent proctor={proctor} />
           {v.selection === "manual" ? (
             <fieldset className="set-picker">
               <legend>Choose your question set</legend>
@@ -200,7 +212,7 @@ export default function Stage3() {
           )}
           <button
             className="dark-btn"
-            disabled={exam.busy || (v.selection === "manual" && !set)}
+            disabled={exam.busy || (v.selection === "manual" && !set) || !proctor.ready}
             onClick={() => setDialog("confirm")}
           >
             Confirm &amp; Start Assessment
@@ -295,16 +307,19 @@ export default function Stage3() {
             {hidden ? "Show" : "Hide"}
           </button>
         </div>
-        <div className="save-status" role="status">
-          {exam.remaining === 0
-            ? "Time expired · submitting"
-            : exam.draft
-              ? exam.error
-                ? "Response not yet saved"
-                : "Saving…"
-              : a.showAnswers
-                ? "Prototype · Saved"
-                : "Saved"}
+        <div className="exam-top-end">
+          <ProctoringMonitor proctor={proctor} placement="header" />
+          <div className="save-status" role="status">
+            {exam.remaining === 0
+              ? "Time expired · submitting"
+              : exam.draft
+                ? exam.error
+                  ? "Response not yet saved"
+                  : "Saving…"
+                : a.showAnswers
+                  ? "Prototype · Saved"
+                  : "Saved"}
+          </div>
         </div>
       </header>
       <div className="institution-strip">KUNAL SIR'S EDUCATIONAL PLATFORM</div>
