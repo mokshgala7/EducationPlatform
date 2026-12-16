@@ -39,7 +39,6 @@ const emails = () => mongoose.connection.db!.collection<StoredEmail>("resultEmai
 const user = () => (process.env.GMAIL_USER ?? "").trim();
 const pass = () => (process.env.GMAIL_APP_PASSWORD ?? "").replace(/\s+/g, "");
 export const mailConfigured = () => Boolean(process.env.SMTP_HOST || (user() && pass()));
-const siteUrl = () => (process.env.PUBLIC_SITE_URL ?? "https://education-platform-iota-inky.vercel.app").replace(/\/$/, "");
 
 let cached: nodemailer.Transporter | null = null;
 function transport() {
@@ -74,7 +73,6 @@ function scoreTable(rows: Row[]) {
 }
 
 export function message(name: string, all: Row[], course: CourseNotice = { required: false, focusAreas: [] }, chart?: string) {
-  const link = siteUrl() + "/results";
   // Only scored competencies are listed.
   const rows = all.filter(r => r.score !== null);
   const { top, low } = highlights(rows);
@@ -89,7 +87,6 @@ export function message(name: string, all: Row[], course: CourseNotice = { requi
     ...(top.length ? [`Your strongest areas: ${list(top)}.`] : []),
     ...(low.length ? [`Areas to develop: ${list(low)}.`] : []), "",
     ...(course.required ? [courseText, ""] : []),
-    `You can also view your results on the results page: ${link} (open it on the device you used for the assessment).`, "",
     "These scores describe how your answers matched each competency. They are not an admission or employment decision.", "",
     "BeyondSure Assessments",
   ].join("\n");
@@ -106,7 +103,6 @@ ${chart ? `<div style="text-align:center;margin:10px 0"><img src="cid:${chart}" 
 <table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="width:100%;border-collapse:collapse;margin-top:6px">${scoreTable(rows)}</table>
 ${top.length ? `<h3 style="margin:22px 0 6px">Your strongest areas</h3><ul style="margin:0;padding-left:20px">${htmlList(top)}</ul>` : ""}
 ${low.length ? `<h3 style="margin:16px 0 6px">Areas to develop</h3><ul style="margin:0;padding-left:20px">${htmlList(low)}</ul>` : ""}
-<p style="margin-top:18px">You can also view your results on the <a href="${link}" style="color:#1e6b3a">results page</a>. Open it on the device you used for the assessment.</p>
 <p style="color:#666;font-size:13px">These scores describe how your answers matched each competency. They are not an admission or employment decision.</p>
 <p>BeyondSure Assessments</p></div>`;
   return { text, html };
