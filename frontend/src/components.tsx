@@ -10,7 +10,6 @@ import {
   Layers3,
   LockKeyhole,
 } from "lucide-react";
-import { college } from "@bfsi/validation";
 type HomeAction = { disabled?: boolean; beforeLeave?: () => boolean | Promise<boolean> };
 
 /** The student entry page: assessment overview and the Stage 1 button. */
@@ -45,10 +44,9 @@ export function InstitutionalHeader({ home }: { home?: boolean | HomeAction } = 
   return (
     <header className="mast">
       <div className="mast-inner">
-        <img src="/assets/college-logo.png" alt="College crest" />
+        <img src="/assets/beyondsure-logo.webp" width={402} height={89} alt="BeyondSure" />
         <div>
-          <h1>Kunal Sir's Educational Platform</h1>
-          <p>{college}</p>
+          <h1>Educational Assessment</h1>
         </div>
         {home && <BackToHome {...(home === true ? {} : home)} />}
       </div>

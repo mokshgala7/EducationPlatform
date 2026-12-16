@@ -146,8 +146,7 @@ export async function seed() {
         status: "open",
         starts: 0,
         openedAt: Date.now(),
-        college:
-          "Shri Bhagubhai Mafatlal Polytechnic And College of Engineering",
+        college: "BeyondSure",
       },
     },
     { upsert: true },

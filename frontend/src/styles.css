@@ -53,7 +53,7 @@ select {
   padding-block: 19px;
 }
 .mast img {
-  width: 60px;
+  width: 150px;
   height: auto;
   flex: none;
 }
@@ -443,7 +443,7 @@ button:disabled {
     padding-inline: 16px;
   }
   .mast img {
-    width: 46px;
+    width: 112px;
   }
   .mast-inner {
     gap: 12px;

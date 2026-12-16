@@ -1,4 +1,4 @@
-# Kunal Sir's Educational Platform
+# BeyondSure Educational Assessment
 
 ## Routes
 

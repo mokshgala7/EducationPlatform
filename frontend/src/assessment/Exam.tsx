@@ -385,7 +385,7 @@ export default function Exam() {
           </div>
         </div>
       </header>
-      <div className="institution-strip">KUNAL SIR'S EDUCATIONAL PLATFORM</div>
+      <div className="institution-strip">BEYONDSURE EDUCATIONAL ASSESSMENT</div>
       {feedback}
       {review ? (
         <main className="review-body">

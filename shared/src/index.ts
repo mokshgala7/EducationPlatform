@@ -1,7 +1,6 @@
 import { z } from "zod";
 
-export const college =
-  "Shri Bhagubhai Mafatlal Polytechnic And College of Engineering";
+export const college = "BeyondSure";
 const requiredNumber = (message: string) =>
   z.number({ required_error: message, invalid_type_error: message }).finite();
 const percent = requiredNumber("Enter a percentage.")
