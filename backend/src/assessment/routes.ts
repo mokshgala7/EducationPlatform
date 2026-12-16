@@ -55,7 +55,8 @@ export const questionAlias = (a: Attempt, id: string) => "q" + String(a.order.in
 export const questionFromAlias = (a: Attempt, alias: string) =>
   /^q\d{2}$/.test(alias) ? a.order[Number(alias.slice(1)) - 1] : undefined;
 
-const diagramDir = path.resolve(__dirname, "../../../frontend/public/assets/assessment");
+// Kept inside the API, never in the website's public folder, so diagrams cannot be fetched without an attempt.
+const diagramDir = path.resolve(__dirname, "../../assets/assessment");
 /**
  * Serves a Stage 2 diagram by attempt and question alias, so the image address never names the question set.
  * The random attempt ID is the capability: an <img> cannot send the student's key header.

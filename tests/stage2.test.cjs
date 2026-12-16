@@ -61,14 +61,14 @@ for (const set of ["A", "B", "C"])
         if (q.visual) {
           assert.ok(
             fs.existsSync(
-              "frontend/public/assets/assessment/" + q.visual + ".svg",
+              "backend/assets/assessment/" + q.visual + ".svg",
             ),
           );
           if (q.id.endsWith("002") || q.id.endsWith("007"))
             for (const opt of Object.keys(q.options))
               assert.ok(
                 fs.existsSync(
-                  "frontend/public/assets/assessment/" +
+                  "backend/assets/assessment/" +
                     q.visual +
                     "-" +
                     opt +

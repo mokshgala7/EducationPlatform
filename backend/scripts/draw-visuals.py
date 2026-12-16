@@ -2,7 +2,7 @@
 from pathlib import Path
 from html import escape
 from string import ascii_uppercase
-out=Path(__file__).resolve().parents[2]/"frontend/public/assets/assessment"
+out=Path(__file__).resolve().parents[1]/"assets/assessment"
 out.mkdir(exist_ok=True,parents=True)
 def write(name,w,h,body,description):
     (out/(name+".svg")).write_text(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" role="img"><title>{escape(description)}</title>{body}</svg>')
