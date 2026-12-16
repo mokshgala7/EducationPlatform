@@ -129,8 +129,8 @@ function demoBank(): Stage4Bank {
   }));
   const quality = [
     "I have handled every project without a mistake.", "I always have the ideal response to criticism.",
-    "I have stayed organised in every situation.", "For this item, choose Agree.",
-    "For this item, choose Strongly disagree.",
+    "I have stayed organised in every situation.", "I would rather be paid on time than late.",
+    "I have personally visited every country in the world.",
     ...[1, 9, 44].map(i => personality[i].text.replace("I ", "In general, I ")),
   ].map((text, i) => {
     const expected = i === 3 ? 4 : i === 4 ? 1 : undefined;

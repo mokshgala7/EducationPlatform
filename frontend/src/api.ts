@@ -17,8 +17,12 @@ export class SubmissionError extends Error {
     super(message);
   }
 }
+/** The live website always uses the AWS API (it holds the private question banks and scoring configuration). */
+const productionApi: Record<string, string> = {
+  "education-platform-iota-inky.vercel.app": "https://16-4-167-189.sslip.io/api/v1",
+};
 export function apiUrl(path: string) {
-  const base = import.meta.env.VITE_API_BASE_URL;
+  const base = productionApi[window.location.hostname] ?? import.meta.env.VITE_API_BASE_URL;
   if (!base)
     throw new SubmissionError(
       "The screening API address needs to be configured.",

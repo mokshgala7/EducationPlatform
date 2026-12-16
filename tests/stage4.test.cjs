@@ -81,8 +81,10 @@ test("Revision 3 bank: IPIP–HEXACO keys, re-mapped consistency pairs and exact
   values.Q8.optionId = "3";
   const result = stage4Report(bank, values, [{ startedAt: 0, endedAt: 100000 }, { startedAt: 100000, endedAt: 239999 }]);
   assert.equal(result.confidence.score, 0);
-  // Q1 −8, Q2 −4, Q3 −8, Q4 −20, Q5 −20, Q7 opposite pair (5 vs 5) −10, Q8 (3 vs 5) −4, run −20, extreme −10, median −10, fast −10
-  assert.deepEqual(result.confidence.deductions.map(x => x.points), [8, 4, 8, 20, 20, 10, 4, 20, 10, 10, 10]);
+  // Q1 −8, Q2 −4, Q3 −8, Q4 passes (Strongly agree is on the agree side), Q5 −20, Q7 opposite pair (5 vs 5) −10,
+  // Q8 (3 vs 5) −4, run −20, extreme −10, median −10, fast −10
+  assert.deepEqual(result.confidence.deductions.map(x => x.points), [8, 4, 8, 20, 10, 4, 20, 10, 10, 10]);
+  assert.deepEqual(result.confidence.deductions.filter(x => x.check.startsWith("Attention")).map(x => x.check), ["Attention check Q5"]);
   assert.deepEqual(result.confidence.unavailable, []);
   const broken = structuredClone(raw);
   broken.section_A[0].reverse = !broken.section_A[0].reverse;

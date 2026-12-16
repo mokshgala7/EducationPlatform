@@ -48,7 +48,9 @@ function confidenceFor(
       unavailable.push(`Response check ${q.id} (unanswered)`);
       continue;
     }
-    if (q.expected && q.expected !== response) deductions.push({ check: `Attention check ${q.id}`, points: 20 });
+    // Attention checks are plain statements everyone answers the same way: any answer on the expected side passes.
+    const onExpectedSide = !q.expected ? true : q.expected >= 4 ? response >= 4 : q.expected <= 2 ? response <= 2 : response === q.expected;
+    if (!onExpectedSide) deductions.push({ check: `Attention check ${q.id}`, points: 20 });
     if (q.idealised && response >= 4)
       deductions.push({ check: `Idealised response ${q.id}`, points: response === 5 ? 8 : 4 });
     if (q.pair) {
