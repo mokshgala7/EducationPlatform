@@ -139,7 +139,7 @@ const nav = [
   ["", "Dashboard", "view"], ["candidates", "Candidates", "view"], ["codes", "Assessment Codes", "codes"], ["assessment", "Assessment", "questions"],
   ["evaluation", "Stage 3 Evaluation", "evaluate"], ["classification", "Quadrants", "view"], ["course", "Personality Course", "view"],
   ["retries", "Retry Approvals", "view"], ["proctoring", "Proctoring", "view"], ["activity", "Activity Logs", "view"],
-  ["reports", "Reports & Analytics", "view"], ["admins", "Administrator Management", "manage_admins"], ["settings", "Settings", null],
+  ["links", "Assessment Links", "view"], ["admins", "Administrator Management", "manage_admins"], ["settings", "Settings", null],
 ] as const;
 
 interface Ctx { token: string; admin: AdminSessionView; can: (p: string) => boolean; openCandidate: (id: string, tab?: string) => void }
@@ -193,7 +193,7 @@ function Shell({ token, admin, setAdmin, signOut }: { token: string; admin: Admi
             <Route path="retries" element={<RetriesPage ctx={ctx} />} />
             <Route path="proctoring" element={<ProctoringPage ctx={ctx} />} />
             <Route path="activity" element={<ActivityPage ctx={ctx} />} />
-            <Route path="reports" element={<ReportsPage ctx={ctx} />} />
+            <Route path="links" element={<LinksPage />} />
             <Route path="admins" element={can("manage_admins") ? <AdminsPage ctx={ctx} /> : <Denied />} />
             <Route path="settings" element={<SettingsPage ctx={ctx} setAdmin={setAdmin} />} />
             <Route path="*" element={<Navigate to={BASE} replace />} />
@@ -848,37 +848,33 @@ function ActivityPage({ ctx }: { ctx: Ctx }) {
     </>
   );
 }
-function ReportsPage({ ctx }: { ctx: Ctx }) {
-  const { data, error } = useAdminData(useCallback(() => adminRequest<PortalDashboard>("/portal/dashboard", ctx.token), [ctx.token]));
-  const classified = data ? Object.values(data.quadrants).reduce((a, b) => a + b, 0) : 0;
+const SITE = "https://education-platform-iota-inky.vercel.app";
+const LINKS: [string, string, string][] = [
+  ["Student assessment link", `${SITE}/assessment-start-educational-assesment`, "Share this with students. It opens the instructions and Stage 1 registration."],
+  ["Admin portal", `${SITE}/beyond-sure-admin-portal`, "For administrators and evaluators only. Do not share with students."],
+  ["Website homepage", `${SITE}/`, "Public landing page. Nothing can be started from it."],
+];
+function LinksPage() {
+  const [copied, setCopied] = useState("");
+  const copy = async (url: string) => {
+    try { await navigator.clipboard.writeText(url); setCopied(url); window.setTimeout(() => setCopied(""), 2000); } catch { setCopied(""); }
+  };
   return (
     <>
-      <PageHead title="Reports & Analytics" />
-      {!data ? <Loading error={error} /> : (
-        <div className="bs-grid-2">
-          <section className="bs-card">
-            <h2>Quadrant distribution</h2>
-            {(Object.keys(quadrantMeta) as Quadrant[]).map(q => (
-              <div key={q} className="bs-catbar">
-                <div><span>{quadrantMeta[q].symbol} {quadrantMeta[q].name}</span><strong>{data.quadrants[q]}{classified ? ` · ${Math.floor((data.quadrants[q] / classified) * 1000) / 10}%` : ""}</strong></div>
-                <div className={"bs-bar " + quadrantMeta[q].cls}><i style={{ width: `${classified ? (data.quadrants[q] / classified) * 100 : 0}%` }} /></div>
-              </div>
-            ))}
-            <p className="bs-hint">{classified} candidates with a quadrant.</p>
+      <PageHead title="Assessment Links" />
+      <div className="bs-links">
+        {LINKS.map(([name, url, note]) => (
+          <section key={url} className="bs-card">
+            <h2>{name}</h2>
+            <p className="bs-hint">{note}</p>
+            <div className="bs-link-row">
+              <input readOnly value={url} aria-label={name} onFocus={e => e.target.select()} />
+              <button type="button" className="bs-btn" onClick={() => copy(url)}>{copied === url ? "Copied" : "Copy link"}</button>
+              <a className="bs-btn small" href={url} target="_blank" rel="noreferrer">Open</a>
+            </div>
           </section>
-          <section className="bs-card">
-            <h2>Completion</h2>
-            <table className="bs-table compact"><tbody>
-              <tr><td>Registered</td><td className="num">{data.progress.stage1}</td></tr>
-              <tr><td>Stage 2 submitted</td><td className="num">{data.progress.stage2}</td></tr>
-              <tr><td>Stage 3 submitted</td><td className="num">{data.progress.stage3}</td></tr>
-              <tr><td>Stage 4 submitted</td><td className="num">{data.progress.stage4}</td></tr>
-              <tr><td>Incomplete</td><td className="num">{data.queues.incomplete}</td></tr>
-            </tbody></table>
-          </section>
-        </div>
-      )}
-      {ctx.can("export") && <section className="bs-card bs-gap bs-legacy"><PilotExport adminKey={ctx.token} /></section>}
+        ))}
+      </div>
     </>
   );
 }

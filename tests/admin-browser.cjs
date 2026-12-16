@@ -79,7 +79,7 @@ async function main() {
     await page.getByRole("heading", { name: "Dashboard" }).waitFor();
     const navNames = await page.getByRole("navigation", { name: "Admin portal" }).locator("a, button").allInnerTexts();
     assert.deepEqual(navNames, ["Dashboard", "Candidates", "Assessment Codes", "Assessment", "Stage 3 Evaluation", "Quadrants", "Personality Course", "Retry Approvals",
-      "Proctoring", "Activity Logs", "Reports & Analytics", "Administrator Management", "Settings", "Logout"]);
+      "Proctoring", "Activity Logs", "Assessment Links", "Administrator Management", "Settings", "Logout"]);
     const active = page.locator(".bs-nav a.active");
     assert.equal(await active.evaluate((el) => getComputedStyle(el).backgroundColor), "rgb(29, 107, 58)", "BeyondSure green");
     await page.getByRole("link", { name: /Registered candidates\s*1/ }).waitFor();
@@ -209,13 +209,10 @@ async function main() {
     await nav("Activity Logs");
     await page.getByRole("cell", { name: "admin.signed_in" }).first().waitFor();
     await page.getByRole("cell", { name: "code.revoked" }).first().waitFor();
-    await nav("Reports & Analytics");
-    await page.getByRole("heading", { name: "Quadrant distribution" }).waitFor();
-    const [download] = await Promise.all([page.waitForEvent("download"), click("Download export (JSON)")]);
-    assert.match(download.suggestedFilename(), /^bfsi-pilot-export-\d{4}-\d{2}-\d{2}\.json$/);
-    const exported = JSON.parse(require("node:fs").readFileSync(await download.path(), "utf8"));
-    assert.equal(exported.students.length, 1);
-    assert.equal(JSON.stringify(exported).includes("Fictional Admin Student"), false);
+    await nav("Assessment Links");
+    assert.equal(await page.getByRole("textbox", { name: "Student assessment link" }).inputValue(),
+      "https://education-platform-iota-inky.vercel.app/assessment-start-educational-assesment");
+    await page.getByRole("button", { name: "Copy link" }).first().waitFor();
 
     // ---- Administrator management: a new evaluator gets a one-time password shown once.
     await nav("Administrator Management");

@@ -105,7 +105,7 @@ test(
     delete process.env.TESTING_MODE;
     process.env.TESTER_KEYS = testerKey;
     assert.deepEqual(await (await preview("/prototype/settings")).json(),
-      { testingMode: false, tester: false, autofill: false, randomFill: true, directStageAccess: true });
+      { testingMode: false, tester: false, autofill: false, randomFill: false, directStageAccess: true });
     process.env.TESTING_MODE = "true";
     t.after(() => { delete process.env.TESTING_MODE; delete process.env.TESTER_KEYS; });
     assert.equal((await preview("/stage4/session")).status, 403);
@@ -127,9 +127,9 @@ test(
     const started = (await stage4.json()).attempt;
     assert.equal(started.questions.length, 60);
     assert.deepEqual(await (await preview("/prototype/settings")).json(),
-      { testingMode: true, tester: true, autofill: true, randomFill: true, directStageAccess: true });
+      { testingMode: true, tester: true, autofill: true, randomFill: false, directStageAccess: true });
     assert.deepEqual(await (await preview("/prototype/settings", "GET", undefined, false)).json(),
-      { testingMode: true, tester: false, autofill: false, randomFill: true, directStageAccess: true });
+      { testingMode: true, tester: false, autofill: false, randomFill: false, directStageAccess: true });
     assert.equal((await fetch(previewApi + "/prototype/settings", { headers: { "Tester-Key": "wrong" } }).then(r => r.json())).tester, false);
     assert.equal((await preview("/stage4/autofill", "POST", { revision: started.revision }, false)).status, 403,
       "students without a tester key cannot autofill");

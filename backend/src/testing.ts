@@ -18,7 +18,7 @@ const keys = (value?: string) => (value ?? "").split(",").map(key => key.trim())
  * remove it.
  */
 export function randomFillEnabled() {
-  return process.env.RANDOM_FILL !== "off";
+  return process.env.RANDOM_FILL === "on";
 }
 export const pick = <T,>(items: readonly T[]) => items[Math.floor(Math.random() * items.length)];
 

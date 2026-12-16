@@ -113,6 +113,8 @@ test("Results are emailed once after Stage 3 evaluation, with parameter scores o
   const report = await admin("/reports/" + student.studentId);
   for (const p of [...report.parameters, report.overallPersonality].filter((x) => x.score)) assert.ok(body.includes(p.name), "email lists " + p.name);
   assert.equal(/evidence/i.test(body), false, "no evidence wording in the email");
+  assert.match(body, /cid:radar@beyondsure/, "the radar chart image is placed in the email");
+  assert.match(body, /Content-Type: image\/png/i, "the radar chart is attached as a PNG");
   assert.equal(body.includes("Personality Development Course"), report.personalityDevelopmentCourse.recommended === true);
   for (const hidden of ["Go-Getter", "Strategic Thinker", "Adaptive Learner", "Team Builder", "/ 50", "classification", "Must Want", "Eliminated", "quadrant"])
     assert.equal(body.toLowerCase().includes(hidden.toLowerCase()), false, "email must not include " + hidden);

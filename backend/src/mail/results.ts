@@ -6,6 +6,7 @@
  * Mail goes through a Gmail account using an app password, read from backend/private/mail.env
  * (git-ignored) or from the environment. Without those settings nothing is sent and the status says so.
  */
+import { radarPng } from "./radar";
 import { createHash } from "node:crypto";
 import path from "node:path";
 import dotenv from "dotenv";
@@ -63,23 +64,16 @@ function highlights(rows: Row[]) {
 /** Personality Development Course notice, shown when Overall personality is below 7.00. */
 export interface CourseNotice { required: boolean; focusAreas: string[] }
 
-/** A horizontal bar chart built from table cells, which every email client (including Gmail) displays. */
-function barChart(rows: Row[]) {
-  return rows.map(r => {
-    const value = Math.max(0, Math.min(10, Number(r.score)));
-    const pct = Math.round(value * 10);
-    return `<tr>
-<td width="38%" style="padding:5px 10px 5px 0;font-size:14px;width:38%;vertical-align:middle">${escape(r.name)}</td>
-<td width="50%" style="padding:5px 0;width:50%;vertical-align:middle"><table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="width:100%;border-collapse:collapse;table-layout:fixed;background:#e9efe9;border-radius:3px"><tr>
-${pct > 0 ? `<td width="${pct}%" style="background:#1e6b3a;height:14px;line-height:14px;font-size:0;border-radius:3px">&nbsp;</td>` : ""}
-${pct < 100 ? `<td width="${100 - pct}%" style="height:14px;line-height:14px;font-size:0">&nbsp;</td>` : ""}
-</tr></table></td>
-<td width="12%" style="padding:5px 0 5px 10px;width:12%;font-size:14px;text-align:right;white-space:nowrap;vertical-align:middle"><strong>${escape(r.score!)}</strong></td>
-</tr>`;
-  }).join("");
+/** Score table: number (matching the chart), competency and score out of 10. */
+function scoreTable(rows: Row[]) {
+  return rows.map(r => `<tr>
+<td width="10%" style="padding:5px 8px 5px 0;font-size:14px;color:#555;border-bottom:1px solid #eeeeee">${escape(r.id.replace("P", ""))}</td>
+<td style="padding:5px 0;font-size:14px;border-bottom:1px solid #eeeeee">${escape(r.name)}</td>
+<td width="18%" style="padding:5px 0 5px 8px;font-size:14px;text-align:right;white-space:nowrap;border-bottom:1px solid #eeeeee"><strong>${escape(r.score!)}</strong> / 10</td>
+</tr>`).join("");
 }
 
-export function message(name: string, all: Row[], course: CourseNotice = { required: false, focusAreas: [] }) {
+export function message(name: string, all: Row[], course: CourseNotice = { required: false, focusAreas: [] }, chart?: string) {
   const link = siteUrl() + "/results";
   // Only scored competencies are listed.
   const rows = all.filter(r => r.score !== null);
@@ -107,7 +101,9 @@ ${course.required ? `<div style="border:1px solid #d9a441;background:#fdf6e7;bor
 <strong>Personality Development Course</strong><br>
 Your Overall personality score is below 7, so you are required to complete our Personality Development Course. We will contact you with the details.${course.focusAreas.length ? `<br>The course will focus on: ${escape(course.focusAreas.join(", "))}.` : ""}
 </div>` : ""}
-<table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="width:100%;border-collapse:collapse;table-layout:fixed;margin-top:6px">${barChart(rows)}</table>
+${chart ? `<div style="text-align:center;margin:10px 0"><img src="cid:${chart}" width="460" alt="Radar chart of your 20 competency scores" style="width:100%;max-width:460px;height:auto;border:0"></div>
+<p style="color:#666;font-size:13px;text-align:center;margin:0 0 8px">Each number on the chart matches a competency in the table below.</p>` : ""}
+<table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="width:100%;border-collapse:collapse;margin-top:6px">${scoreTable(rows)}</table>
 ${top.length ? `<h3 style="margin:22px 0 6px">Your strongest areas</h3><ul style="margin:0;padding-left:20px">${htmlList(top)}</ul>` : ""}
 ${low.length ? `<h3 style="margin:16px 0 6px">Areas to develop</h3><ul style="margin:0;padding-left:20px">${htmlList(low)}</ul>` : ""}
 <p style="margin-top:18px">You can also view your results on the <a href="${link}" style="color:#1e6b3a">results page</a>. Open it on the device you used for the assessment.</p>
@@ -159,11 +155,15 @@ export async function sendResultsEmail(studentId: string, force = false): Promis
     throw error;
   }
   const pdc = report.personalityDevelopmentCourse;
-  const { text, html } = message(student?.fullName ?? "Student", rows, { required: pdc.recommended === true, focusAreas: pdc.recommended ? [...new Set(pdc.focusAreas.map(f => f.replace(/\s*\(.*\)\s*$/, "")))] : [] });
+  const chartId = "radar@beyondsure";
+  let png: Buffer | null = null;
+  try { png = radarPng(rows); } catch (error) { console.error("Radar chart image failed", error); }
+  const { text, html } = message(student?.fullName ?? "Student", rows, { required: pdc.recommended === true, focusAreas: pdc.recommended ? [...new Set(pdc.focusAreas.map(f => f.replace(/\s*\(.*\)\s*$/, "")))] : [] }, png ? chartId : undefined);
   try {
     await transport().sendMail({
       from: { name: process.env.MAIL_FROM_NAME?.trim() || "BeyondSure Assessments", address: user() || "no-reply@localhost" },
       to, subject: "Your BeyondSure assessment results", text, html,
+      attachments: png ? [{ filename: "competency-radar.png", content: png, cid: chartId, contentType: "image/png" }] : [],
     });
     await emails().updateOne({ _id: studentId }, { $set: { status: "sent", sentAt: Date.now(), updatedAt: Date.now() }, $inc: { sends: 1 } });
   } catch (error) {

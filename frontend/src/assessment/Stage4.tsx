@@ -1,4 +1,4 @@
-import { AutofillButton, RandomFillButton } from "../AutofillButton";
+import { AutofillButton } from "../AutofillButton";
 import { unansweredMessage } from "./AccessCode";
 import { useCallback, useEffect, useState, useRef, type ReactNode } from "react";
 import { Flag } from "lucide-react";
@@ -290,7 +290,6 @@ export default function Stage4() {
             { value: "sample", label: "Fill sample responses" }, { value: "high", label: "Fill highest-rated" },
             { value: "low", label: "Fill lowest-rated" },
           ]} />
-          <RandomFillButton disabled={disabled} onFill={async () => { await send("/autofill", "POST", { revision: a.revision, mode: "random" }); return true; }} />
         </div>
         <div className="stage4-actions section-navigation">
           <button disabled={disabled || a.index === 0} onClick={() => void update(a.index - 1)}>Previous</button>

@@ -1,4 +1,4 @@
-import { AutofillButton, RandomFillButton } from "../AutofillButton";
+import { AutofillButton } from "../AutofillButton";
 import { AccessCodeEntry, codeProblem, unansweredMessage, type StartChoice } from "./AccessCode";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
@@ -358,7 +358,6 @@ export default function Exam() {
               { value: "correct", label: "Fill all correct" }, { value: "partial", label: "Fill half correct" },
               { value: "sample", label: "Fill sample pattern" }, { value: "blank", label: "Clear all answers" },
             ]} />
-            <RandomFillButton disabled={disabled} onFill={() => exam.autofill("random")} />
             <button onClick={() => setModal("directions")}>Directions</button>
           </div>
         </div>
