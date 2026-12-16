@@ -23,6 +23,9 @@ if [ ! -f /swapfile ]; then
 fi
 
 # Code
+# The build runs as an unprivileged user that owns the checkout; let root keep updating it.
+export HOME="${HOME:-/root}" # Systems Manager runs commands without HOME
+git config --global --get-all safe.directory | grep -qx "$APP" || git config --global --add safe.directory "$APP"
 [ -d "$APP/.git" ] || git clone --quiet "$REPO" "$APP"
 git -C "$APP" fetch --quiet origin main
 git -C "$APP" reset --hard --quiet origin/main
