@@ -1,0 +1,237 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  BeyondSure Educational Assessment - API server and MongoDB server in their own VPC.
+  Separate from every other stack in the account. Deleting this stack removes all of it
+  (empty the private bucket first).
+
+Parameters:
+  AmiId:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64
+  ApiInstanceType:
+    Type: String
+    Default: t4g.small
+  DbInstanceType:
+    Type: String
+    Default: t4g.small
+  Zone:
+    Type: AWS::EC2::AvailabilityZone::Name
+    Default: ap-south-1b
+  DbVolumeGiB:
+    Type: Number
+    Default: 30
+
+Resources:
+  # ---------------------------------------------------------------- Network (own VPC)
+  Vpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.61.0.0/16
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      Tags: [{ Key: Name, Value: beyondsure-education }]
+  InternetGateway:
+    Type: AWS::EC2::InternetGateway
+    Properties:
+      Tags: [{ Key: Name, Value: beyondsure-education }]
+  GatewayAttachment:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties: { VpcId: !Ref Vpc, InternetGatewayId: !Ref InternetGateway }
+  Subnet:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.61.1.0/24
+      AvailabilityZone: !Ref Zone
+      MapPublicIpOnLaunch: true
+      Tags: [{ Key: Name, Value: beyondsure-education }]
+  RouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Vpc
+      Tags: [{ Key: Name, Value: beyondsure-education }]
+  DefaultRoute:
+    Type: AWS::EC2::Route
+    DependsOn: GatewayAttachment
+    Properties: { RouteTableId: !Ref RouteTable, DestinationCidrBlock: 0.0.0.0/0, GatewayId: !Ref InternetGateway }
+  SubnetRoutes:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties: { SubnetId: !Ref Subnet, RouteTableId: !Ref RouteTable }
+
+  # Only HTTP/HTTPS reach the API server. Nothing from the internet reaches the database.
+  # No SSH anywhere: administration is through AWS Systems Manager.
+  ApiSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: BeyondSure education API - HTTP and HTTPS only
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0 }
+        - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0 }
+      Tags: [{ Key: Name, Value: beyondsure-education-api }]
+  DbSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: BeyondSure education MongoDB - only from the API server
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - { IpProtocol: tcp, FromPort: 27017, ToPort: 27017, SourceSecurityGroupId: !Ref ApiSecurityGroup }
+      Tags: [{ Key: Name, Value: beyondsure-education-db }]
+
+  # ---------------------------------------------------------------- Secrets and private files
+  DbRootSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: beyondsure-education/mongodb-root
+      Description: MongoDB administrator password (database server only)
+      GenerateSecretString:
+        SecretStringTemplate: '{"username":"root"}'
+        GenerateStringKey: password
+        PasswordLength: 40
+        ExcludePunctuation: true
+  DbAppSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: beyondsure-education/mongodb-app
+      Description: MongoDB password for the API (read and write on the application database only)
+      GenerateSecretString:
+        SecretStringTemplate: '{"username":"bsapp"}'
+        GenerateStringKey: password
+        PasswordLength: 40
+        ExcludePunctuation: true
+  PrivateBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration: [{ ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 } }]
+      PublicAccessBlockConfiguration:
+        { BlockPublicAcls: true, BlockPublicPolicy: true, IgnorePublicAcls: true, RestrictPublicBuckets: true }
+      OwnershipControls: { Rules: [{ ObjectOwnership: BucketOwnerEnforced }] }
+      VersioningConfiguration: { Status: Enabled }
+      Tags: [{ Key: Name, Value: beyondsure-education-private }]
+
+  # ---------------------------------------------------------------- Roles
+  ApiRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{ Effect: Allow, Principal: { Service: ec2.amazonaws.com }, Action: sts:AssumeRole }]
+      ManagedPolicyArns: [arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore]
+      Policies:
+        - PolicyName: education-api
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - { Effect: Allow, Action: secretsmanager:GetSecretValue, Resource: !Ref DbAppSecret }
+              - { Effect: Allow, Action: s3:ListBucket, Resource: !GetAtt PrivateBucket.Arn }
+              - Effect: Allow
+                Action: [s3:GetObject]
+                Resource: !Sub "${PrivateBucket.Arn}/*"
+  ApiProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties: { Roles: [!Ref ApiRole] }
+  DbRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{ Effect: Allow, Principal: { Service: ec2.amazonaws.com }, Action: sts:AssumeRole }]
+      ManagedPolicyArns: [arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore]
+      Policies:
+        - PolicyName: education-db
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - { Effect: Allow, Action: secretsmanager:GetSecretValue, Resource: [!Ref DbRootSecret, !Ref DbAppSecret] }
+              # Used only to load a one-off data copy placed under migration/.
+              - Effect: Allow
+                Action: [s3:GetObject]
+                Resource: !Sub "${PrivateBucket.Arn}/migration/*"
+  DbProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties: { Roles: [!Ref DbRole] }
+
+  # ---------------------------------------------------------------- Servers
+  DbInstance:
+    Type: AWS::EC2::Instance
+    Properties:
+      ImageId: !Ref AmiId
+      InstanceType: !Ref DbInstanceType
+      IamInstanceProfile: !Ref DbProfile
+      SubnetId: !Ref Subnet
+      PrivateIpAddress: 10.61.1.20
+      SecurityGroupIds: [!Ref DbSecurityGroup]
+      # The Backup tag reaches the data volume, which the nightly snapshot policy selects.
+      PropagateTagsToVolumeOnCreation: true
+      MetadataOptions: { HttpTokens: required }
+      BlockDeviceMappings:
+        - DeviceName: /dev/xvda
+          Ebs: { VolumeSize: !Ref DbVolumeGiB, VolumeType: gp3, Encrypted: true, DeleteOnTermination: false }
+      UserData:
+        Fn::Base64: |
+          #!/bin/bash
+          dnf install -y docker jq >> /var/log/beyondsure-setup.log 2>&1
+          systemctl enable --now docker
+      Tags:
+        - { Key: Name, Value: beyondsure-education-db }
+        - { Key: Backup, Value: beyondsure-education-db }
+  ApiInstance:
+    Type: AWS::EC2::Instance
+    DependsOn: DefaultRoute
+    Properties:
+      ImageId: !Ref AmiId
+      InstanceType: !Ref ApiInstanceType
+      IamInstanceProfile: !Ref ApiProfile
+      SubnetId: !Ref Subnet
+      PrivateIpAddress: 10.61.1.10
+      SecurityGroupIds: [!Ref ApiSecurityGroup]
+      MetadataOptions: { HttpTokens: required }
+      BlockDeviceMappings:
+        - DeviceName: /dev/xvda
+          Ebs: { VolumeSize: 20, VolumeType: gp3, Encrypted: true }
+      UserData:
+        Fn::Base64: |
+          #!/bin/bash
+          dnf install -y docker git jq >> /var/log/beyondsure-setup.log 2>&1
+          systemctl enable --now docker
+      Tags: [{ Key: Name, Value: beyondsure-education-api }]
+  ApiAddress:
+    Type: AWS::EC2::EIP
+    Properties:
+      Domain: vpc
+      InstanceId: !Ref ApiInstance
+      Tags: [{ Key: Name, Value: beyondsure-education-api }]
+
+  # ---------------------------------------------------------------- Nightly database backups (7 kept)
+  BackupRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{ Effect: Allow, Principal: { Service: dlm.amazonaws.com }, Action: sts:AssumeRole }]
+      ManagedPolicyArns: [arn:aws:iam::aws:policy/service-role/AWSDataLifecycleManagerServiceRole]
+  BackupPolicy:
+    Type: AWS::DLM::LifecyclePolicy
+    Properties:
+      Description: BeyondSure education database nightly snapshots 7 kept
+      State: ENABLED
+      ExecutionRoleArn: !GetAtt BackupRole.Arn
+      PolicyDetails:
+        ResourceTypes: [VOLUME]
+        TargetTags: [{ Key: Backup, Value: beyondsure-education-db }]
+        Schedules:
+          - Name: nightly
+            CreateRule: { Interval: 24, IntervalUnit: HOURS, Times: ["20:30"] }
+            RetainRule: { Count: 7 }
+            CopyTags: true
+            TagsToAdd: [{ Key: Name, Value: beyondsure-education-db-backup }]
+
+Outputs:
+  ApiPublicIp: { Value: !Ref ApiAddress }
+  ApiHostname: { Value: !Sub ["${Dashed}.sslip.io", { Dashed: !Join ["-", !Split [".", !Ref ApiAddress]] }] }
+  ApiInstanceId: { Value: !Ref ApiInstance }
+  DbInstanceId: { Value: !Ref DbInstance }
+  PrivateBucketName: { Value: !Ref PrivateBucket }
+  DbAppSecretArn: { Value: !Ref DbAppSecret }
+  DbRootSecretArn: { Value: !Ref DbRootSecret }

@@ -31,7 +31,9 @@ export async function audit(actor: Pick<AdminActor, "id" | "email" | "name"> | n
 }
 const view = (entry: StoredAudit): AuditEntry => ({
   id: entry._id, at: entry.at, adminEmail: entry.adminEmail, adminName: entry.adminName, action: entry.action,
-  target: entry.target, outcome: entry.outcome, details: entry.details,
+  target: entry.target, outcome: entry.outcome,
+  // Always text, even for an older entry stored with structured details.
+  details: entry.details == null ? null : typeof entry.details === "string" ? entry.details : JSON.stringify(entry.details),
 });
 export async function auditPage(options: { before?: number; studentId?: string; limit?: number } = {}) {
   const entries = await adminAudit().find({

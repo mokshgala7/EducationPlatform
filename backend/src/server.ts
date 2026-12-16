@@ -23,7 +23,8 @@ async function start() {
   const app = createApp(
     configure(ELIGIBILITY_MODE, ACADEMIC_RULES_JSON),
     FRONTEND_URL.split(",").map((s) => new URL(s.trim()).origin),
-    RENDER === "true" ? 1 : 0,
+    // Proxies in front of the API (Render's router, or Caddy on AWS), so rate limits see each student's own address.
+    process.env.TRUST_PROXY_HOPS ? Number(process.env.TRUST_PROXY_HOPS) : RENDER === "true" ? 1 : 0,
   );
   await mongoose.connect(MONGODB_URI, { serverSelectionTimeoutMS: 5000 });
   await Student.init();
