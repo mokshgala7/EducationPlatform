@@ -380,8 +380,10 @@ function CandidatesPage({ ctx }: { ctx: Ctx }) {
           <option value="LOW_CONFIDENCE">Low confidence</option><option value="INSUFFICIENT">Insufficient evidence</option>
           <option value="BOUNDARY">Boundary review</option>
         </select>
-        <label>From <input type="date" value={from} onChange={e => set("from", e.target.value)} /></label>
-        <label>To <input type="date" value={to} onChange={e => set("to", e.target.value)} /></label>
+        <span className="bs-dates">
+          <label>From <input type="date" value={from} onChange={e => set("from", e.target.value)} /></label>
+          <label>To <input type="date" value={to} onChange={e => set("to", e.target.value)} /></label>
+        </span>
       </div>
       {!data ? <Loading error={error} /> : <>
         <p className="bs-muted">{data.total} candidate{data.total === 1 ? "" : "s"}</p>

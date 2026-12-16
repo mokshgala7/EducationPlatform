@@ -56,7 +56,7 @@
   color: #fff;
 }
 .access-code-value {
-  font-family: ui-monospace, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
   letter-spacing: 0.08em;
 }
 .code-uses td {
