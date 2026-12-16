@@ -1,7 +1,9 @@
+import { actorForToken, can } from "./admin/auth";
 /**
  * Central switch for the temporary prototype-testing aids: visible correct answers, expected Stage 3 answers and the
- * autofill functions. They are available only when TESTING_MODE=true on the server AND the request carries a valid
- * tester key (TESTER_KEYS) or administrator key (STAGE4_REVIEW_KEYS). Ordinary students never receive them.
+ * autofill functions. They are available only when TESTING_MODE=true on the server AND the request's Tester-Key is a
+ * configured tester key (TESTER_KEYS), the service key (STAGE4_REVIEW_KEYS) or the session token of a signed-in
+ * administrator whose role allows testing. Ordinary students never receive them.
  * To remove the aids later, leave TESTING_MODE unset: no assessment code needs to change.
  */
 import { createHash, timingSafeEqual } from "node:crypto";
@@ -22,6 +24,10 @@ export function isTesterKey(supplied?: string) {
   const value = digest(supplied);
   return testerKeys().some(key => timingSafeEqual(digest(key), value));
 }
-export function isTester(req: Request) {
-  return isTesterKey(req.get("Tester-Key"));
+export async function isTester(req: Request) {
+  const supplied = req.get("Tester-Key");
+  if (isTesterKey(supplied)) return true;
+  if (!testingEnabled() || !supplied) return false;
+  const actor = await actorForToken(supplied).catch(() => null);
+  return Boolean(actor && !actor.mustChangePassword && can(actor, "testing"));
 }

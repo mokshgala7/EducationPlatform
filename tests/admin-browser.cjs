@@ -1,4 +1,4 @@
-// Administrator dashboard and Stage 3 level-based evaluation in a real browser.
+// BeyondSure admin portal in a real browser: sign-in, dashboard, Stage 3 evaluation, classification, candidate profile and more.
 // Requires TEST_MONGODB_URI (local disposable replica set), Google Chrome and the private banks and scoring configuration.
 const { chromium } = require("playwright-core");
 const { randomUUID } = require("node:crypto");
@@ -14,6 +14,7 @@ const s4 = require("../backend/dist/stage4/store");
 const { seedStage3 } = require("../backend/dist/stage3/bank");
 const { initReports } = require("../backend/dist/scoring/report");
 const { fixtures } = require("./fixtures.cjs");
+const auth = require("../backend/dist/admin/auth");
 
 async function main() {
   const uri = process.env.TEST_MONGODB_URI;
@@ -34,6 +35,7 @@ async function main() {
     await seedStage3();
     await s4.initStage4();
     await initReports();
+    await auth.initAdminAuth();
     api = await new Promise((resolve) => { const s = createApp(configure(), [url]).listen(0, "127.0.0.1", () => resolve(s)); });
     const base = "http://127.0.0.1:" + api.address().port + "/api/v1";
     const { stage1, stage2, stage3, stage4 } = fixtures(base, adminKey);
@@ -56,23 +58,42 @@ async function main() {
     const click = (name) => page.getByRole("button", { name, exact: true }).click();
     const noOverflow = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
 
-    await page.goto(url + "/admin");
-    await page.getByRole("heading", { name: "Administrator dashboard" }).waitFor();
-    await page.getByLabel("Administrator review key").fill("not-a-valid-key");
-    await click("Open dashboard");
-    await page.getByText(/valid .*key/i).waitFor();
-    await page.getByLabel("Administrator review key").fill(adminKey);
-    await click("Open dashboard");
-    await page.getByRole("heading", { name: "Classification dashboard" }).waitFor();
-    const quadrants = page.getByRole("list", { name: "Classification quadrants" }).getByRole("listitem");
-    await quadrants.first().waitFor();
-    assert.equal(await quadrants.count(), 4);
-    assert.deepEqual(await quadrants.locator(".quadrant-count").allInnerTexts(), ["0 students", "0 students", "0 students", "0 students"]);
-    await page.getByRole("heading", { name: "Not placed in a quadrant" }).waitFor();
-    await page.getByText(/Awaiting Stage 3 evaluation/).first().waitFor();
+    const nav = (name) => page.getByRole("navigation", { name: "Admin portal" }).getByRole("link", { name, exact: true }).click();
+    const owner = await auth.createAdmin({ email: "owner@example.test", name: "Portal Owner", role: "super_admin" }, "browser test");
 
-    // Stage 3 evaluation: student answer beside the reference, approach tiers, level radios; marks computed by the system.
-    await click("Stage 3 evaluation");
+    // ---- Sign-in with a one-time password, then a forced password change.
+    await page.goto(url + "/beyond-sure-admin-portal");
+    await page.getByRole("heading", { name: "Administrator sign-in" }).waitFor();
+    assert.equal(await page.locator("img.bs-logo").count(), 1);
+    await page.getByLabel("Email", { exact: true }).fill("owner@example.test");
+    await page.getByLabel("Password", { exact: true }).fill("not-the-password");
+    await click("Sign in");
+    await page.getByText("The email or password is incorrect.").waitFor();
+    await page.getByLabel("Password", { exact: true }).fill(owner.password);
+    await click("Sign in");
+    await page.getByRole("heading", { name: "Set your password" }).waitFor();
+    await page.getByLabel("Current password").fill(owner.password);
+    await page.getByLabel("New password", { exact: true }).fill("Browser-pass-2026");
+    await page.getByLabel("Repeat new password").fill("Browser-pass-2026");
+    await click("Change password");
+    await page.getByRole("heading", { name: "Dashboard" }).waitFor();
+    const navNames = await page.getByRole("navigation", { name: "Admin portal" }).locator("a, button").allInnerTexts();
+    assert.deepEqual(navNames, ["Dashboard", "Candidates", "Assessment Codes", "Stage 3 Evaluation", "Classification", "Retry Approvals",
+      "Proctoring", "Activity Logs", "Reports & Analytics", "Administrator Management", "Settings", "Logout"]);
+    const active = page.locator(".bs-nav a.active");
+    assert.equal(await active.evaluate((el) => getComputedStyle(el).backgroundColor), "rgb(29, 107, 58)", "BeyondSure green");
+    await page.getByRole("link", { name: /Registered candidates\s*1/ }).waitFor();
+    await page.getByRole("link", { name: /Pending Stage 3 evaluations\s*1/ }).waitFor();
+    const tiles = page.locator(".bs-quadrant");
+    assert.deepEqual(await tiles.locator(".sym").allInnerTexts(), ["−+", "++", "−−", "+−"], "quadrant arrangement");
+    assert.deepEqual(await tiles.locator("strong").allInnerTexts(), ["0", "0", "0", "0"]);
+    await page.getByRole("button", { name: "View", exact: true }).first().waitFor();
+    // Refreshing a portal route keeps the session.
+    await page.reload();
+    await page.getByRole("heading", { name: "Dashboard" }).waitFor();
+
+    // ---- Stage 3 evaluation: student answer beside the reference, approach tiers and levels; marks computed by the system.
+    await nav("Stage 3 Evaluation");
     await page.getByRole("heading", { name: "Stage 3 manual evaluation" }).waitFor();
     await click("Evaluate");
     await page.getByRole("heading", { name: "Evaluate Stage 3 · Set C" }).waitFor();
@@ -88,8 +109,7 @@ async function main() {
         "Practical implementation", "Risk awareness"])
         await section.getByRole("radio", { name: new RegExp("^" + criterion + ".*: level " + (n === 3 ? 3 : 4) + ", ") }).check();
     }
-    assert.equal(await save.isDisabled(), true, "an evaluator name is required");
-    await page.getByLabel("Evaluator name (recorded in the audit trail)").fill("Browser Evaluator");
+    assert.equal(await page.getByLabel(/Evaluator name/).count(), 0, "the signed-in administrator is the evaluator");
     assert.equal(await save.isDisabled(), false);
     assert.ok(await noOverflow());
     await save.click();
@@ -99,13 +119,10 @@ async function main() {
     await page.getByText("Saved marks 525.00 of 700", { exact: false }).waitFor();
     const stored = await s3.written().findOne({});
     assert.deepEqual(stored.evaluation.lines.map((l) => l.levels.join("")), ["44444", "44444", "33333"]);
-    assert.equal(stored.evaluation.method, "admin-interface-levels");
-    // Audit trail is shown; a revision needs a reason.
+    assert.equal(stored.evaluation.evaluator, "Portal Owner (owner@example.test)");
     await page.getByRole("heading", { name: "Marking history" }).waitFor();
-    await page.getByRole("cell", { name: /Browser Evaluator/ }).waitFor();
-    await page.getByText("Last evaluated by Browser Evaluator", { exact: false }).waitFor();
+    await page.getByRole("cell", { name: /Portal Owner/ }).waitFor();
     const reason = page.getByLabel("Reason for changing the evaluation (required)");
-    await reason.waitFor();
     const resave = page.getByRole("button", { name: "Save re-evaluation" });
     assert.equal(await resave.isDisabled(), true, "a revision needs a reason");
     await reason.fill("Moderation check");
@@ -113,33 +130,54 @@ async function main() {
     await page.getByRole("cell", { name: "Moderation check" }).waitFor();
     await page.getByRole("cell", { name: "Revised" }).waitFor();
 
-    // Dashboard now shows the generated report under one quadrant (or a safeguard status) and opens it.
-    await click("Dashboard");
-    await page.getByRole("heading", { name: "Classification dashboard" }).waitFor();
-    await quadrants.first().waitFor();
-    const counts = (await quadrants.locator(".quadrant-count").allInnerTexts()).map((t) => Number.parseInt(t, 10));
+    // ---- Classification: the candidate is placed (or held in a safeguard queue); the profile shows the charts.
+    await nav("Classification");
+    await page.getByRole("heading", { name: "Classification", exact: true }).waitFor();
+    const counts = (await tiles.locator("strong").allInnerTexts()).map(Number);
     const placed = counts.findIndex((c) => c === 1);
-    if (placed >= 0) await quadrants.nth(placed).click();
-    else await page.getByRole("button", { name: /Provisional|Not classified/ }).first().click();
-    await click("Open report");
-    await page.getByRole("heading", { name: "Fictional Admin Student" }).first().waitFor();
-    // Student record: registration details and per-stage progress.
-    await page.getByRole("heading", { name: "Assessment progress" }).waitFor();
-    await page.getByText("Fictional College", { exact: true }).waitFor();
-    await page.getByRole("cell", { name: "Evaluated by Browser Evaluator", exact: false }).waitFor();
-    for (const heading of ["Professional categories (out of 10)", "Competency parameters (out of 10)", "Overall personality (reported separately)",
-      "Personality traits (IPIP–HEXACO)", "Strengths", "Development areas", "Assessment confidence", "Evidence limitations"])
-      await page.getByRole("heading", { name: heading }).waitFor();
-    const text = await page.locator("main").innerText();
-    assert.match(text, /Provisional prototype output/);
-    assert.doesNotMatch(text, /webinar|1,500|qualified/i);
-    for (const v of text.match(/\b\d+\.\d+\b/g) ?? []) assert.match(v, /^\d+\.\d{2}$/);
+    if (placed >= 0) await tiles.nth(placed).click();
+    else await page.getByRole("button", { name: /Low confidence|Insufficient evidence/ }).first().click();
+    await page.getByRole("button", { name: "Fictional Admin Student" }).click();
+    const drawer = page.getByRole("dialog", { name: "Candidate profile" });
+    await drawer.getByRole("heading", { name: "Competency profile · 20 parameters" }).waitFor();
+    assert.equal(await drawer.locator(".radar svg").count(), 1);
+    assert.equal(await drawer.locator(".bs-catbar").count(), 5);
+    for (const name of ["Go-Getter", "Strategic Thinker", "Adaptive Learner", "Leader", "Team Builder"])
+      await drawer.locator(".bs-catbar").filter({ hasText: name }).waitFor();
+    await drawer.getByText(/\/ 50$/).first().waitFor();
+    await drawer.getByText("Scoring configuration", { exact: false }).count();
+    for (const v of (await drawer.locator(".bs-drawer-body").innerText()).match(/\b\d+\.\d+\b/g) ?? []) assert.match(v, /^\d+\.\d{2}$/);
+    await drawer.getByRole("tab", { name: "Registration" }).click();
+    await drawer.getByText("Fictional College", { exact: true }).waitFor();
+    await drawer.getByRole("tab", { name: "Full report" }).click();
+    for (const heading of ["Professional categories (out of 10)", "Competency parameters (out of 10)", "Personality traits (IPIP–HEXACO)",
+      "Assessment confidence", "Evidence limitations"])
+      await drawer.getByRole("heading", { name: heading }).waitFor();
+    assert.doesNotMatch(await drawer.innerText(), /webinar|1,500|qualified/i);
+    await drawer.getByRole("tab", { name: "Activity" }).click();
+    await drawer.getByText(/Stage 2/).first().waitFor();
+    await drawer.getByRole("tab", { name: "Retries & history" }).click();
+    await drawer.getByRole("cell", { name: "stage3.evaluated" }).first().waitFor();
+    await drawer.getByRole("button", { name: "Remove Candidate Permanently" }).waitFor();
     await page.setViewportSize({ width: 390, height: 844 });
     assert.ok(await noOverflow());
     await page.setViewportSize({ width: 1366, height: 900 });
+    await drawer.getByRole("button", { name: "Close" }).click();
 
-    // Access codes: generate, list, open uses, revoke.
-    await click("Access codes");
+    // ---- Candidates table: exact column order and search.
+    await nav("Candidates");
+    await page.getByRole("heading", { name: "Candidates" }).waitFor();
+    await page.getByRole("cell", { name: "Fictional Admin Student" }).waitFor();
+    assert.deepEqual(await page.locator(".bs-table thead th").allInnerTexts(), ["Student ID", "Candidate Name", "Stage Progress",
+      "Assessment Status", "Final Score /50", "Classification", "Tab Switches", "Full-Screen Exits", "View"]);
+    await page.getByRole("cell", { name: "Fictional Admin Student" }).waitFor();
+    await page.getByLabel("Search candidates").fill("nobody by this name");
+    await page.getByText("No candidates match.").waitFor();
+    await page.getByLabel("Search candidates").fill("");
+    await page.getByRole("cell", { name: "Fictional Admin Student" }).waitFor();
+
+    // ---- Access codes: generate, list, open uses, revoke.
+    await nav("Assessment Codes");
     await page.getByRole("heading", { name: "Access codes" }).waitFor();
     await page.getByLabel("Stage").selectOption("3");
     await page.getByLabel("Question set").selectOption("B");
@@ -150,30 +188,50 @@ async function main() {
     assert.match(generated, /^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/);
     await row.getByRole("button", { name: "0 attempts" }).click();
     await page.getByText("No attempts yet.").waitFor();
-    // The fixtures' Stage 2 Set B code shows its linked student.
     await page.getByRole("row", { name: /Stage 2 · Set B/ }).getByRole("button", { name: "1 attempt" }).click();
     await page.getByText(/Fictional Admin Student · /).waitFor();
     page.once("dialog", (d) => d.accept());
     await row.getByRole("button", { name: "Revoke" }).click();
-    await page.getByRole("button", { name: /^Revoked · 1$/ }).waitFor();
     await page.getByRole("button", { name: /^Revoked · 1$/ }).click();
     await page.getByRole("cell", { name: generated }).waitFor();
-    // Boundary-review queue is reachable from the dashboard.
-    await click("Dashboard");
-    await page.getByRole("button", { name: /Boundary review \(any classification\)/ }).click();
-    await page.getByRole("heading", { name: "Boundary review" }).waitFor();
-    // Pilot export downloads a JSON file.
-    await click("Pilot export");
+
+    // ---- Retry approvals, activity log, reports and export.
+    await nav("Retry Approvals");
+    await page.getByText("No pending retry requests.").waitFor();
+    await nav("Activity Logs");
+    await page.getByRole("cell", { name: "admin.signed_in" }).first().waitFor();
+    await page.getByRole("cell", { name: "code.revoked" }).first().waitFor();
+    await nav("Reports & Analytics");
+    await page.getByRole("heading", { name: "Classification distribution" }).waitFor();
     const [download] = await Promise.all([page.waitForEvent("download"), click("Download export (JSON)")]);
     assert.match(download.suggestedFilename(), /^bfsi-pilot-export-\d{4}-\d{2}-\d{2}\.json$/);
     const exported = JSON.parse(require("node:fs").readFileSync(await download.path(), "utf8"));
     assert.equal(exported.students.length, 1);
     assert.equal(JSON.stringify(exported).includes("Fictional Admin Student"), false);
-    // Tester tools: server testing mode is off here, so the tab cannot become a tester.
-    await click("Tester tools");
+
+    // ---- Administrator management: a new evaluator gets a one-time password shown once.
+    await nav("Administrator Management");
+    await page.getByLabel("Name", { exact: true }).fill("Second Evaluator");
+    await page.getByLabel("Email", { exact: true }).fill("second@example.test");
+    await page.locator(".bs-inline-form select").selectOption("evaluator");
+    await click("Create with one-time password");
+    await page.getByText("One-time password for second@example.test").waitFor();
+    assert.match(await page.locator(".bs-password").innerText(), /^[A-Za-z0-9]{4}(-[A-Za-z0-9]{4}){3}$/);
+    await click("Done");
+    await page.getByRole("cell", { name: "second@example.test" }).waitFor();
+
+    // ---- Settings: password change form and tester tools (server testing mode is off here).
+    await nav("Settings");
+    await page.getByRole("heading", { name: "Change password" }).waitFor();
     await page.getByText("Server testing mode: Off", { exact: false }).waitFor();
+
+    // ---- Logout ends the session.
+    await page.getByRole("navigation", { name: "Admin portal" }).getByRole("button", { name: "Logout" }).click();
+    await page.getByRole("heading", { name: "Administrator sign-in" }).waitFor();
+    await page.goto(url + "/beyond-sure-admin-portal/candidates");
+    await page.getByRole("heading", { name: "Administrator sign-in" }).waitFor();
     assert.deepEqual(errors, []);
-    console.log("PASS: admin key gate, quadrant counts, Stage 3 level evaluation with audit trail, report and student record, access codes, boundary queue, pilot export and tester tools.");
+    console.log("PASS: portal sign-in and forced password change, navigation, quadrants, Stage 3 evaluation with audit trail, radar and category profile, candidates table, codes, retries, activity log, export, administrator management, settings and logout.");
   } catch (e) {
     if (page) console.error((await page.locator("body").innerText()).slice(0, 800));
     throw e;

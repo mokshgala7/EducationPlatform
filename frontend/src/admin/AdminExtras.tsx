@@ -1,10 +1,9 @@
 import { Fragment, useCallback, useEffect, useState } from "react";
-import { genders, statusOptions, type AccessCodeView, type AdminStudentRecord } from "@bfsi/validation";
+import type { AccessCodeView } from "@bfsi/validation";
 import { apiUrl, testerKey, testerStorageKey } from "../api";
 import { adminRequest } from "./Admin";
 
 const when = (ms: number | null | undefined) => ms ? new Date(ms).toLocaleString() : "—";
-const label = (options: readonly (readonly [string, string])[], value: string) => options.find(o => o[0] === value)?.[1] ?? value;
 
 function useLoad<T>(load: () => Promise<T>) {
   const [data, setData] = useState<T>();
@@ -105,53 +104,6 @@ export function AccessCodes({ adminKey }: { adminKey: string }) {
 }
 
 /** Registration details and per-stage progress for one student. */
-export function StudentRecordSection({ adminKey, studentId }: { adminKey: string; studentId: string }) {
-  const load = useCallback(() => adminRequest<AdminStudentRecord>("/students/" + encodeURIComponent(studentId), adminKey), [adminKey, studentId]);
-  const { data: r, error } = useLoad(load);
-  if (!r) return error ? <p role="alert">{error}</p> : <p>Loading student record…</p>;
-  const g = r.registration;
-  return (
-    <section className="student-record" aria-labelledby="student-record">
-      <h1 id="student-record">{r.fullName}</h1>
-      <p>Student ID {r.studentId} · Roll number {r.rollNumber} · Registered {when(r.registeredAt)}</p>
-      {g ? (
-        <dl className="record-grid">
-          <div><dt>Date of birth</dt><dd>{g.dateOfBirth} (age {g.age ?? "—"})</dd></div>
-          <div><dt>Gender</dt><dd>{label(genders, g.gender)}</dd></div>
-          <div><dt>Email</dt><dd>{g.email}</dd></div>
-          <div><dt>Mobile</dt><dd>{g.mobile}</dd></div>
-          <div><dt>City / State</dt><dd>{g.city}, {g.state}</dd></div>
-          <div><dt>College / University</dt><dd>{g.institution}</dd></div>
-          <div><dt>Degree</dt><dd>{g.degree} · {g.specialisation}</dd></div>
-          <div><dt>Graduation year</dt><dd>{g.graduationYear ?? "—"}</dd></div>
-          <div><dt>Current status</dt><dd>{label(statusOptions, g.currentStatus)}</dd></div>
-          <div><dt>Class 10 / 12</dt><dd>{r.academic.class10 ?? "—"}% / {r.academic.class12 ?? "—"}%</dd></div>
-        </dl>
-      ) : <p>Registered before the extended registration form; only the original details are available.</p>}
-      <h2>Assessment progress</h2>
-      <table className="admin-table">
-        <thead><tr><th>Stage</th><th>Set</th><th>Code</th><th>Started</th><th>Submitted</th><th>Answered</th><th>Unanswered</th><th>Notes</th></tr></thead>
-        <tbody>
-          <tr><td>Stage 2</td>{r.stage2 ? <>
-            <td>{r.stage2.setId}</td><td>{r.stage2.accessCode ?? "—"}</td><td>{when(r.stage2.startedAt)}</td><td>{when(r.stage2.submittedAt)}</td>
-            <td>{r.stage2.answered}</td><td>{r.stage2.unanswered}</td><td>{r.stage2.testing ? "Testing mode" : ""}</td>
-          </> : <td colSpan={7}>Not started</td>}</tr>
-          <tr><td>Stage 3</td>{r.stage3 ? <>
-            <td>{r.stage3.setId}</td><td>{r.stage3.accessCode ?? "—"}</td><td>{when(r.stage3.startedAt)}</td><td>{when(r.stage3.submittedAt)}</td>
-            <td>{r.stage3.answered}</td><td>{r.stage3.unanswered}</td>
-            <td>{r.stage3.evaluation === "evaluated" ? `Evaluated by ${r.stage3.evaluator ?? "—"} ${when(r.stage3.evaluatedAt)}`
-              : r.stage3.evaluation === "pending" ? "Awaiting evaluation" : "In progress"}{r.stage3.testing ? " · Testing mode" : ""}</td>
-          </> : <td colSpan={7}>Not started</td>}</tr>
-          <tr><td>Stage 4</td>{r.stage4 ? <>
-            <td>—</td><td>—</td><td>{when(r.stage4.startedAt)}</td><td>{when(r.stage4.submittedAt)}</td>
-            <td>{r.stage4.answered}</td><td>{r.stage4.unanswered}</td><td>{r.stage4.bankVersion}</td>
-          </> : <td colSpan={7}>Not started</td>}</tr>
-        </tbody>
-      </table>
-    </section>
-  );
-}
-
 /** Downloads the pseudonymised pilot-analysis export as a JSON file. */
 export function PilotExport({ adminKey }: { adminKey: string }) {
   const [busy, setBusy] = useState(false);
@@ -214,7 +166,7 @@ export function TesterTools({ adminKey }: { adminKey: string }) {
       ) : (
         <button type="button" className="dark-btn" onClick={() => { sessionStorage.setItem(testerStorageKey, adminKey); setOn(true); }}>Turn on in this tab</button>
       )}
-      <p className="hint">The key is kept in this tab's session storage until the tab closes. Open the assessment from this tab (for example <a href="/">the registration page</a>) to test with answers and autofill.</p>
+      <p className="hint">The key is kept in this tab's session storage until the tab closes. Open the assessment from this tab (for example <a href="/stage-1">the registration page</a>) to test with answers and autofill.</p>
     </>
   );
 }

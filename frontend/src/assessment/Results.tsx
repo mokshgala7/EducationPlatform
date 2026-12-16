@@ -17,7 +17,7 @@ function point(index: number, count: number, value: number) {
  * Twenty-parameter radar chart. Each axis runs from 0 (centre) to 10 (edge). A parameter without enough evidence
  * has no point: it is shown as missing, never as zero. Selecting a point or a row shows its name and score.
  */
-function Radar({ parameters, selected, select }: { parameters: Parameter[]; selected?: string; select: (id: string) => void }) {
+export function Radar({ parameters, selected, select }: { parameters: Parameter[]; selected?: string; select: (id: string) => void }) {
   const n = parameters.length;
   const scored = parameters.map((p, i) => ({ p, i, v: p.score === null ? null : Number(p.score) }));
   // The outline joins consecutive scored parameters only; a missing parameter breaks the line.

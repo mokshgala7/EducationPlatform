@@ -74,14 +74,16 @@ test(
     assert.equal((await Student.findById(first.studentId)).academicQualifications.class11Percentage, undefined);
     const reviewKeys = [randomUUID(), randomUUID()];
     process.env.STAGE4_REVIEW_KEYS = reviewKeys.join(",");
-    const enrollmentReview = (key) => fetch(api + "/stage1/review", { method: "POST",
+    // The developer enrollment review is gone; administrators read registrations through the admin API.
+    assert.equal((await fetch(api + "/stage1/review", { method: "POST", headers: { "Stage4-Review-Key": reviewKeys[0] } })).status, 404);
+    const record = (key) => fetch(api + "/admin/students/" + first.studentId, { method: "POST",
       headers: { "Stage4-Review-Key": key, "Content-Type": "application/json" }, body: "{}" });
-    assert.equal((await enrollmentReview("incorrect")).status, 403);
+    assert.equal((await record("incorrect")).status, 401);
     for (const key of reviewKeys) {
-      const authorized = await enrollmentReview(key);
+      const authorized = await record(key);
       assert.equal(authorized.status, 200);
-      const [student] = (await authorized.json()).students;
-      assert.equal(student.class10, 70);
+      const student = await authorized.json();
+      assert.equal(student.academic.class10, 70);
       assert.equal("discount" in student, false, "no Stage 1 discount calculation");
     }
     assert.equal((await fetch(api + "/students")).status, 404);

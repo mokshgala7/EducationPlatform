@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useApprovedRetry } from "./RetryRequest";
 import type { SetId } from "@bfsi/validation";
 import { checkAccessCode } from "../api";
 import { useTesterSettings } from "../AutofillButton";
 
-export type StartChoice = { code?: string; setId?: SetId };
+export type StartChoice = { code?: string; setId?: SetId; retry?: boolean };
 
 /**
  * "Enter Assessment Code" for Stages 2 and 3. The code decides the questions on the server; students never see
@@ -18,6 +19,13 @@ export function AccessCodeEntry({ stage, disabled, error, onReady }: {
   const [code, setCode] = useState("");
   const [testSet, setTestSet] = useState<SetId>();
   const { tester } = useTesterSettings();
+  const retry = useApprovedRetry(stage);
+  useEffect(() => { if (retry) onReady({ retry: true }); }, [retry]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (retry) return (
+    <section className="access-code" aria-label="Assessment code">
+      <p role="status"><strong>Your request for another attempt was approved.</strong> Start when ready; no new code is needed.</p>
+    </section>
+  );
   return (
     <section className="access-code" aria-label="Assessment code">
       <label htmlFor={`code-${stage}`}>Enter Assessment Code</label>
@@ -51,7 +59,7 @@ export function AccessCodeEntry({ stage, disabled, error, onReady }: {
 
 /** Checks a student's code before the start confirmation; returns an error message, or "" when the code is valid. */
 export async function codeProblem(stage: 2 | 3, choice: StartChoice | undefined) {
-  if (!choice?.code) return choice?.setId ? "" : "Enter your assessment code.";
+  if (!choice?.code) return choice?.setId || choice?.retry ? "" : "Enter your assessment code.";
   try {
     await checkAccessCode(stage, choice.code);
     return "";

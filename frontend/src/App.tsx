@@ -2,12 +2,11 @@ import { AutofillButton } from "./AutofillButton";
 import Stage4 from "./assessment/Stage4";
 import Stage3 from "./assessment/Stage3";
 import Exam from "./assessment/Exam";
-import EnrollmentReviewPage from "./assessment/EnrollmentReview";
-import Admin from "./admin/Admin";
+import Portal from "./admin/Portal";
+import { AssessmentStart, Home } from "./site/Site";
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import {
   BrowserRouter,
-  Link,
   Navigate,
   Route,
   Routes,
@@ -21,6 +20,7 @@ import {
   Field,
   FormSection,
   InstitutionalHeader,
+  entryPath,
   SelectField,
 } from "./components";
 import Results from "./assessment/Results";
@@ -254,7 +254,6 @@ function Stage1({ draft, setDraft }: {
           setMessage("");
           return true;
         }} />
-        <p className="enrollment-review-link"><Link to="/stage-1/review">Developer review</Link></p>
         <form className="sheet" onSubmit={send} noValidate>
           <div className="sheet-title">
             <span>
@@ -358,16 +357,16 @@ export default function App() {
     <BrowserRouter>
       <ScrollTop />
       <Routes>
-        <Route path="/" element={
+        <Route path="/" element={<Home />} />
+        <Route path={entryPath} element={<AssessmentStart />} />
+        <Route path="/stage-1" element={
           <><InstitutionalHeader /><Stage1 draft={stage1} setDraft={setStage1} /></>
         } />
-        <Route path="/stage-1" element={<Navigate to="/" replace />} />
         <Route path="/results" element={<Results />} />
-        <Route path="/stage-1/review" element={<EnrollmentReviewPage />} />
         <Route path="/stage-2/*" element={<Exam />} /><Route path="/stage3" element={<Stage3 />} />
         <Route path="/stage-3" element={<Navigate to="/stage3" replace />} />
         <Route path="/stage-4/*" element={<Stage4 />} />
-        <Route path="/admin" element={<Admin />} />
+        <Route path="/beyond-sure-admin-portal/*" element={<Portal />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>

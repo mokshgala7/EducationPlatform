@@ -12,18 +12,21 @@ import {
 import { college } from "@bfsi/validation";
 type HomeAction = { disabled?: boolean; beforeLeave?: () => boolean | Promise<boolean> };
 
+/** The student entry page: assessment overview and the Stage 1 button. */
+export const entryPath = "/assessment-start-educational-assesment";
+
 export function BackToHome({ disabled, beforeLeave }: HomeAction = {}) {
   const navigate = useNavigate();
   const [leaving, setLeaving] = useState(false);
 
   async function goHome() {
     if (!beforeLeave) {
-      navigate("/");
+      navigate(entryPath);
       return;
     }
     setLeaving(true);
     try {
-      if (await beforeLeave()) navigate("/");
+      if (await beforeLeave()) navigate(entryPath);
     } finally {
       setLeaving(false);
     }
@@ -43,7 +46,7 @@ export function InstitutionalHeader({ home }: { home?: boolean | HomeAction } = 
       <div className="mast-inner">
         <img src="/assets/college-logo.png" alt="College crest" />
         <div>
-          <h1><Link to="/">Kunal Sir's Educational Platform</Link></h1>
+          <h1><Link to={entryPath}>Kunal Sir's Educational Platform</Link></h1>
           <p>{college}</p>
         </div>
         {home && <BackToHome {...(home === true ? {} : home)} />}
@@ -172,7 +175,7 @@ export function Breadcrumb({ stage = 1 }) {
   return (
     <div className="crumb">
       <ClipboardList size={15} />
-      <Link to="/">Assessment portal</Link>
+      <Link to={entryPath}>Assessment portal</Link>
       <b>/</b>Stage {stage}
     </div>
   );

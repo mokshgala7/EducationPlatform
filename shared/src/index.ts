@@ -117,3 +117,4 @@ export * from "./stage4";
 export * from "./competency";
 export * from "./proctoring";
 export * from "./access";
+export * from "./portal";

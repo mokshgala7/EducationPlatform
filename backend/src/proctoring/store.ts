@@ -85,7 +85,7 @@ export function tally(events: Pick<StoredEvent, "kind" | "cause" | "durationMs">
   }
   return result;
 }
-async function counts(studentId: string, stage?: ProctoredStage, attemptId?: string): Promise<ProctoringCounts> {
+export async function counts(studentId: string, stage?: ProctoredStage, attemptId?: string): Promise<ProctoringCounts> {
   const rows = await proctoringEvents().find(
     { studentId, ...(stage ? { stage } : {}), ...(attemptId ? { attemptId } : {}), kind: { $in: ["away", "camera", "fullscreen"] } },
     { projection: { kind: 1, cause: 1, durationMs: 1 } },

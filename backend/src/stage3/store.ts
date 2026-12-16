@@ -47,13 +47,13 @@ export async function startWritten(
   stage2AttemptId: string,
   cohort: string,
   wanted?: SetId,
-  options: { code?: AccessCode; deviceToken?: string; tester?: boolean } = {},
+  options: { code?: AccessCode; deviceToken?: string; tester?: boolean; retry?: { setId: SetId; attemptId: string } } = {},
 ) {
   const key = { stage2AttemptId };
   // Refreshing or reconnecting resumes the existing attempt and never consumes another code use.
   const existing = await written().findOne(key);
   if (existing) return existing;
-  const setId = options.code?.setId ?? (!options.tester ? undefined
+  const setId = options.retry?.setId ?? options.code?.setId ?? (!options.tester ? undefined
     : wanted ?? (setPolicy() === "random" ? ("ABC"[randomInt(3)] as SetId) : undefined));
   if (!setId) throw new ExamError(422, "Enter your assessment code.");
   const qs = await cases()
@@ -62,11 +62,11 @@ export async function startWritten(
     .toArray();
   if (qs.length !== 3 || qs.reduce((sum, q) => sum + q.marks, 0) !== 1500)
     throw new ExamError(503, "The Stage 3 question bank has not been seeded.");
-  const id = randomUUID();
+  const id = options.retry?.attemptId ?? randomUUID();
   try {
     await mongoose.connection.transaction(async (session) => {
       if (await written().findOne(key, { session })) return;
-      if (options.code) await claimCode(await checkCode(3, options.code._id, session), studentId, options.deviceToken, id, session);
+      if (options.code && !options.retry) await claimCode(await checkCode(3, options.code._id, session), studentId, options.deviceToken, id, session);
       const now = Date.now();
       await written().insertOne(
         {

@@ -1,6 +1,17 @@
 # Kunal Sir's Educational Platform
 
-Stage 1 collects student details and records a server-issued screening decision. Use fictional data in this unauthenticated prototype. The supplied college crest is in `frontend/public/assets`. Stage 2 provides a 35-minute assessment and server-scored report. Stage 3 gives students a 20-minute applied financial learning assessment with written case responses. Students land directly on the registration form (there is no separate portal page), then continue to Stage 2. Stages open in sequence on submission outside direct prototype mode. After all four stages and the Stage 3 evaluation, students see a 20-parameter radar chart at `/results`; category scores, the combined score and the classification stay in the admin portal.
+## Routes
+
+| Path | Page |
+| --- | --- |
+| `/` | Passive BeyondSure homepage: logo, platform name and a note that assessments open from an authorised link. Nothing on it can be clicked. |
+| `/assessment-start-educational-assesment` | Student entry page (spelling as specified): four-stage overview, rules, durations, optional-answer policy, camera and activity notice, privacy and a **Start Stage 1** button. |
+| `/stage-1`, `/stage-2`, `/stage3`, `/stage-4`, `/results` | The assessment stages and the student's 20-parameter radar results. |
+| `/beyond-sure-admin-portal` | BeyondSure admin portal (sign-in required). |
+
+All routes work when opened directly or refreshed (`frontend/vercel.json` rewrites to the app).
+
+Stage 1 collects student details and records a server-issued screening decision. Use fictional data in this unauthenticated prototype. The supplied college crest is in `frontend/public/assets`. Stage 2 provides a 35-minute assessment and server-scored report. Stage 3 gives students a 20-minute applied financial learning assessment with written case responses. Students open the assessment entry page, start Stage 1 (registration) and then continue to Stage 2. Stages open in sequence on submission outside direct prototype mode. After all four stages and the Stage 3 evaluation, students see a 20-parameter radar chart at `/results`; category scores, the combined score and the classification stay in the admin portal.
 
 ## Run locally
 
@@ -30,7 +41,11 @@ Open the URL printed by Vite. The default example uses localhost on ports 5173 a
 | Path | Responsibility |
 | --- | --- |
 | frontend/src/App.tsx | Registration flow, conditional qualifications, screening decisions and routing |
-| frontend/src/admin/Admin.tsx | Administrator dashboard: classification quadrants, final reports and Stage 3 level-based evaluation |
+| frontend/src/admin/Portal.tsx and portal.css | BeyondSure admin portal: sign-in, dashboard, candidates, codes, Stage 3 evaluation, classification, retries, proctoring, activity log, reports, administrator management and settings |
+| frontend/src/admin/Admin.tsx | Reused pieces: full final report, Stage 3 evaluation queue and level-based marking |
+| frontend/src/site/Site.tsx | Passive homepage and the student entry page |
+| backend/src/admin/ | Administrator accounts, sessions and roles (`auth.ts`), activity log (`audit.ts`), portal data and permanent deletion (`portal.ts`), routes and the `admin:create` command |
+| backend/src/retries.ts | Student retry requests and administrator approvals |
 | backend/src/scoring/ | Unified competency framework: exact rational arithmetic, scoring engine, configuration loader and automatic final reports |
 | frontend/src/components.tsx and styles.css | Institutional header, stage indicator, common form controls and responsive design tokens |
 | frontend/src/api.ts | Configured HTTP client, timeout and API errors |
@@ -48,11 +63,11 @@ Open the URL printed by Vite. The default example uses localhost on ports 5173 a
 
 The student document stores separate academic qualifications and a versioned Stage 1 result. Stage 2 uses separate collections for versioned questions, attempts, stimuli and cohorts. The student retains a compact attempt summary. Historical records from earlier scoring revisions are preserved unchanged.
 
-## Enrollment and developer review
+## Enrollment
 
 Every valid Stage 1 enrollment opens Stage 2, regardless of school marks or graduation completion. After submitting Stage 2 or Stage 3, candidates can continue to the next stage. Stage 4 displays a submission confirmation.
 
-Registration collects full name, date of birth (age is calculated on the server; there is no age limit, only a real date that is not in the future), gender, email, mobile number, city, state, college or university, degree (BBA, MBA or Other with its name), specialisation, graduation year, current status, roll number and school and degree marks. A second registration with the same email address or mobile number from a different browser is refused. Registration is untimed and unscored, and there is no discount or fee calculation. The Stage 1 Developer Review lists enrolled students with their marks. Stages 2–4 Developer Review shows protected score summaries.
+Registration collects full name, date of birth (age is calculated on the server; there is no age limit, only a real date that is not in the future), gender, email, mobile number, city, state, college or university, degree (BBA, MBA or Other with its name), specialisation, graduation year, current status, roll number and school and degree marks. A second registration with the same email address or mobile number from a different browser is refused. Registration is untimed and unscored, and there is no discount or fee calculation. There are no developer review pages; administrators see registrations and scores in the admin portal.
 
 ## Access codes (Stages 2 and 3)
 
@@ -60,9 +75,30 @@ Students start Stage 2 and Stage 3 by entering an assessment code. In the admin 
 
 ## Temporary testing aids
 
-Correct answers, expected Stage 3 answers and the autofill buttons are kept for prototype testing, behind a central server flag. They are available only when the API runs with `TESTING_MODE=true` **and** the request carries a tester key (`TESTER_KEYS`, or an admin key). An admin turns them on for one browser tab from **Tester tools** in the dashboard. Ordinary students never receive answer keys or autofill, and testing mode is off unless set. Testers can also start a stage without a code by choosing a set. To remove the aids later, leave `TESTING_MODE` unset.
+Correct answers, expected Stage 3 answers and the autofill buttons are kept for prototype testing, behind a central server flag. They are available only when the API runs with `TESTING_MODE=true` **and** the request carries a tester key (`TESTER_KEYS`), the service key, or the session of a signed-in Super Admin or Administrator. An administrator turns them on for one browser tab from **Settings → Tester tools** in the portal. Ordinary students never receive answer keys or autofill, and testing mode is off unless set. Testers can also start a stage without a code by choosing a set. To remove the aids later, leave `TESTING_MODE` unset.
 
-Configure `STAGE4_REVIEW_KEYS` to provide comma-separated keys shared by all Developer Review pages. The legacy singular setting is also supported. Review in Stages 2–4 also requires the candidate's browser session and any applicable internal Stage 4 access key.
+## Admin portal, accounts and roles
+
+Administrators sign in at `/beyond-sure-admin-portal` with an email and password. Passwords are stored as one-way scrypt hashes. Sessions last at most 8 hours and end after 60 minutes without activity; sign-in is limited to 10 attempts a minute per address, and an account locks for 15 minutes after 5 wrong passwords. New accounts and password resets get a one-time password that must be changed at the first sign-in.
+
+| Role | Can |
+| --- | --- |
+| Super Admin | Everything, including permanent deletion and administrator management |
+| Administrator | Everything except deletion and administrator management |
+| Evaluator | View candidates and evaluate Stage 3 |
+
+Create the first account (or issue a new one-time password for an existing one) against the database the API uses:
+
+```sh
+npm run build -w backend
+npm run admin:create -w backend -- someone@example.com "Full Name" super_admin
+```
+
+Further accounts are managed in **Administrator Management**. Every sign-in, code, evaluation, retry decision, deletion and account change is written to the **Activity Logs** (`adminAuditLogs`). `STAGE4_REVIEW_KEYS` still works as a service key (acting as a Super Admin) for scripts and automated tests; leave it unset in production unless a script needs it.
+
+**Retries.** After an interruption a student can request another attempt from a stage's page. Nothing is approved automatically. Approval keeps the earlier attempt in `archivedAttempts`, withdraws the final report, and lets the student restart only that stage with the same question set and attempt ID (no new code); the report is recalculated once the replacement is complete. Rejections are recorded too.
+
+**Permanent deletion** (Super Admin only) needs the candidate ID typed to confirm. *Delete Assessment Responses* removes the chosen stages' attempts, evaluations, reports, activity logs, code uses and retry requests and keeps the registration; *Remove Candidate Permanently* also removes the registration. Both run in one transaction and leave a marker in `deletionAuditMarkers` (who, what, when, outcome — no answers). Database backups kept by the hosting service are outside this deletion and expire on their own schedule.
 
 ## API and persistence
 
@@ -95,7 +131,7 @@ node tests/browser.cjs
 
 The database integration test creates and removes a randomly named test database on the supplied server. Use a disposable local MongoDB replica set with permission to create that database. Without the variable, the persistence test is skipped. The browser check needs Google Chrome and a running frontend and API using the default academic rules. Override its default URL with `TEST_FRONTEND_URL`. Each browser run creates one fictional demo submission.
 
-Both production builds and all 141 Node tests passed with the private banks, the Revision 3 scoring configuration and an isolated MongoDB replica set. `tests/scoring.test.cjs` holds the 80 scoring-framework validation checks (V-01 to V-80). `tests/proctoring.test.cjs` and `tests/proctoring-browser.cjs` cover camera monitoring and activity logging; the browser test uses Chrome's fake camera. `tests/workflow.test.cjs` covers registration, access codes, testing-aid gating, student results and the pilot export. `tests/report.test.cjs` and `tests/admin-browser.cjs` drive fictional students through all four stages, Stage 3 level evaluation, automatic report generation and the dashboard. The Stage 2 browser test exercises the complete flow with a fictional student, including the undergraduate gate, both timed exposures, question controls, review, refresh recovery, and automatic scoring. It checks horizontal overflow and panel/footer boundaries at widths of 320, 390, 768, 1024 and 1366 pixels. Its expiry fixture shortens only the deadline of its private test record. For full coverage, supply the private bank and the local test URI. Tests requiring absent inputs are reported as skipped.
+Both production builds and all 142 Node tests passed with the private banks, the Revision 3 scoring configuration and an isolated MongoDB replica set. `tests/scoring.test.cjs` holds the 80 scoring-framework validation checks (V-01 to V-80). `tests/proctoring.test.cjs` and `tests/proctoring-browser.cjs` cover camera monitoring and activity logging; the browser test uses Chrome's fake camera. `tests/workflow.test.cjs` covers registration, access codes, testing-aid gating, student results and the pilot export. `tests/report.test.cjs` and `tests/admin-browser.cjs` drive fictional students through all four stages, Stage 3 level evaluation, automatic report generation and the dashboard. The Stage 2 browser test exercises the complete flow with a fictional student, including the undergraduate gate, both timed exposures, question controls, review, refresh recovery, and automatic scoring. It checks horizontal overflow and panel/footer boundaries at widths of 320, 390, 768, 1024 and 1366 pixels. Its expiry fixture shortens only the deadline of its private test record. For full coverage, supply the private bank and the local test URI. Tests requiring absent inputs are reported as skipped.
 
 To include the Stage 3 browser flow, add `TEST_STAGE3=true TEST_MANUAL_SUBMISSION=true` to the browser command and seed with both local bank files available.
 
@@ -134,19 +170,17 @@ The seed validates all nine cases and creates versioned questions, including the
 
 The 100-word minimum is advisory. The Stage 3 review page supports early submission. The deadline still submits stored responses automatically. The completion report opens Stage 4 once Stage 3 has been submitted. The evaluation status remains pending, and answered items have null marks until graded. Model answers are only included in active data when `SHOW_PROTOTYPE_ANSWERS` is enabled. The protected review shows the Stage 3 score out of 10 and the learning-ability and critical-thinking components. No Stage 3 selection decision is made.
 
-Evaluators normally use the administrator dashboard (`/admin`, Stage 3 evaluation). For each answered case, the evaluator selects the approach the student took and one level for each of the five criteria: 4 Excellent, 3 Good, 2 Satisfactory, 1 Poor or 0 Incorrect. The criteria are selection of solution 30%, understanding 20%, reasoning 20%, practical implementation 20% and risk awareness 10%. The server computes the marks. Each approach carries a ceiling of 100%, 80%, 60%, 30% or 0% of the case marks. Re-evaluation keeps the earlier evaluation in `evaluationHistory`.
+Evaluators use the admin portal (**Stage 3 Evaluation**); the signed-in administrator is recorded as the evaluator. For each answered case, the evaluator selects the approach the student took and one level for each of the five criteria: 4 Excellent, 3 Good, 2 Satisfactory, 1 Poor or 0 Incorrect. The criteria are selection of solution 30%, understanding 20%, reasoning 20%, practical implementation 20% and risk awareness 10%. The server computes the marks. Each approach carries a ceiling of 100%, 80%, 60%, 30% or 0% of the case marks. Re-evaluation keeps the earlier evaluation in `evaluationHistory`.
 
 An authorised operator can also load a privately stored evaluation using `npm run evaluate:stage3 -w backend -- /path/to/evaluation.json`. The file contains `attemptId`, `method` and `lines`. Each line has `questionId`, `approachIndex` and `levels` (five levels from 0 to 4, in rubric order) and may include `feedback`. Top-level `evaluator`, `feedback`, `strengths` and `improvements` are optional. Typed numeric marks are no longer accepted. There is no public score-editing endpoint.
 
 New Stage 2 attempts last 35 minutes. Existing deadlines and historical option IDs are preserved. New attempts store stable option IDs independently of displayed letters. The private question bank and URI are excluded from Git.
 
-## Stage 4 bank and developer review
+## Stage 4 bank
 
 Stage 4 opens after Stage 3 submission. The pending written evaluation does not delay access. Each attempt has one set of 93 questions and four independently timed sections totalling 35 minutes. The API stores assigned order, answers and deadlines, and produces a descriptive profile. Stage 4 has no pass mark, selection criterion or webinar eligibility.
 
 Section A uses 60 statements selected from the public-domain IPIP–HEXACO scales (ipip.ori.org), 10 per trait with their original IPIP keying. It is a customised selection, not the HEXACO-60. The Stage 4 page shows the IPIP acknowledgement and a source link. The Revision 3 bank is read from `backend/private/stage4-bank-r3.json` by default, or from `STAGE4_BANK_PATH`. Without it, the backend serves a synthetic demonstration bank that cannot be scored. Setting `STAGE4_INTERNAL_ACCESS_KEY` optionally requires an access key before the bank is served. Attempts record their bank version, and attempts on the superseded HEXACO-60 bank are kept but not scored.
-
-Set `STAGE4_REVIEW_KEYS` to one or more comma-separated keys to enable developer review for submitted attempts. The legacy `STAGE4_REVIEW_KEY` setting still accepts a single key. From the Stage 4 submission confirmation, open Developer review and enter any configured key. The candidate view shows a confirmation. Developer review includes the overall situational judgement score, the personality profile and aggregate scores. The review requires the same candidate browser session and any applicable internal access key.
 
 Include `TEST_STAGE4=true` with the Stage 3 browser check to exercise submission and review. Set `TEST_STAGE4_BANK` to override the private bank path used by `npm test`.
 
@@ -154,7 +188,7 @@ Include `TEST_STAGE4=true` with the Stage 3 browser check to exercise submission
 
 The scoring configuration is private and server-side: `backend/private/scoring/bfsi-scoring-config-r3.json` by default, or `SCORING_CONFIG_PATH`. Revision 2 is kept beside it. The configuration maps every question to the 20 competency parameters and defines stage weights, five category formulas and classification rules. Scores use exact rational arithmetic. Displays truncate to two decimal places, and classification uses the exact values.
 
-The final report is generated automatically once Stages 2, 3 and 4 are submitted and Stage 3 has been evaluated. Each set of inputs produces one stored report version in `finalReports`; earlier versions are kept. The administrator dashboard at `/admin` requires a `STAGE4_REVIEW_KEYS` key. It shows four clickable quadrants with student counts and reports. Students who are in progress, awaiting Stage 3 evaluation, low-confidence or lacking evidence are listed separately. Classifications are provisional prototype outputs, not admission or employment decisions.
+The final report is generated automatically once Stages 2, 3 and 4 are submitted and Stage 3 has been evaluated. Each set of inputs produces one stored report version in `finalReports`; earlier versions are kept. The admin portal shows four clickable quadrants (−+ and ++ on top, −− and +− below) with student counts, and each candidate's profile shows the 20-parameter radar, the five category bars, the score out of 50, the classification, evidence confidence and the configuration version. Students who are in progress, awaiting Stage 3 evaluation, low-confidence or lacking evidence are listed separately. Classifications are provisional prototype outputs, not admission or employment decisions.
 
 ## Camera and activity monitoring (Stages 2–4)
 

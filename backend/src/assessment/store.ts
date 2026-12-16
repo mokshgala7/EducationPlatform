@@ -163,6 +163,8 @@ export interface StartOptions {
   deviceToken?: string;
   /** Testers (server-controlled testing mode) see answers and may choose a set without a code. */
   tester?: boolean;
+  /** An administrator-approved retry: the same set, and the same attempt ID so later stages stay linked. */
+  retry?: { setId: SetId; attemptId: string };
 }
 export async function startAttempt(studentId: string, chosen: SetId | undefined, options: StartOptions = {}) {
   const cohort = cohortId(),
@@ -170,16 +172,16 @@ export async function startAttempt(studentId: string, chosen: SetId | undefined,
   // Refreshing or reconnecting resumes the existing attempt and never consumes another code use.
   const prior = await attempts().findOne(query);
   if (prior) return prior;
-  const setId = options.code?.setId ?? (options.tester ? chosen : undefined);
+  const setId = options.retry?.setId ?? options.code?.setId ?? (options.tester ? chosen : undefined);
   if (!setId) throw new ExamError(422, "Enter your assessment code.");
   const qs = await bankFor(bankVersion, setId);
   if (qs.length !== 50)
     throw new ExamError(503, "The assessment bank has not been prepared.");
-  const id = randomUUID();
+  const id = options.retry?.attemptId ?? randomUUID();
   try {
     await mongoose.connection.transaction(async (session) => {
       if (await attempts().findOne(query, { session })) return;
-      if (options.code) {
+      if (options.code && !options.retry) {
         const code = await checkCode(2, options.code._id, session);
         await claimCode(code, studentId, options.deviceToken, id, session);
       }

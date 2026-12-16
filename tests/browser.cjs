@@ -11,12 +11,14 @@ async function main() {
     const base = process.env.TEST_FRONTEND_URL || "http://127.0.0.1:5173";
     const pageErrors = [];
     page.on("pageerror", (err) => pageErrors.push(err.message));
-    // Registration is the first page: no portal, Stage 1 heading or discount content.
+    // The homepage is passive; registration opens from the assessment entry page.
     await page.goto(base + "/");
+    await page.getByRole("heading", { name: "BeyondSure Educational Platform" }).waitFor();
+    assert.equal(await page.getByText(/discount|₹/i).count(), 0);
+    await page.goto(base + "/assessment-start-educational-assesment");
+    await page.getByRole("link", { name: "Start Stage 1" }).click();
     await page.getByRole("heading", { name: "Student Registration" }).waitFor();
     assert.equal(await page.getByText(/Stage 1|discount|₹/i).count(), 0);
-    await page.goto(base + "/stage-1");
-    await page.waitForURL(base + "/");
     const name = page.getByLabel("Full Name");
     await name.waitFor();
     const buttonColors = await page.locator("button.primary").evaluate(el => {
@@ -29,12 +31,9 @@ async function main() {
     }, 0);
     const [dark, light] = buttonColors.map(luminance).sort((a, b) => a - b);
     assert.ok((light + 0.05) / (dark + 0.05) >= 4.5, "Enrollment action has readable contrast");
-    await page.getByRole("link", { name: "Developer review", exact: true }).focus();
-    await page.keyboard.press("Tab");
-    assert.equal(
-      await name.evaluate((el) => el === document.activeElement),
-      true,
-    );
+    assert.equal(await page.getByRole("link", { name: /Developer review/ }).count(), 0);
+    await name.focus();
+    assert.equal(await name.evaluate((el) => el === document.activeElement), true);
     const submit = page.getByRole("button", { name: "Register and continue" });
     await submit.click();
     assert.ok(await page.getByText("Enter your full name.").isVisible());

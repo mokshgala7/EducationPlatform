@@ -79,10 +79,10 @@ test("Registration, access codes, testing aids, student results and pilot export
   assert.equal(record.http, 200);
   assert.equal(record.registration.email, "Registrant@Example.com");
   assert.equal(record.stage2, null);
-  assert.equal((await send(key, "/admin/students/" + first.studentId, "POST", {})).http, 403, "students cannot read records");
+  assert.equal((await send(key, "/admin/students/" + first.studentId, "POST", {})).http, 401, "students cannot read records");
 
   // ================================================================ Access codes
-  assert.equal((await send(key, "/admin/codes/generate", "POST", { stage: 2, setId: "B" })).http, 403);
+  assert.equal((await send(key, "/admin/codes/generate", "POST", { stage: 2, setId: "B" })).http, 401);
   assert.equal((await admin("/codes/generate", { stage: 4, setId: "B" })).http, 422);
   const list = await admin("/codes/generate", { stage: 2, setId: "B" });
   const code = list.find((c) => c.stage === 2 && c.setId === "B");
@@ -187,7 +187,7 @@ test("Registration, access codes, testing aids, student results and pilot export
 
   // Revocation.
   const revocable = (await admin("/codes/generate", { stage: 2, setId: "A" })).find((c) => c.setId === "A" && c.uses === 0 && c.status === "active");
-  assert.equal((await send(second.key, "/admin/codes/" + revocable.code + "/revoke", "POST", {})).http, 403);
+  assert.equal((await send(second.key, "/admin/codes/" + revocable.code + "/revoke", "POST", {})).http, 401);
   const revoked = await admin("/codes/" + revocable.code + "/revoke");
   assert.equal(revoked.find((c) => c.code === revocable.code).status, "revoked");
   const refused = await send(second.key, "/stage2/exam/start", "POST", { code: revocable.code });
@@ -301,13 +301,14 @@ test("Registration, access codes, testing aids, student results and pilot export
   assert.equal(full.categories.length, 5);
   assert.ok(full.combined);
   // Student keys cannot reach admin data or developer reviews.
-  for (const path of ["/admin/dashboard", "/admin/reports/" + three.studentId, "/admin/export", "/admin/codes"])
-    assert.equal((await send(three.key, path, "POST", {})).http, 403);
-  for (const path of ["/stage2/exam/review", "/stage3/review", "/stage4/review"])
-    assert.equal((await send(three.key, path, "POST", {})).http, 403);
+  for (const path of ["/admin/dashboard", "/admin/reports/" + three.studentId, "/admin/export", "/admin/codes", "/admin/candidates"])
+    assert.equal((await send(three.key, path, "POST", {})).http, 401);
+  // The developer review pages no longer exist, even with an administrator key.
+  for (const path of ["/stage2/exam/review", "/stage3/review", "/stage4/review", "/stage1/review"])
+    assert.equal((await send(three.key, path, "POST", {}, adminKey)).http, 404);
 
   // ================================================================ Pilot export
-  assert.equal((await send(three.key, "/admin/export", "POST", {})).http, 403);
+  assert.equal((await send(three.key, "/admin/export", "POST", {})).http, 401);
   const exported = await admin("/export");
   assert.equal(exported.http, 200);
   const dump = JSON.stringify(exported);

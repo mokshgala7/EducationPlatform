@@ -209,12 +209,25 @@ async function main() {
     assert.equal(sent.some((r) => /recording|chunk|frame|video/i.test(r.url)), false);
 
     // ---- administrator profile: proctoring details and playback
+    const auth = require("../backend/dist/admin/auth");
+    await auth.initAdminAuth();
+    await auth.createAdmin({ email: "proctor@example.test", name: "Proctor Admin", role: "admin" }, "browser test");
+    await auth.adminUsers().updateOne({ email: "proctor@example.test" },
+      { $set: { passwordHash: await auth.hashPassword("Proctor-pass-2026"), mustChangePassword: false } });
     const adminPage = await context.newPage();
-    await adminPage.goto(url + "/admin");
-    await adminPage.getByLabel("Administrator review key").fill(adminKey);
-    await adminPage.getByRole("button", { name: "Open dashboard" }).click();
-    await adminPage.getByRole("button", { name: /Assessment in progress/ }).click();
-    await adminPage.getByRole("button", { name: "Open profile" }).click();
+    await adminPage.goto(url + "/beyond-sure-admin-portal");
+    await adminPage.getByLabel("Email", { exact: true }).fill("proctor@example.test");
+    await adminPage.getByLabel("Password", { exact: true }).fill("Proctor-pass-2026");
+    await adminPage.getByRole("button", { name: "Sign in" }).click();
+    await adminPage.getByRole("heading", { name: "Dashboard" }).waitFor();
+    await adminPage.getByRole("link", { name: "Proctoring", exact: true }).click();
+    await adminPage.getByRole("heading", { name: "Proctoring", exact: true }).waitFor();
+    const listed = adminPage.locator(".bs-main tbody tr").filter({ hasText: "Fictional" }).first();
+    await listed.locator("td").nth(7).waitFor();
+    // Candidates table columns: Tab Switches and Full-Screen Exits sit just before View (totals across Stages 2–4).
+    const cells = await listed.locator("td").allInnerTexts();
+    assert.deepEqual(cells.slice(6, 8), ["1", "1"], JSON.stringify(cells));
+    await listed.getByRole("button", { name: "View" }).click();
     const details = adminPage.getByRole("region", { name: "Proctoring Details" });
     await details.waitFor();
     const stageRow = details.getByRole("row", { name: /^Stage 2/ });
@@ -233,7 +246,7 @@ async function main() {
 
     // ---- access control from the browser: the student key cannot read proctoring records
     const denied = await page.evaluate(async ([base, id, key]) => (await fetch(base + "/admin/proctoring/" + id, { method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": key, "Stage4-Review-Key": key }, body: "{}" })).status, [apiBase, student.studentId, student.key]);
-    assert.equal(denied, 403);
+    assert.equal(denied, 401);
     assert.deepEqual(errors, [], "no page errors");
     console.log("Proctoring browser test passed.");
   } finally {

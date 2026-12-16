@@ -1,9 +1,11 @@
-import { developerReviewLimit, requireDeveloperKey } from "./developerReview";
 import { prototypeSession } from "./prototype";
 import { stage4Routes } from "./stage4/routes";
 import {stage3Routes} from "./stage3/routes";
 import { diagramRoute, examRoutes } from "./assessment/routes";
-import { adminRoutes } from "./admin/routes";
+import { adminAuthRoutes, adminRoutes } from "./admin/routes";
+import { studentRetryRoutes, initRetries } from "./retries";
+import { initAdminAuth } from "./admin/auth";
+import { initAudit } from "./admin/audit";
 import { proctoringRoutes } from "./proctoring/routes";
 import { resultRoutes } from "./results";
 import {ExamError} from "./assessment/store";
@@ -13,7 +15,7 @@ import helmet from "helmet";
 import { rateLimit } from "express-rate-limit";
 import mongoose from "mongoose";
 import { createHash } from "node:crypto";
-import { ageOn, submission, college, convertGraduation, graduationConversion, mobileDigits, normaliseEmail, type EnrollmentReview } from "@bfsi/validation";
+import { ageOn, submission, college, convertGraduation, graduationConversion, mobileDigits, normaliseEmail } from "@bfsi/validation";
 import { Student } from "./student";
 import { configure, enrolledStage1, evaluate, openEnrollmentVersion } from "./eligibility";
 const hash = (value: string) =>
@@ -31,7 +33,16 @@ export function createApp(
   app.set("trust proxy", proxyHops);
   app.use(helmet(), cors({ origin: origins }));
   app.use("/api/v1/stage3", express.json({limit:"128kb"}), stage3Routes(directStageAccess));
-  app.use("/api/v1/admin", express.json({limit:"64kb"}), adminRoutes());
+  // Indexes for administrator accounts, the activity log and retry requests are created once per process.
+  let portalIndexes: Promise<unknown> | undefined;
+  const portalReady: express.RequestHandler = async (_req, _res, next) => {
+    portalIndexes ??= Promise.all([initAdminAuth(), initAudit(), initRetries()]).catch(error => { portalIndexes = undefined; throw error; });
+    await portalIndexes;
+    next();
+  };
+  app.use("/api/v1/admin/auth", express.json({limit:"8kb"}), portalReady, adminAuthRoutes());
+  app.use("/api/v1/admin", express.json({limit:"64kb"}), portalReady, adminRoutes());
+  app.use("/api/v1/retry", express.json({limit:"8kb"}), portalReady, studentRetryRoutes());
   app.use("/api/v1/proctoring", proctoringRoutes(directStageAccess));
   app.use(express.json({limit:"8kb"}));
   app.use("/api/v1/prototype", prototypeSession(directStageAccess));
@@ -49,27 +60,6 @@ export function createApp(
       ...enrolledStage1,
     });
     res.set("Cache-Control","no-store").status(allowed ? 200 : 403).json({allowed: !!allowed});
-  });
-  app.post("/api/v1/stage1/review", developerReviewLimit, requireDeveloperKey, async (req, res) => {
-    const cursor = req.body?.cursor;
-    if (cursor !== undefined && (typeof cursor !== "string" || !mongoose.isObjectIdOrHexString(cursor)))
-      throw new ExamError(422, "Invalid enrollment page.");
-    const size = 50;
-    const records = await Student.find({
-      ...enrolledStage1,
-      prototypeSession: { $ne: true },
-      ...(cursor ? { _id: { $lt: cursor } } : {}),
-    }, "fullName rollNumber academicQualifications").sort({ _id: -1 }).limit(size + 1).lean();
-    const students = records.slice(0, size).map(student => {
-      const q = student.academicQualifications;
-      return {
-        name: student.fullName, rollNumber: student.rollNumber,
-        class10: q?.class10Percentage ?? null, class12: q?.class12Percentage ?? null,
-        undergraduate: { cgpa: q?.undergraduate?.cgpa ?? null, scale: q?.undergraduate?.gradingScale ?? null },
-        mba: { cgpa: q?.mba?.cgpa ?? null, scale: q?.mba?.gradingScale ?? null },
-      };
-    });
-    res.json({ students, nextCursor: records.length > size ? String(records[size - 1]._id) : null } satisfies EnrollmentReview);
   });
   app.get("/api/v1/health", (_req, res) => {
     const ready = mongoose.connection.readyState === 1;
@@ -271,6 +261,8 @@ export function createApp(
             : "The submitted request could not be read.",
       });
   };
+  // Unknown API paths answer in JSON, like every other API response.
+  app.use("/api", (_req, res) => { res.status(404).json({ success: false, message: "Not found." }); });
   app.use(errors);
   return app;
 }

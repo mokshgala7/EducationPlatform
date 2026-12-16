@@ -1,7 +1,5 @@
-import { developerReviewLimit, requireDeveloperKey } from "../developerReview";
 import { enrolledStage1 } from "../eligibility";
 import { Router } from "express";
-import type { Stage4ReviewView } from "@bfsi/validation";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { rateLimit } from "express-rate-limit";
 import { z } from "zod";
@@ -9,9 +7,9 @@ import { Student } from "../student";
 import { attempts, cohortId, ExamError } from "../assessment/store";
 import { finishWritten, written } from "../stage3/store";
 import { advanceStage4, stage4Attempts, stage4View, startStage4 } from "./store";
-import { stage4Report } from "./scoring";
 import { stage4BankAvailable, type BankQuestion } from "./bank";
 import { isTester } from "../testing";
+import { retryGrant, useRetryGrant } from "../retries";
 
 /**
  * Testing aid. "sample" gives valid mid-range Likert responses (personality items have no correct answers) and
@@ -90,8 +88,11 @@ export function stage4Routes(directStageAccess = false) {
   });
   router.post("/start", async (req, res) => {
     if (req.body?.consent !== true) throw new ExamError(422, "Privacy consent is required.");
-    const { id, candidate, internal } = res.locals;
-    res.json(stage4View(candidate, await advanceStage4(await startStage4(id, internal, res.locals.studentId)), internal));
+    const { id, candidate, internal, record } = res.locals;
+    const grant = record ? null : await retryGrant(res.locals.studentId, 4);
+    const started = await startStage4(id, internal, res.locals.studentId);
+    if (grant) await useRetryGrant(grant.id);
+    res.json(stage4View(candidate, await advanceStage4(started), internal));
   });
   router.patch("/session", async (req, res) => {
     const { record, candidate, internal } = res.locals;
@@ -125,7 +126,7 @@ export function stage4Routes(directStageAccess = false) {
     res.json(stage4View(candidate, await advanceStage4(saved), internal));
   });
   router.post("/autofill", async (req, res) => {
-    if (!isTester(req)) throw new ExamError(403, "Autofill is available only in authorised testing mode.");
+    if (!(await isTester(req))) throw new ExamError(403, "Autofill is available only in authorised testing mode.");
     const mode = z.enum(["sample", "high", "low"]).default("sample").safeParse(req.body?.mode);
     if (!mode.success) throw new ExamError(422, "Invalid autofill mode.");
     const { record, candidate, internal } = res.locals;
@@ -160,15 +161,6 @@ export function stage4Routes(directStageAccess = false) {
     if (!a.submittedAt && a.section === record.section)
       throw new ExamError(409, "Stage 4 changed. Reload the assessment to continue.");
     res.json(stage4View(candidate, a, internal));
-  });
-  router.post("/review", developerReviewLimit, requireDeveloperKey, async (_req, res) => {
-    const { record } = res.locals;
-    if (!record) throw new ExamError(403, "Review opens after Stage 4 submission.");
-    const a = await advanceStage4(record);
-    if (!a.submittedAt) throw new ExamError(403, "Review opens after Stage 4 submission.");
-    res.json({
-      report: stage4Report(a.bank, a.answers, a.timing, a.bankVersion ?? "superseded-hexaco-60"),
-    } satisfies Stage4ReviewView);
   });
   return router;
 }

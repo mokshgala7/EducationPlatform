@@ -262,3 +262,48 @@ export async function dashboard(): Promise<Dashboard> {
   rows.sort((a, b) => a.fullName.localeCompare(b.fullName));
   return { configVersion: cfg.meta.configVersion, counts, students: rows };
 }
+
+/**
+ * Report state for many students with a few bulk queries (for the admin portal's lists and counts). Stored reports
+ * are reused when their inputs are unchanged; a missing or outdated report is generated through refreshFinalReport.
+ */
+export async function reportStates(studentIds: string[]): Promise<Map<string, StudentState>> {
+  const cfg = requireConfig();
+  const cohort = cohortId();
+  const wanted = new Set(studentIds);
+  const s2 = await attempts().find({ cohort, studentId: { $in: studentIds } },
+    { projection: { studentId: 1, status: 1, submittedAt: 1, startedAt: 1 } }).toArray();
+  const s3 = await written().find({ cohort, studentId: { $in: studentIds } },
+    { projection: { studentId: 1, submittedAt: 1, startedAt: 1, "evaluation.status": 1, "evaluation.evaluatedAt": 1 } })
+    .sort({ startedAt: 1 }).toArray();
+  const stage3By = new Map(s3.map(a => [a.studentId, a])); // latest wins
+  const s4ids = [...wanted].flatMap(id => [`prototype:${cohort}:${id}`, ...(stage3By.get(id) ? [stage3By.get(id)!._id] : [])]);
+  const s4 = await stage4Attempts().find({ $or: [{ studentId: { $in: studentIds } }, { _id: { $in: s4ids } }] },
+    { projection: { studentId: 1, submittedAt: 1, startedAt: 1 } }).sort({ startedAt: 1 }).toArray();
+  const stage2By = new Map(s2.map(a => [a.studentId, a]));
+  const owner = new Map(s3.map(a => [a._id, a.studentId]));
+  const stage4By = new Map<string, Stage4Attempt>();
+  for (const a of s4) {
+    const id = a.studentId ?? (a._id.startsWith("prototype:") ? a._id.split(":").pop()! : owner.get(a._id));
+    if (id && wanted.has(id)) stage4By.set(id, a as Stage4Attempt);
+  }
+  const states = new Map<string, StudentState>();
+  const reportIds = new Map<string, string>();
+  for (const id of wanted) {
+    const inputs = { stage2: (stage2By.get(id) ?? null) as Attempt | null, stage3: (stage3By.get(id) ?? null) as WrittenAttempt | null,
+      stage4: stage4By.get(id) ?? null };
+    const stages = progress(inputs);
+    if (!stages.stage2 || stages.stage3 === "missing" || !stages.stage4) states.set(id, { status: "IN_PROGRESS", stages, report: null });
+    else if (stages.stage3 !== "evaluated") states.set(id, { status: "AWAITING_STAGE3_EVALUATION", stages, report: null });
+    else reportIds.set(createHash("sha256").update(id + "\n" + fingerprint(cfg, inputs)).digest("hex"), id);
+  }
+  const stored = await finalReports().find({ _id: { $in: [...reportIds.keys()] } }).toArray();
+  for (const doc of stored) {
+    const id = reportIds.get(doc._id)!;
+    states.set(id, { status: doc.report.classification.status, stages: progress({ stage2: stage2By.get(id) as Attempt,
+      stage3: stage3By.get(id) as WrittenAttempt, stage4: stage4By.get(id)! }), report: doc.report });
+    reportIds.delete(doc._id);
+  }
+  for (const id of reportIds.values()) states.set(id, await refreshFinalReport(id));
+  return states;
+}

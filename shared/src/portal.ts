@@ -1,0 +1,142 @@
+import type { SetId } from "./assessment";
+import type { ClassificationStatus, DashboardStatus, EvaluationAttemptView, FinalReport, Quadrant } from "./competency";
+import type { AdminProctoring, ProctoringCounts } from "./proctoring";
+import type { Stage2Evidence } from "./assessment";
+
+// ------------------------------------------------------------------ Administrators and roles
+export const adminRoles = ["super_admin", "admin", "evaluator"] as const;
+export type AdminRole = (typeof adminRoles)[number];
+export const adminRoleLabels: Record<AdminRole, string> = {
+  super_admin: "Super Admin",
+  admin: "Administrator",
+  evaluator: "Evaluator",
+};
+export type AdminPermission =
+  | "view" | "codes" | "evaluate" | "retries" | "proctoring" | "export" | "testing" | "delete" | "manage_admins";
+/** What each role may do. Permanent deletion and administrator management are reserved for Super Admins. */
+export const adminPermissions: Record<AdminRole, readonly AdminPermission[]> = {
+  super_admin: ["view", "codes", "evaluate", "retries", "proctoring", "export", "testing", "delete", "manage_admins"],
+  admin: ["view", "codes", "evaluate", "retries", "proctoring", "export", "testing"],
+  evaluator: ["view", "evaluate"],
+};
+export interface AdminSessionView {
+  id: string;
+  email: string;
+  name: string;
+  role: AdminRole;
+  mustChangePassword: boolean;
+  permissions: AdminPermission[];
+}
+export interface AdminUserRow {
+  id: string;
+  email: string;
+  name: string;
+  role: AdminRole;
+  disabled: boolean;
+  mustChangePassword: boolean;
+  createdAt: number;
+  lastLoginAt: number | null;
+}
+
+// ------------------------------------------------------------------ Candidates
+export type StageState = "not_started" | "in_progress" | "submitted" | "evaluated" | "retry_approved";
+export type CandidateStatus = "completed" | "pending_evaluation" | "incomplete" | "retry_requested" | "registered";
+export interface CandidateRow {
+  studentId: string;
+  /** Short display ID (BS-XXXXXXXX), also typed to confirm deletions. */
+  displayId: string;
+  fullName: string;
+  email: string | null;
+  city: string | null;
+  registeredAt: number | null;
+  prototype: boolean;
+  stages: { stage1: boolean; stage2: StageState; stage3: StageState; stage4: StageState };
+  status: CandidateStatus;
+  reportStatus: DashboardStatus;
+  combined: string | null;
+  quadrant: Quadrant | null;
+  classification: ClassificationStatus | null;
+  boundary: boolean;
+  tabSwitches: number;
+  fullscreenExits: number;
+  retryPending: boolean;
+}
+export interface CandidateQuery {
+  q?: string;
+  status?: "all" | CandidateStatus;
+  classification?: "all" | "PLUS_PLUS" | "PLUS_MINUS" | "MINUS_PLUS" | "MINUS_MINUS" | "INSUFFICIENT" | "LOW_CONFIDENCE" | "BOUNDARY";
+  from?: string;
+  to?: string;
+  page?: number;
+  pageSize?: number;
+}
+export interface CandidatePage {
+  rows: CandidateRow[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+export interface PortalDashboard {
+  configVersion: string;
+  metrics: { registered: number; classified: number; pendingStage3: number; pendingRetries: number };
+  quadrants: Record<"PLUS_PLUS" | "PLUS_MINUS" | "MINUS_PLUS" | "MINUS_MINUS", number>;
+  queues: { lowConfidence: number; insufficient: number; awaitingEvaluation: number; incomplete: number; boundary: number };
+  progress: { stage1: number; stage2: number; stage3: number; stage4: number; total: number };
+  recent: CandidateRow[];
+}
+export interface Stage4ResponseRow {
+  section: string;
+  questionId: string;
+  text: string;
+  answer: string | null;
+}
+export interface RetryRequestView {
+  id: string;
+  studentId: string;
+  displayId: string;
+  fullName: string;
+  stage: 2 | 3 | 4;
+  reason: string;
+  approximateTime: string;
+  details: string;
+  status: "pending" | "approved" | "rejected" | "used";
+  requestedAt: number;
+  previousAttempt: { attemptId: string; status: string; startedAt: number | null; submittedAt: number | null } | null;
+  monitoring: ProctoringCounts | null;
+  decidedAt?: number;
+  decidedBy?: string;
+  decisionNote?: string;
+  usedAt?: number;
+}
+export interface AuditEntry {
+  id: string;
+  at: number;
+  adminEmail: string;
+  adminName: string;
+  action: string;
+  target: string | null;
+  outcome: "success" | "failure";
+  details: string | null;
+}
+export interface CandidateDetail {
+  row: CandidateRow;
+  registration: Record<string, string | number | null>;
+  sets: { stage2: SetId | null; stage3: SetId | null };
+  attempts: { stage: 2 | 3 | 4; attemptId: string; startedAt: number | null; submittedAt: number | null; status: string }[];
+  stage2: Stage2Evidence | null;
+  stage3: EvaluationAttemptView | null;
+  stage4: Stage4ResponseRow[];
+  report: FinalReport | null;
+  reportStatus: DashboardStatus;
+  proctoring: AdminProctoring;
+  retries: RetryRequestView[];
+  activity: AuditEntry[];
+}
+
+// ------------------------------------------------------------------ Student retry requests
+export interface StudentRetryView {
+  stage: 2 | 3 | 4;
+  status: "pending" | "approved" | "rejected" | "used";
+  requestedAt: number;
+  decidedAt?: number;
+}

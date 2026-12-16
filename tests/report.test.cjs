@@ -46,8 +46,8 @@ test("Automatic final report after Stage 3 evaluation, admin evaluation interfac
   const { send, admin, stage1, stage2, stage3, stage4 } = fixtures(api, adminKey);
 
   // ---- access control
-  assert.equal((await send(randomUUID(), "/admin/dashboard", "POST", {})).http, 403);
-  assert.equal((await send(randomUUID(), "/admin/dashboard", "POST", {}, randomUUID())).http, 403);
+  assert.equal((await send(randomUUID(), "/admin/dashboard", "POST", {})).http, 401);
+  assert.equal((await send(randomUUID(), "/admin/dashboard", "POST", {}, randomUUID())).http, 401);
 
   // ---- student 1: strong profile on Set A / Stage 3 Set B
   const one = await stage1("Fictional Student One");

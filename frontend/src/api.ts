@@ -113,3 +113,22 @@ export async function checkAccessCode(stage: 2 | 3, code: string) {
   if (!response.ok || !data) throw new Error(data?.message || "Could not check the code. Try again.");
   return data as import("@bfsi/validation").CodeCheck;
 }
+
+/** A student's retry requests (interrupted stages), and a new request. */
+export async function retryRequests(): Promise<import("@bfsi/validation").StudentRetryView[]> {
+  const token = await assessmentKey();
+  if (!token) return [];
+  const response = await fetch(apiUrl("/retry"), { headers: studentHeaders(token), signal: AbortSignal.timeout(15_000) });
+  if (!response.ok) return [];
+  return response.json();
+}
+export async function requestRetry(body: { stage: 2 | 3 | 4; reason: string; approximateTime: string; details: string }) {
+  const token = await assessmentKey();
+  if (!token) throw new Error("Complete registration first.");
+  const response = await fetch(apiUrl("/retry"), {
+    method: "POST", headers: studentHeaders(token, true), body: JSON.stringify(body), signal: AbortSignal.timeout(15_000),
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok || !data) throw new Error(data?.message || "Could not send the request. Try again.");
+  return data as import("@bfsi/validation").StudentRetryView;
+}

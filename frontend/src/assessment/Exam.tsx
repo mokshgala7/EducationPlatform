@@ -11,8 +11,8 @@ import {
 } from "@bfsi/validation";
 import { BackToHome, InstitutionalHeader } from "../components";
 import { useExam } from "./useExam";
-import { SubmissionConfirmation } from "./DeveloperReview";
-import { Diagram, Report, diagramSrc, hasOptionDiagrams } from "./Report";
+import { SubmissionConfirmation } from "./Submitted";
+import { Diagram, diagramSrc, hasOptionDiagrams } from "./Report";
 import "./exam.css";
 import { useProctoring, type Proctor } from "../proctoring/useProctoring";
 import { ProctoringConsent, ProctoringMonitor } from "../proctoring/Proctoring";
@@ -256,7 +256,7 @@ export default function Exam() {
       <main className="exam-document">
         <h1>Stage 2: Aptitude Assessment</h1>
         <p>Complete registration before starting Stage 2.</p>
-        <Link className="dark-btn" to="/">Open registration</Link>
+        <Link className="dark-btn" to="/stage-1">Open registration</Link>
       </main>
     </div>
   );
@@ -281,8 +281,7 @@ export default function Exam() {
     );
   if (view.stage === "result")
     return (
-      <SubmissionConfirmation<ExamView> stage={2} nextStagePath="/stage3" path="/stage2/exam/review"
-        render={review => <Report view={review} />} />
+      <SubmissionConfirmation stage={2} nextStagePath="/stage3" />
     );
   if (!a) return null;
   const q = a.questions[a.index],

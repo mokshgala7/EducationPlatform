@@ -9,7 +9,8 @@
     "evaluate:stage3": "node dist/assessment/manage.js evaluate-stage3",
     "seed:assessment": "node dist/assessment/manage.js seed",
     "close:cohort": "node dist/assessment/manage.js close",
-    "sweep:assessment": "node dist/assessment/manage.js sweep"
+    "sweep:assessment": "node dist/assessment/manage.js sweep",
+    "admin:create": "node dist/admin/createAdmin.js"
   },
   "dependencies": {
     "@bfsi/validation": "1.0.0",

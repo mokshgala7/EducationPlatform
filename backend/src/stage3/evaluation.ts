@@ -145,6 +145,7 @@ export async function recordEvaluation(input: unknown, actorKey = "") {
     studentId = a.studentId;
   });
   if (studentId) await refreshFinalReport(studentId).catch(error => console.error("Final report refresh failed", error));
+  return studentId;
 }
 
 export async function evaluationQueue(): Promise<EvaluationQueueItem[]> {

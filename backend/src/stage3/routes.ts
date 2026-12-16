@@ -1,14 +1,11 @@
-import { scoringConfig } from "../scoring/config";
-import { stage3For } from "../scoring/report";
-import { display } from "../scoring/rational";
-import { developerReviewLimit, requireDeveloperKey } from "../developerReview";
 import { enrolledStage1 } from "../eligibility";
 import { Router } from "express";
 import { rateLimit } from "express-rate-limit";
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { countWords, type CodeCheck, type WrittenView, type WrittenReview } from "@bfsi/validation";
+import { countWords, type CodeCheck, type WrittenView } from "@bfsi/validation";
 import { isTester } from "../testing";
+import { retryGrant, useRetryGrant } from "../retries";
 import { checkCode } from "../access/codes";
 import { Student } from "../student";
 import { attempts, cohortId, ExamError } from "../assessment/store";
@@ -45,11 +42,6 @@ const action = z.discriminatedUnion("action", [
     })
     .strict(),
 ]);
-function stage3Summary(a: WrittenAttempt) {
-  const cfg = scoringConfig();
-  const scores = cfg ? stage3For(cfg, a) : null;
-  return { score10: display(scores?.score10 ?? null), learningAbility: display(scores?.P12 ?? null), criticalThinking: display(scores?.P11 ?? null) };
-}
 export function stage3Routes(directStageAccess = false) {
   const router = Router();
   router.use(
@@ -87,7 +79,7 @@ export function stage3Routes(directStageAccess = false) {
           "A confirmed Submit Stage 2 to open Stage 3.",
         );
       res.locals.studentId = String(student._id);
-      res.locals.tester = isTester(req);
+      res.locals.tester = await isTester(req);
       res.locals.stage2 = prototypeDirect ? `prototype:${cohortId()}:${student._id}` : stage2!._id;
       res.locals.context = {
         student: {
@@ -138,20 +130,6 @@ export function stage3Routes(directStageAccess = false) {
       },
     };
   }
-  router.post("/review", developerReviewLimit, requireDeveloperKey, async (_req, res) => {
-    const record = await written().findOne({ stage2AttemptId: res.locals.stage2 });
-    if (!record) throw new ExamError(403, "Review opens after Stage 3 submission.");
-    const a = await finishWritten(record);
-    if (!a.submittedAt || !a.evaluation) throw new ExamError(403, "Review opens after Stage 3 submission.");
-    const words = Object.values(a.responses).map(response => response.words);
-    res.json({
-      student: res.locals.context.student,
-      ...stage3Summary(a),
-      answered: words.filter(count => count > 0).length,
-      words: words.reduce((sum, count) => sum + count, 0),
-      feedback: a.evaluation.feedback, strengths: a.evaluation.strengths, improvements: a.evaluation.improvements,
-    } satisfies WrittenReview);
-  });
   router.get("/session", async (_req, res) =>
     res.json(
       await view(
@@ -176,22 +154,21 @@ export function stage3Routes(directStageAccess = false) {
     if (!parsed.success) throw new ExamError(422, "Enter your assessment code.");
     const tester = res.locals.tester as boolean;
     const resumed = await written().findOne({ stage2AttemptId: res.locals.stage2 });
-    if (!resumed && parsed.data.setId && !tester) throw new ExamError(403, "Enter your assessment code.");
-    const code = resumed || !parsed.data.code ? undefined : await checkCode(3, parsed.data.code);
-    if (!resumed && !code && !tester) throw new ExamError(422, "Enter your assessment code.");
-    res.json(
-      await view(
-        res.locals.context,
-        resumed ?? await startWritten(
-          res.locals.studentId,
-          res.locals.stage2,
-          cohortId(),
-          parsed.data.setId,
-          { code, tester, deviceToken: req.get("Device-Token") },
-        ),
-        tester,
-      ),
+    // An administrator-approved retry restarts the same set without a code.
+    const grant = resumed ? null : await retryGrant(res.locals.studentId, 3);
+    const retry = grant?.setId ? { setId: grant.setId, attemptId: grant.attemptId } : undefined;
+    if (!resumed && !retry && parsed.data.setId && !tester) throw new ExamError(403, "Enter your assessment code.");
+    const code = resumed || retry || !parsed.data.code ? undefined : await checkCode(3, parsed.data.code);
+    if (!resumed && !retry && !code && !tester) throw new ExamError(422, "Enter your assessment code.");
+    const attempt = resumed ?? await startWritten(
+      res.locals.studentId,
+      res.locals.stage2,
+      cohortId(),
+      parsed.data.setId,
+      { code, tester, deviceToken: req.get("Device-Token"), retry },
     );
+    if (grant) await useRetryGrant(grant.id);
+    res.json(await view(res.locals.context, attempt, tester));
   });
   router.post("/:id/submit", async (req, res) => {
     const attempt = await written().findOne({

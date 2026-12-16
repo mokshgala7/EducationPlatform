@@ -312,8 +312,16 @@ test(
     const end = await send(k, path + "/session");
     assert.equal(end.attempt.result, undefined);
     assert.equal("qualification" in end.attempt, false);
-    const review = (token) => send(token, path + "/review", "POST", {}, reviewKey);
-    assert.equal((await send(k, path + "/review", "POST", {})).status, 403);
+    // The student-facing developer review was removed: scores are read server-side.
+    assert.equal((await send(k, path + "/review", "POST", {}, reviewKey)).status, 404);
+    const { stage2Review } = require("../backend/dist/scoring/report");
+    const ownerOf = (token) => require("node:crypto").createHash("sha256").update(token).digest("hex");
+    const review = async (token) => {
+      const doc = await Student.findOne({ ownerHash: ownerOf(token) }).lean();
+      const attempt = await store.attempts().findOne({ studentId: String(doc._id) });
+      const result = await stage2Review(attempt);
+      return { attempt: { ...attempt, result } };
+    };
     const pending = (await review(k)).attempt;
     assert.equal(pending.result.answered, 1);
     assert.equal(pending.result.unanswered, 49);
@@ -396,9 +404,10 @@ test(
       const storedWritten = await s3.written().findOne({ _id: a.id });
       const bankCase = storedWritten.order[Number(change.id.slice(1)) - 1]; // admins mark by the real case ID
       assert.equal(storedWritten.responses[bankCase].text, answer);
-      assert.equal((await send(k, "/stage3/review", "POST", {})).status, 403);
-      const writtenReview = () => send(k, "/stage3/review", "POST", {}, reviewKey);
-      assert.equal((await writtenReview()).score10, null);
+      assert.equal((await send(k, "/stage3/review", "POST", {}, reviewKey)).status, 404);
+      const { evaluationView } = require("../backend/dist/stage3/evaluation");
+      const writtenReview = () => evaluationView(a.id);
+      assert.equal((await writtenReview()).score10 ?? null, null);
       const marking = {
         attemptId: a.id,
         method: "internal fixture",
@@ -415,7 +424,6 @@ test(
       await recordEvaluation(marking);
       const evaluated = await writtenReview();
       assert.equal(evaluated.score10.display, "2.00"); // 300 of 1,500 case marks → 2.00 / 10
-      assert.equal(evaluated.learningAbility.display, "2.00");
       const stored = (await s3.written().findOne({ _id: a.id })).evaluation;
       assert.deepEqual(stored.lines.find((l) => l.questionId === bankCase).levels, [4, 4, 4, 4, 4]);
       assert.equal(stored.lines.filter((l) => l.questionId !== bankCase).every((l) => l.marks === 0), true);

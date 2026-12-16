@@ -161,8 +161,8 @@ test("Proctoring API: notice agreement, tab-switch and camera logging, admin acc
   assert.equal(Object.keys(a2).some((k) => /proctor|tab|camera/i.test(k)), false);
 
   // ---- administrators only
-  assert.equal((await send(randomUUID(), "/admin/proctoring/" + one.studentId, "POST", {})).http, 403);
-  assert.equal((await send(one.key, "/admin/proctoring/" + one.studentId, "POST", {}, one.key)).http, 403, "a student key is not an admin key");
+  assert.equal((await send(randomUUID(), "/admin/proctoring/" + one.studentId, "POST", {})).http, 401);
+  assert.equal((await send(one.key, "/admin/proctoring/" + one.studentId, "POST", {}, one.key)).http, 401, "a student key is not an admin key");
   const details = await admin("/proctoring/" + one.studentId);
   assert.equal(details.http, 200);
   const s2 = details.stages.find((s) => s.stage === 2);

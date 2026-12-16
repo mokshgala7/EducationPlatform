@@ -10,8 +10,8 @@ import { isTester, testingEnabled } from "./testing";
 export function prototypeSession(enabled: boolean) {
   const router = Router();
   // Testing aids are shown only to authorised testers when the server's testing mode is on.
-  router.get("/settings", (req, res) => {
-    const tester = isTester(req);
+  router.get("/settings", async (req, res) => {
+    const tester = await isTester(req);
     res.set("Cache-Control", "no-store").json({ testingMode: testingEnabled(), tester, autofill: tester, directStageAccess: enabled });
   });
   router.post("/session", rateLimit({ windowMs: 60_000, limit: 60 }), async (req, res) => {

@@ -6,7 +6,7 @@ import { minutes } from "../proctoring/Proctoring";
 async function post<T>(path: string, key: string, body: object = {}): Promise<T> {
   const response = await fetch(apiUrl("/admin" + path), {
     method: "POST",
-    headers: { "Content-Type": "application/json", "Stage4-Review-Key": key },
+    headers: { "Content-Type": "application/json", Authorization: "Bearer " + key },
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(60_000),
   });

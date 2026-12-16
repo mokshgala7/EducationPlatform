@@ -6,16 +6,14 @@ import { Bookmark, ChevronUp } from "lucide-react";
 import {
   minimumWords,
   type CaseQuestion,
-  type SetId,
-  type WrittenReview,
   type WrittenResponse,
 } from "@bfsi/validation";
 import { BackToHome, InstitutionalHeader } from "../components";
 import { Modal } from "./Exam";
-import { SubmissionConfirmation } from "./DeveloperReview";
+import { SubmissionConfirmation } from "./Submitted";
 import { useWritten } from "./useWritten";
 import "./exam.css";
-import { useProctoring, type Proctor } from "../proctoring/useProctoring";
+import { useProctoring } from "../proctoring/useProctoring";
 import { ProctoringConsent, ProctoringMonitor } from "../proctoring/Proctoring";
 
 const title = "Stage 3: Applied Financial Learning Assessment";
@@ -64,22 +62,6 @@ function Reference({ q }: { q: CaseQuestion }) {
         <em>{q.reference.explanation}</em>
       </p>
     </details>
-  );
-}
-function Completion({ report }: { report: WrittenReview }) {
-  return (
-    <article className="report">
-      <h1>Stage 3 Assessment Report</h1>
-      <p>{report.student.fullName} · {report.student.rollNumber}</p>
-      <h2>{report.score10 === null ? "Evaluation Pending" : `Stage 3 score ${report.score10.display} / 10`}</h2>
-      {report.learningAbility && report.criticalThinking && <p>
-        Learning ability {report.learningAbility.display} / 10 · Critical thinking (Stage 3 component) {report.criticalThinking.display} / 10
-      </p>}
-      <p>{report.answered} of 3 answered · {report.words} words</p>
-      {report.strengths && <p><strong>Strengths </strong>{report.strengths}</p>}
-      {report.improvements && <p><strong>Areas for improvement </strong>{report.improvements}</p>}
-      {report.feedback && <p>{report.feedback}</p>}
-    </article>
   );
 }
 export default function Stage3() {
@@ -144,8 +126,7 @@ export default function Stage3() {
     );
   if (a?.submittedAt)
     return (
-      <SubmissionConfirmation<WrittenReview> stage={3} nextStagePath="/stage-4" path="/stage3/review"
-        render={report => <Completion report={report} />} />
+      <SubmissionConfirmation stage={3} nextStagePath="/stage-4" />
     );
   if (!a)
     return (

@@ -2,13 +2,14 @@ import { AutofillButton } from "../AutofillButton";
 import { unansweredMessage } from "./AccessCode";
 import { useCallback, useEffect, useState, useRef, type ReactNode } from "react";
 import { Flag } from "lucide-react";
-import { Link, useLocation, useSearchParams } from "react-router-dom";
-import { ipipAcknowledgement, stage4Sections, type Stage4Report, type Stage4ReviewView, type Stage4Score, type Stage4View } from "@bfsi/validation";
+import { Link, useSearchParams } from "react-router-dom";
+import { ipipAcknowledgement, stage4Sections, type Stage4View } from "@bfsi/validation";
 import { InstitutionalHeader } from "../components";
 import { apiUrl, assessmentKey, studentHeaders } from "../api";
 import { Modal } from "./Exam";
 import "./exam.css";
-import { useProctoring, type Proctor } from "../proctoring/useProctoring";
+import { RetryRequest } from "./RetryRequest";
+import { useProctoring } from "../proctoring/useProctoring";
 import { ProctoringConsent, ProctoringMonitor } from "../proctoring/Proctoring";
 import "../admin/admin.css";
 
@@ -58,22 +59,6 @@ function Stage4Frame({ children, beforeHome, saving = false }: {
   );
 }
 
-function ScoreList({ scores, bars = false }: { scores: Stage4Score[]; bars?: boolean }) {
-  return (
-    <ul className="stage4-scores">
-      {scores.map(s => (
-        <li key={s.name}>
-          <strong>{s.name}</strong>
-          <span>{s.score === null ? "Unavailable" : `${s.score.toFixed(bars || s.maximum === 4 ? 2 : 0)} / ${s.maximum}`}
-            {" · "}{s.band}{s.answered < s.questions && ` (${s.answered}/${s.questions} answered)`}
-          </span>
-          {bars && s.score !== null && <meter aria-label={s.name} min={0} max={s.maximum} value={s.score} />}
-        </li>
-      ))}
-    </ul>
-  );
-}
-
 export function IpipAcknowledgement() {
   return (
     <section className="ipip-acknowledgement" aria-label="Personality item source">
@@ -83,100 +68,7 @@ export function IpipAcknowledgement() {
   );
 }
 
-function Profile({ view, report }: { view: Stage4View; report: Stage4Report }) {
-  const { confidence, judgement } = report;
-  const overall = judgement.score === null
-    ? "Unavailable"
-    : `${judgement.score} / ${judgement.maximum} · ${(judgement.score / judgement.maximum * 100).toFixed(1)}%`;
-  return (
-    <article className="stage4-profile">
-      <h1>Stage 4 Candidate Profile</h1>
-      <p>{view.candidate.fullName} · {view.candidate.rollNumber}<br />
-        {new Date(view.attempt!.submittedAt!).toLocaleDateString()} · {report.answered >= report.required ? "Complete" : "Incomplete"} · {report.answered}/{report.required} answered
-        {!view.internal && " · Synthetic demo"}
-      </p>
-      <p>This descriptive profile has no pass mark. Competency, category and classification results are produced in the final
-        report after all four stages are complete and Stage 3 has been evaluated.</p>
-      <section>
-        <h2>Overall situational judgement score</h2>
-        <p><strong>{overall}</strong> · {judgement.band}
-          {judgement.answered < judgement.questions && ` · ${judgement.answered}/${judgement.questions} answered`}
-        </p>
-      </section>
-      <div className="stage4-profile-grid">
-        <section>
-          <h2>Personality profile</h2>
-          <ScoreList scores={report.personality} bars />
-          <p>Descriptive self-reported tendencies (trait averages out of 5). Higher is not always better.</p>
-        </section>
-        <section>
-          <h2>Response quality</h2>
-          <p>{confidence.score === null ? "Unavailable" : `${confidence.score} / 100 · ${confidence.band}`}</p>
-          {confidence.answered < 68 && <p>Partial confidence assessment · {confidence.answered}/68 answered.</p>}
-          <p>Confidence indicators are informational and cannot establish cheating.</p>
-          {confidence.deductions.length > 0 && <p>
-            <strong>Deductions </strong>{confidence.deductions.map(d => `${d.check} (−${d.points})`).join(", ")}
-          </p>}
-          {confidence.unavailable.length > 0 && <p>
-            <strong>Unavailable checks </strong>{confidence.unavailable.join(", ")}
-          </p>}
-        </section>
-        <section>
-          <h2>Professional judgement</h2>
-          <ScoreList scores={report.competencies} />
-          <p>Ethics and Compliance red flags: {report.redFlags}</p>
-        </section>
-        <section>
-          <h2>Career &amp; professional behaviour</h2>
-          <ScoreList scores={report.behaviour} />
-          <p>Averages on a 1–4 scale of self-described behaviour.</p>
-        </section>
-      </div>
-      {view.internal && <IpipAcknowledgement />}
-      <div className="stage4-actions stage4-no-print">
-        <button className="dark-btn" onClick={() => window.print()}>Print profile</button>
-      </div>
-    </article>
-  );
-}
-
-function Review({ view, internal }: { view: Stage4View; internal: string }) {
-  const [key, setKey] = useState("");
-  const [review, setReview] = useState<Stage4ReviewView>();
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  return (
-    <Stage4Frame>
-      <div className="stage4-no-print">
-        <h1>Stage 4 Developer Review</h1>
-        <p><Link className="return-link" to="/stage-4">Back to submission confirmation</Link></p>
-      </div>
-      {!review && <form onSubmit={async (event) => {
-        event.preventDefault();
-        setBusy(true);
-        setError("");
-        try {
-          setReview(await request("/review", "POST", internal, {}, key));
-        } catch (e) {
-          setError(e instanceof Stage4Error ? e.message : "Could not load developer review.");
-        } finally {
-          setKey("");
-          setBusy(false);
-        }
-      }}>
-        <label className="stage4-key">Developer review key
-          <input type="password" value={key} onChange={e => setKey(e.target.value)} required />
-        </label>
-        <button className="dark-btn" disabled={busy}>Open review</button>
-      </form>}
-      {error && <p role="alert">{error}</p>}
-      {review && <Profile view={view} report={review.report} />}
-    </Stage4Frame>
-  );
-}
-
 export default function Stage4() {
-  const { pathname } = useLocation();
   const [params, setParams] = useSearchParams();
   const [view, setView] = useState<Stage4View>();
   const [error, setError] = useState<{ status?: number; message: string }>();
@@ -281,16 +173,14 @@ export default function Stage4() {
     </Stage4Frame>
   );
   if (!view) return <Stage4Frame><h1>{title}</h1>{feedback || <p>Checking Stage 4 access…</p>}</Stage4Frame>;
-  if (a?.submittedAt) return pathname === "/stage-4/review"
-    ? <Review view={view} internal={internal} />
-    : (
+  if (a?.submittedAt) return (
       <Stage4Frame>
         <h1>We will get back to you</h1>
         <p>Your competency profile appears on the results page once your Stage 3 answers have been evaluated.</p>
         <div className="submission-actions">
           <Link className="dark-btn" to="/results">View your results</Link>
-          <Link className="back-to-home" to="/stage-4/review">Developer review</Link>
         </div>
+        <RetryRequest stage={4} />
       </Stage4Frame>
     );
   if (!a) return (
