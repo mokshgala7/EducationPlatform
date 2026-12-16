@@ -4,7 +4,7 @@ import { Link, NavLink, Navigate, Route, Routes, useNavigate, useParams, useSear
 import {
   adminRoleLabels, adminRoles, statusLabels,
   type AdminRole, type AdminSessionView, type AdminUserRow, type AuditEntry, type CandidateDetail, type CandidatePage,
-  type CandidateRow, type CandidateStatus, type DashboardStatus, type FinalReport, type PortalDashboard, type Quadrant,
+  bestClasses, type CandidateRow, type CandidateStatus, type DashboardStatus, type FinalReport, type PortalDashboard, type Quadrant,
   type RetryRequestView, type StageState, type ResultEmailStatus, type CourseStatus, type CourseStudent,
 } from "@bfsi/validation";
 import { apiUrl } from "../api";
@@ -137,7 +137,7 @@ function ChangePassword({ token, onChanged }: { token: string; onChanged: (admin
 // ------------------------------------------------------------------ Layout
 const nav = [
   ["", "Dashboard", "view"], ["candidates", "Candidates", "view"], ["codes", "Assessment Codes", "codes"], ["assessment", "Assessment", "questions"],
-  ["evaluation", "Stage 3 Evaluation", "evaluate"], ["classification", "Classification", "view"], ["course", "Personality Course", "view"],
+  ["evaluation", "Stage 3 Evaluation", "evaluate"], ["classification", "Quadrants", "view"], ["course", "Personality Course", "view"],
   ["retries", "Retry Approvals", "view"], ["proctoring", "Proctoring", "view"], ["activity", "Activity Logs", "view"],
   ["reports", "Reports & Analytics", "view"], ["admins", "Administrator Management", "manage_admins"], ["settings", "Settings", null],
 ] as const;
@@ -226,7 +226,7 @@ function ClassBadge({ row }: { row: Pick<CandidateRow, "reportStatus" | "boundar
   const q = quadrantMeta[row.reportStatus as Quadrant];
   if (q) return <span className={"bs-badge " + q.cls}>{q.symbol} {q.name}{row.boundary ? " · boundary" : ""}</span>;
   const text: Partial<Record<DashboardStatus, string>> = {
-    PROVISIONAL_LOW_CONFIDENCE: "Low confidence", NOT_CLASSIFIED_INSUFFICIENT: "Insufficient evidence",
+    PROVISIONAL_LOW_CONFIDENCE: "—", NOT_CLASSIFIED_INSUFFICIENT: "Not classified",
     AWAITING_STAGE3_EVALUATION: "Awaiting Stage 3", IN_PROGRESS: "—",
   };
   return <span className={row.reportStatus === "IN_PROGRESS" ? "" : "bs-badge neutral"}>{text[row.reportStatus] ?? statusLabels[row.reportStatus]}</span>;
@@ -251,7 +251,7 @@ function CandidateTable({ rows, ctx, tab, empty = "No candidates match." }: { ro
       <table className="bs-table">
         <thead><tr>
           <th>Student ID</th><th>Candidate Name</th><th>Stage Progress</th><th>Assessment Status</th>
-          <th className="num">Final Score /50</th><th>Classification</th><th className="num">Tab Switches</th>
+          <th className="num">Final Score /50</th><th>Classification</th><th>Quadrant</th><th className="num">Tab Switches</th>
           <th className="num">Full-Screen Exits</th><th>View</th>
         </tr></thead>
         <tbody>{rows.map(r => (
@@ -262,6 +262,7 @@ function CandidateTable({ rows, ctx, tab, empty = "No candidates match." }: { ro
             <td><StageDots stages={r.stages} /></td>
             <td>{statusText[r.status]}</td>
             <td className="num">{r.combined ?? "—"}</td>
+            <td>{r.topClass ?? "—"}</td>
             <td><ClassBadge row={r} /></td>
             <td className="num">{r.tabSwitches}</td>
             <td className="num">{r.fullscreenExits}</td>
@@ -299,10 +300,9 @@ function DashboardPage({ ctx }: { ctx: Ctx }) {
       </div>
       <div className="bs-grid-2">
         <section className="bs-card">
-          <h2>Classification summary</h2>
+          <h2>Quadrant summary</h2>
           <QuadrantGrid counts={data.quadrants} onOpen={q => navigate(`${BASE}/classification?q=${q}`)} />
-          <p className="bs-hint">Kept separate: {data.queues.awaitingEvaluation} awaiting Stage 3 · {data.queues.lowConfidence} low confidence ·{" "}
-            {data.queues.insufficient} insufficient evidence · {data.queues.boundary} boundary review.</p>
+          <p className="bs-hint">Kept separate: {data.queues.awaitingEvaluation} awaiting Stage 3 evaluation · {data.queues.boundary} near a quadrant boundary.</p>
         </section>
         <section className="bs-card">
           <h2>Candidate progress</h2>
@@ -317,7 +317,7 @@ function DashboardPage({ ctx }: { ctx: Ctx }) {
             {ctx.can("codes") && <Link className="bs-btn" to={`${BASE}/codes`}>Generate Assessment Code</Link>}
             {ctx.can("evaluate") && <Link className="bs-btn" to={`${BASE}/evaluation`}>Evaluate Stage 3</Link>}
             <Link className="bs-btn" to={`${BASE}/retries`}>Review Retry Requests</Link>
-            <Link className="bs-btn" to={`${BASE}/classification`}>View Classification</Link>
+            <Link className="bs-btn" to={`${BASE}/classification`}>View Quadrants</Link>
             <Link className="bs-btn" to={`${BASE}/candidates`}>View All Candidates</Link>
           </div>
         </section>
@@ -377,11 +377,10 @@ function CandidatesPage({ ctx }: { ctx: Ctx }) {
           <option value="pending_evaluation">Pending evaluation</option><option value="incomplete">Incomplete</option>
           <option value="retry_requested">Retry requested</option><option value="registered">Registered only</option>
         </select>
-        <select value={classification} onChange={e => set("class", e.target.value)} aria-label="Classification">
-          <option value="all">All classifications</option>
+        <select value={classification} onChange={e => set("class", e.target.value)} aria-label="Quadrant">
+          <option value="all">All quadrants</option>
           {(Object.keys(quadrantMeta) as Quadrant[]).map(k => <option key={k} value={k}>{quadrantMeta[k].symbol} {quadrantMeta[k].name}</option>)}
-          <option value="LOW_CONFIDENCE">Low confidence</option><option value="INSUFFICIENT">Insufficient evidence</option>
-          <option value="BOUNDARY">Boundary review</option>
+          <option value="BOUNDARY">Near a boundary</option>
         </select>
         <span className="bs-dates">
           <label>From <input type="date" value={from} onChange={e => set("from", e.target.value)} /></label>
@@ -420,7 +419,7 @@ function CandidateDrawer({ ctx, studentId, tab, setTab, close }: { ctx: Ctx; stu
         <div className="bs-drawer-head">
           <div>
             <h2>{data?.row.fullName ?? "Candidate"}</h2>
-            {data && <p className="bs-muted"><span className="mono">{data.row.displayId}</span> · {statusText[data.row.status]} · <ClassBadge row={data.row} /></p>}
+            {data && <p className="bs-muted"><span className="mono">{data.row.displayId}</span> · {statusText[data.row.status]}{data.row.topClass && <> · {data.row.topClass}</>} · <ClassBadge row={data.row} /></p>}
           </div>
           <button type="button" className="bs-btn small" onClick={() => close()}>Close</button>
         </div>
@@ -485,26 +484,25 @@ function ScoreProfile({ ctx, detail }: { ctx: Ctx; detail: CandidateDetail }) {
     <>
       <div className="bs-final">
         <div><span>Final score</span><strong>{r.combined ? `${r.combined.display} / 50` : "Not available"}</strong></div>
-        <div><span>Classification</span><ClassBadge row={{ reportStatus: r.classification.status, boundary: r.classification.boundary }} /></div>
-        <div><span>Evidence confidence</span><strong>{r.confidence.score ?? "—"}{r.confidence.score !== null && "/100"}</strong><small>{r.confidence.band}</small></div>
+        <div><span>Classification</span><strong>{bestClasses(r.categories)?.names.join(" / ") ?? "—"}</strong>{bestClasses(r.categories) && <small>{bestClasses(r.categories)!.score} / 10</small>}</div>
+        <div><span>Quadrant</span><ClassBadge row={{ reportStatus: r.classification.status, boundary: r.classification.boundary }} /></div>
         <div><span>Generated</span><strong>{new Date(r.generatedAt).toLocaleDateString()}</strong><small>{r.configVersion}</small></div>
       </div>
       <ResultEmail ctx={ctx} detail={detail} />
-      {r.classification.indicativeQuadrant && r.classification.status !== r.classification.indicativeQuadrant &&
-        <p className="bs-note">Indicative quadrant (not assigned): {statusLabels[r.classification.indicativeQuadrant]}. {r.classification.reasons.join(" ")}</p>}
-      {r.classification.boundary && <p className="bs-note">Boundary review: {r.classification.boundaryReasons.join("; ")}</p>}
+      {r.classification.status === "NOT_CLASSIFIED_INSUFFICIENT" && <p className="bs-note">{r.classification.reasons.join(" ")}</p>}
+      {r.classification.boundary && <p className="bs-note">Near a quadrant boundary: {r.classification.boundaryReasons.join("; ")}</p>}
       <div className="bs-grid-2">
         <section>
           <h3>Competency profile · 20 parameters</h3>
           <Radar parameters={parameters} selected={selected} select={setSelected} />
         </section>
         <section>
-          <h3>Professional categories</h3>
+          <h3>Classification · 5 professional classes</h3>
           {r.categories.map(c => {
             const v = c.score ? Number(c.score.display) : null;
             return (
               <div key={c.name} className="bs-catbar">
-                <div><span>{c.name}</span><strong>{c.score ? c.score.display : "Insufficient evidence"}</strong></div>
+                <div><span>{c.name}</span><strong>{c.score ? c.score.display : "Not scored"}</strong></div>
                 <div className="bs-bar" title="Marks at 7.5 and 8.0"><i style={{ width: `${(v ?? 0) * 10}%` }} /><b style={{ left: "75%" }} /><b style={{ left: "80%" }} /></div>
               </div>
             );
@@ -517,16 +515,14 @@ function ScoreProfile({ ctx, detail }: { ctx: Ctx; detail: CandidateDetail }) {
       </div>
       <h3>Parameter scores (out of 10)</h3>
       <table className="bs-table compact">
-        <thead><tr><th>#</th><th>Parameter</th><th className="num">Score</th><th>Evidence</th></tr></thead>
+        <thead><tr><th>#</th><th>Parameter</th><th className="num">Score</th></tr></thead>
         <tbody>{all.map(p => (
           <tr key={p.id} className={selected === p.id ? "selected" : ""} onClick={() => setSelected(p.id)}>
             <td className="mono">{p.id.replace("P", "")}</td><td>{p.name}</td>
-            <td className="num">{p.score ? p.score.display : <span className="bs-muted">Insufficient evidence</span>}</td>
-            <td className="bs-muted">{p.limitedEvidence ? "Limited evidence" : p.evidenceType}</td>
+            <td className="num">{p.score ? p.score.display : <span className="bs-muted">Not scored</span>}</td>
           </tr>
         ))}</tbody>
       </table>
-      {r.evidenceLimitations.length > 0 && <><h3>Evidence limitations</h3><ul>{r.evidenceLimitations.map(x => <li key={x}>{x}</li>)}</ul></>}
       <p className="bs-hint">{r.disclaimer}</p>
     </>
   );
@@ -669,13 +665,12 @@ function ClassificationPage({ ctx }: { ctx: Ctx }) {
   const dash = useAdminData(useCallback(() => adminRequest<PortalDashboard>("/portal/dashboard", ctx.token), [ctx.token]));
   const list = useCandidates(ctx, { classification: active || "all", pageSize: 100, ...(active ? {} : { status: "completed" }) });
   const choose = (q: string) => setParams(p => { p.set("q", q); return p; });
-  const separate = [["AWAITING", "Pending Stage 3", dash.data?.queues.awaitingEvaluation], ["LOW_CONFIDENCE", "Low confidence", dash.data?.queues.lowConfidence],
-    ["INSUFFICIENT", "Insufficient evidence", dash.data?.queues.insufficient], ["BOUNDARY", "Boundary review", dash.data?.queues.boundary]] as const;
+  const separate = [["AWAITING", "Pending Stage 3", dash.data?.queues.awaitingEvaluation], ["BOUNDARY", "Near a boundary", dash.data?.queues.boundary]] as const;
   const label = quadrantMeta[active as Quadrant] ? `${quadrantMeta[active as Quadrant].symbol} ${quadrantMeta[active as Quadrant].name}`
-    : separate.find(s => s[0] === active)?.[1] ?? "All classified candidates";
+    : separate.find(s => s[0] === active)?.[1] ?? "All candidates with a quadrant";
   return (
     <>
-      <PageHead title="Classification" />
+      <PageHead title="Quadrants" />
       {!dash.data ? <Loading error={dash.error} /> : <>
         <QuadrantGrid counts={dash.data.quadrants} active={active} onOpen={choose} />
         <div className="bs-chips" role="group" aria-label="Separate queues">
@@ -862,14 +857,14 @@ function ReportsPage({ ctx }: { ctx: Ctx }) {
       {!data ? <Loading error={error} /> : (
         <div className="bs-grid-2">
           <section className="bs-card">
-            <h2>Classification distribution</h2>
+            <h2>Quadrant distribution</h2>
             {(Object.keys(quadrantMeta) as Quadrant[]).map(q => (
               <div key={q} className="bs-catbar">
                 <div><span>{quadrantMeta[q].symbol} {quadrantMeta[q].name}</span><strong>{data.quadrants[q]}{classified ? ` · ${Math.floor((data.quadrants[q] / classified) * 1000) / 10}%` : ""}</strong></div>
                 <div className={"bs-bar " + quadrantMeta[q].cls}><i style={{ width: `${classified ? (data.quadrants[q] / classified) * 100 : 0}%` }} /></div>
               </div>
             ))}
-            <p className="bs-hint">{classified} classified · {data.queues.lowConfidence} low confidence and {data.queues.insufficient} insufficient evidence are not included.</p>
+            <p className="bs-hint">{classified} candidates with a quadrant.</p>
           </section>
           <section className="bs-card">
             <h2>Completion</h2>

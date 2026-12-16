@@ -80,16 +80,16 @@ export function Report({ view }: { view: ExamView }) {
                   {p.id} · {p.name}
                   {p.score && <progress max={10} value={Number(p.score.display)} aria-label={p.name} />}
                 </td>
-                <td>{p.score ? p.score.display : "Insufficient evidence"}</td>
+                <td>{p.score ? p.score.display : "Not scored"}</td>
               </tr>
             ))}
             <tr>
               <td>P04 · Overall personality (workplace judgement component)</td>
-              <td>{s.overallPersonality ? s.overallPersonality.display : "Insufficient evidence"}</td>
+              <td>{s.overallPersonality ? s.overallPersonality.display : "Not scored"}</td>
             </tr>
             <tr>
               <td>Working-memory indicator (reported only)</td>
-              <td>{s.workingMemory ? s.workingMemory.display : "Insufficient evidence"}</td>
+              <td>{s.workingMemory ? s.workingMemory.display : "Not scored"}</td>
             </tr>
           </tbody>
         </table>

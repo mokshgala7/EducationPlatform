@@ -20,8 +20,8 @@ export const statusLabels: Record<DashboardStatus, string> = {
   PLUS_MINUS: "+− Keep",
   MINUS_PLUS: "−+ Conditional Keep",
   MINUS_MINUS: "−− Eliminated",
-  PROVISIONAL_LOW_CONFIDENCE: "Provisional – low response confidence",
-  NOT_CLASSIFIED_INSUFFICIENT: "Not classified – insufficient evidence",
+  PROVISIONAL_LOW_CONFIDENCE: "Provisional",
+  NOT_CLASSIFIED_INSUFFICIENT: "Not classified – too many unanswered questions",
   AWAITING_STAGE3_EVALUATION: "Awaiting Stage 3 evaluation",
   IN_PROGRESS: "Assessment in progress",
 };

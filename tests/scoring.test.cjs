@@ -268,9 +268,10 @@ check("V-41", "Blank slots 029 and 030 → P06 Stage 2 component null; P06 falls
   assert.ok(isTen(r.par.P06.score));
   assert.deepEqual(r.par.P06.missing, ["S2"]);
 });
-check("V-42", "…and the classification is not definitive (missing component)", () => {
+check("V-42", "…and the candidate is still classified from the five category scores (score-only rule)", () => {
   const r = run("B", blankAt("B", [29, 30]), s3("B", 4), s4Answers(true));
-  assert.equal(r.cls.status, "NOT_CLASSIFIED_INSUFFICIENT");
+  assert.ok(r.cls.indicativeQuadrant);
+  assert.equal(r.cls.status, r.cls.indicativeQuadrant);
 });
 check("V-43", "Blank slot 029 only → P06 Stage 2 answered weight below 60% → component null", () => {
   assert.equal(E.stage2Scores(cfg, "B", blankAt("B", [29])).parameters.P06, null);
@@ -279,13 +280,13 @@ check("V-44", "Blank cognitive item B-001 scores 0 and stays in the denominator:
   assert.ok(E.stage2Scores(cfg, "B", blankAt("B", [1])).parameters.P01.eq(new Q(2220n, 242n)));
 });
 const traitIds = t => cfg.stage4.items.A.filter(i => i.trait === t).map(i => i.id);
-check("V-45", "R3: Openness 7/10 answered → trait null → P15 null → not classified; P14 unaffected (no longer an Openness proxy)", () => {
+check("V-45", "R3: Openness 7/10 answered → trait null → P15 null; still classified from the category scores; P14 unaffected", () => {
   const [a, b, c] = traitIds("O");
   const r = run("B", keyed("B"), s3("B", 4), s4Answers(true, { [a]: null, [b]: null, [c]: null }));
   assert.equal(r.r4.traits.find(t => t.code === "O").mean, null);
   assert.equal(r.par.P15.score, null);
   assert.ok(isTen(r.par.P14.score));
-  assert.equal(r.cls.status, "NOT_CLASSIFIED_INSUFFICIENT");
+  assert.equal(r.cls.status, r.cls.indicativeQuadrant);
 });
 check("V-46", "Openness 8/10 answered → mean of the answered items (5.00)", () => {
   const [a, b] = traitIds("O");
@@ -304,23 +305,22 @@ check("V-48", "R3: one of two Decision-making items answered → mean of answere
   const r = run("B", keyed("B"), s3("B", 4), s4Answers(true, { [a]: null }));
   assert.ok(r.r4.components.P08.eq(10));
 });
-check("V-49", "R3: all three career-ambition items blank → P07 null; Go-Getter computed on 85% of its weight but not definitive", () => {
+check("V-49", "R3: all three career-ambition items blank → P07 null; Go-Getter computed on 85% of its weight and the candidate is classified", () => {
   const ids = cfg.stage4.items.D.filter(i => i.parameter === "P07").map(i => i.id);
   const r = run("B", keyed("B"), s3("B", 4), s4Answers(true, Object.fromEntries(ids.map(id => [id, null]))));
   assert.equal(r.par.P07.score, null);
   assert.notEqual(r.cats["Go-Getter"], null);
-  assert.equal(r.cls.status, "NOT_CLASSIFIED_INSUFFICIENT");
+  assert.equal(r.cls.status, r.cls.indicativeQuadrant);
 });
 check("V-50", "Stage 3 not yet evaluated → P11 is Stage 2 only (below its 60% Stage 3 share) and P12 null; not classified", () => {
   const r = run("B", keyed("B"), null, s4Answers(true));
   assert.equal(r.par.P12.score, null);
   assert.equal(r.cls.status, "NOT_CLASSIFIED_INSUFFICIENT");
 });
-check("V-51", "RCS = 100 − 40 (attention) − 24 (idealised) − 10 (identical run) − 10 (extreme) = 16 → provisional low confidence, indicative ++", () => {
+check("V-51", "RCS = 100 − 40 (attention) − 24 (idealised) − 10 (identical run) − 10 (extreme) = 16 → confidence is not used: classified ++ from the scores", () => {
   const r = run("B", keyed("B"), s3("B", 4), s4Answers(true, { Q4: "2", Q5: "3", Q1: "5", Q2: "5", Q3: "5" }));
   assert.equal(r.conf, 16);
-  assert.equal(r.cls.status, "PROVISIONAL_LOW_CONFIDENCE");
-  assert.equal(r.cls.indicativeQuadrant, "PLUS_PLUS");
+  assert.equal(r.cls.status, "PLUS_PLUS");
 });
 check("V-52", "RCS floors at 0 (failed attention, idealised, inconsistent pairs, fast answering)", () => {
   const answers = s4Answers(true, { Q4: "1", Q5: "5", Q1: "5", Q2: "5", Q3: "5" });
@@ -499,14 +499,15 @@ check("V-76", "Stage 3: identical levels on the model (T1) approach give identic
 check("V-77", "A Stage 4 attempt on a superseded or synthetic bank is not scored → not classified", () => {
   assert.equal(E.stage4Scores(cfg, "synthetic-demo", s4Answers(true)), null);
   const comb = E.combine(cfg, E.stage2Scores(cfg, "A", keyed("A")), s3("A", 4), null);
-  assert.equal(E.classify(cfg, comb, 100).status, "NOT_CLASSIFIED_INSUFFICIENT");
+  // The report passes the unscorable bank as a reason; the candidate is then not classified.
+  assert.equal(E.classify(cfg, comb, 100, ["Stage 4 was completed on the synthetic demo questionnaire, which cannot be scored."]).status, "NOT_CLASSIFIED_INSUFFICIENT");
 });
-check("V-78", "Low confidence never changes scores: the same scored answers give identical categories at RCS 90 and RCS 16", () => {
+check("V-78", "Confidence never changes scores or the quadrant: identical categories and classification at RCS 90 and RCS 16", () => {
   const a = run("A", keyed("A"), s3("A", 3), s4Answers(true));
   const b = run("A", keyed("A"), s3("A", 3), s4Answers(true, { Q4: "2", Q5: "3", Q1: "5", Q2: "5", Q3: "5" }));
   assert.deepEqual([a.conf, b.conf], [90, 16]);
   assert.deepEqual(a.comb.categories.map(c => c.score.toString()), b.comb.categories.map(c => c.score.toString()));
-  assert.notEqual(a.cls.status, b.cls.status);
+  assert.equal(a.cls.status, b.cls.status);
 });
 check("V-79", "Exact category boundary 8.00 vs 7.99…: one ten-thousandth below 8 is not Must Want, but displays as 7.99", () => {
   const below = Q.of(8).sub(new Q(1n, 10000n));

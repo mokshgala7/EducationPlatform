@@ -198,7 +198,7 @@ export default function Stage4() {
       <h2>How to respond</h2>
       <ul className="rules">
         <li><strong>Section A.</strong> Each statement describes a way people behave. Read it as beginning with “I” and choose how accurately it describes you as you generally are now: Strongly disagree, Disagree, Neutral, Agree or Strongly agree. There are no right or wrong answers.</li>
-        <li><strong>Section B.</strong> Statements on the same five-point scale. Follow any instruction in a statement. These checks affect only the assessment-confidence indicator, not your scores.</li>
+        <li><strong>Section B.</strong> Statements on the same five-point scale. Choose how much you agree with each one.</li>
         <li><strong>Section C.</strong> Workplace scenarios. Choose the most effective response.</li>
         <li><strong>Section D.</strong> Questions about your career goals and how you usually work. Choose the option that best describes what you actually do.</li>
       </ul>

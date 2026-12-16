@@ -134,7 +134,7 @@ export function PilotExport({ adminKey }: { adminKey: string }) {
         <li>Completion rates, time per stage and Stage 4 time per question</li>
         <li>Unanswered rates, Stage 2 item difficulty and differences between Sets A, B and C</li>
         <li>Stage 3 levels by evaluator key and revision counts</li>
-        <li>Parameter, category and combined score distributions; classification and boundary counts; response confidence</li>
+        <li>Parameter, category and combined score distributions; quadrant and boundary counts</li>
         <li>Internal consistency (Cronbach's alpha) for each personality trait</li>
       </ul>
       <p>These are descriptive data only. They do not validate the assessment, and no weights are changed from them.</p>

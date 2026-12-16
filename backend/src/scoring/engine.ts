@@ -284,11 +284,13 @@ export function classify(cfg: ScoringConfig, combined: Combined, confidenceScore
   const complete = scores.every((s): s is Q => s !== null);
   const indicativeQuadrant = complete ? quadrant(cfg, scores) : null;
   const boundaryReasons = complete ? boundary(cfg, scores, combined.categories.map(c => c.name)) : [];
-  const insufficient = [...extraInsufficient, ...combined.insufficient];
-  if (insufficient.length)
-    return { status: "NOT_CLASSIFIED_INSUFFICIENT", indicativeQuadrant, boundaryReasons, reasons: insufficient };
-  if (confidenceScore === null || confidenceScore < 60)
-    return { status: "PROVISIONAL_LOW_CONFIDENCE", indicativeQuadrant, boundaryReasons,
-      reasons: [confidenceScore === null ? "Response Confidence Score is unavailable." : `Response Confidence Score ${confidenceScore}/100 is below 60.`] };
+  // The quadrant is decided by the five category scores alone. Response confidence and evidence coverage are not used.
+  void confidenceScore;
+  // An attempt on a superseded or synthetic question bank cannot be scored at all, so it is never classified.
+  if (extraInsufficient.length)
+    return { status: "NOT_CLASSIFIED_INSUFFICIENT", indicativeQuadrant, boundaryReasons, reasons: extraInsufficient };
+  if (!complete)
+    return { status: "NOT_CLASSIFIED_INSUFFICIENT", indicativeQuadrant, boundaryReasons,
+      reasons: ["Not every category could be scored because too many questions were left unanswered."] };
   return { status: indicativeQuadrant!, indicativeQuadrant, boundaryReasons, reasons: [] };
 }

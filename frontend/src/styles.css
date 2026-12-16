@@ -591,3 +591,8 @@ img.bs-logo { filter: none; }
 }
 .random-fill button:disabled { opacity: .5; cursor: default; }
 .random-fill small { background: #fff; padding: .15rem .4rem; border-radius: 4px; }
+/* On narrow screens the testing button stays in the page header so it never covers the footer controls. */
+@media (max-width: 900px) {
+  .random-fill { position: static; }
+  .random-fill button { padding: .4rem .7rem; box-shadow: none; }
+}

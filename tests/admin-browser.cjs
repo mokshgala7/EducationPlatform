@@ -78,7 +78,7 @@ async function main() {
     await click("Change password");
     await page.getByRole("heading", { name: "Dashboard" }).waitFor();
     const navNames = await page.getByRole("navigation", { name: "Admin portal" }).locator("a, button").allInnerTexts();
-    assert.deepEqual(navNames, ["Dashboard", "Candidates", "Assessment Codes", "Assessment", "Stage 3 Evaluation", "Classification", "Personality Course", "Retry Approvals",
+    assert.deepEqual(navNames, ["Dashboard", "Candidates", "Assessment Codes", "Assessment", "Stage 3 Evaluation", "Quadrants", "Personality Course", "Retry Approvals",
       "Proctoring", "Activity Logs", "Reports & Analytics", "Administrator Management", "Settings", "Logout"]);
     const active = page.locator(".bs-nav a.active");
     assert.equal(await active.evaluate((el) => getComputedStyle(el).backgroundColor), "rgb(29, 107, 58)", "BeyondSure green");
@@ -130,13 +130,13 @@ async function main() {
     await page.getByRole("cell", { name: "Moderation check" }).waitFor();
     await page.getByRole("cell", { name: "Revised" }).waitFor();
 
-    // ---- Classification: the candidate is placed (or held in a safeguard queue); the profile shows the charts.
-    await nav("Classification");
-    await page.getByRole("heading", { name: "Classification", exact: true }).waitFor();
+    // ---- Quadrants: the candidate is placed in a quadrant from the scores alone; the profile shows the charts.
+    await nav("Quadrants");
+    await page.getByRole("heading", { name: "Quadrants", exact: true }).waitFor();
     const counts = (await tiles.locator("strong").allInnerTexts()).map(Number);
     const placed = counts.findIndex((c) => c === 1);
-    if (placed >= 0) await tiles.nth(placed).click();
-    else await page.getByRole("button", { name: /Low confidence|Insufficient evidence/ }).first().click();
+    assert.ok(placed >= 0, "the evaluated candidate has a quadrant");
+    await tiles.nth(placed).click();
     await page.getByRole("button", { name: "Fictional Admin Student" }).click();
     const drawer = page.getByRole("dialog", { name: "Candidate profile" });
     await drawer.getByRole("heading", { name: "Competency profile · 20 parameters" }).waitFor();
@@ -145,14 +145,19 @@ async function main() {
     for (const name of ["Go-Getter", "Strategic Thinker", "Adaptive Learner", "Leader", "Team Builder"])
       await drawer.locator(".bs-catbar").filter({ hasText: name }).waitFor();
     await drawer.getByText(/\/ 50$/).first().waitFor();
+    // Classification is the best of the five classes; the quadrant is shown separately; no confidence or evidence.
+    const final = await drawer.locator(".bs-final").innerText();
+    assert.match(final, /Classification\s+(Go-Getter|Strategic Thinker|Adaptive Learner|Leader|Team Builder)/);
+    assert.match(final, /Quadrant\s+(\+\+|\+−|−\+|−−)/);
+    assert.doesNotMatch(await drawer.innerText(), /confidence|evidence/i);
     await drawer.getByText("Scoring configuration", { exact: false }).count();
     for (const v of (await drawer.locator(".bs-drawer-body").innerText()).match(/\b\d+\.\d+\b/g) ?? []) assert.match(v, /^\d+\.\d{2}$/);
     await drawer.getByRole("tab", { name: "Registration" }).click();
     await drawer.getByText("Fictional College", { exact: true }).waitFor();
     await drawer.getByRole("tab", { name: "Full report" }).click();
-    for (const heading of ["Professional categories (out of 10)", "Competency parameters (out of 10)", "Personality traits (IPIP–HEXACO)",
-      "Assessment confidence", "Evidence limitations"])
+    for (const heading of ["Classification · 5 professional classes (out of 10)", "Competency parameters (out of 10)", "Personality traits (IPIP–HEXACO)"])
       await drawer.getByRole("heading", { name: heading }).waitFor();
+    assert.doesNotMatch(await drawer.innerText(), /confidence|evidence/i);
     assert.doesNotMatch(await drawer.innerText(), /webinar|1,500|qualified/i);
     await drawer.getByRole("tab", { name: "Activity" }).click();
     await drawer.getByText(/Stage 2/).first().waitFor();
@@ -169,7 +174,7 @@ async function main() {
     await page.getByRole("heading", { name: "Candidates" }).waitFor();
     await page.getByRole("cell", { name: "Fictional Admin Student" }).waitFor();
     assert.deepEqual(await page.locator(".bs-table thead th").allInnerTexts(), ["Student ID", "Candidate Name", "Stage Progress",
-      "Assessment Status", "Final Score /50", "Classification", "Tab Switches", "Full-Screen Exits", "View"]);
+      "Assessment Status", "Final Score /50", "Classification", "Quadrant", "Tab Switches", "Full-Screen Exits", "View"]);
     await page.getByRole("cell", { name: "Fictional Admin Student" }).waitFor();
     await page.getByLabel("Search candidates").fill("nobody by this name");
     await page.getByText("No candidates match.").waitFor();
@@ -205,7 +210,7 @@ async function main() {
     await page.getByRole("cell", { name: "admin.signed_in" }).first().waitFor();
     await page.getByRole("cell", { name: "code.revoked" }).first().waitFor();
     await nav("Reports & Analytics");
-    await page.getByRole("heading", { name: "Classification distribution" }).waitFor();
+    await page.getByRole("heading", { name: "Quadrant distribution" }).waitFor();
     const [download] = await Promise.all([page.waitForEvent("download"), click("Download export (JSON)")]);
     assert.match(download.suggestedFilename(), /^bfsi-pilot-export-\d{4}-\d{2}-\d{2}\.json$/);
     const exported = JSON.parse(require("node:fs").readFileSync(await download.path(), "utf8"));

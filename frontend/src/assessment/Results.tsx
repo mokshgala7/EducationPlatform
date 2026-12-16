@@ -73,7 +73,7 @@ export function Radar({ parameters, selected, select }: { parameters: Parameter[
       </svg>
       <figcaption aria-live="polite">
         {active
-          ? <><strong>{active.id.replace("P", "")} · {active.name}</strong> {active.score === null ? "Insufficient evidence" : `${active.score} / 10`}</>
+          ? <><strong>{active.id.replace("P", "")} · {active.name}</strong> {active.score === null ? "Not scored" : `${active.score} / 10`}</>
           : "Select a point or a row to see the parameter."}
       </figcaption>
     </figure>
@@ -113,8 +113,7 @@ export default function Results() {
         {data?.status === "awaiting_evaluation" && <p>You have completed all four stages. Your Stage 3 answers are now being evaluated. Once the evaluation is complete, we will email your results report to the email address you registered with. Your profile will also appear here.</p>}
         {data?.status === "unavailable" && <p>Results are temporarily unavailable. Try again later.</p>}
         {data?.status === "ready" && <>
-          <p>Each of the 20 competency parameters is scored independently out of 10. Scores are truncated to two decimal places.
-            A parameter marked “Insufficient evidence” could not be scored from your answers; it is not counted as zero.</p>
+          <p>Each of the 20 competency parameters is scored independently out of 10. Scores are truncated to two decimal places.</p>
           <Radar parameters={parameters} selected={selected} select={setSelected} />
           <table className="results-table">
             <caption>All parameter scores</caption>
@@ -123,9 +122,8 @@ export default function Results() {
               {parameters.map(p => (
                 <tr key={p.id} className={p.id === selected ? "selected" : ""}>
                   <td>{p.id.replace("P", "")}</td>
-                  <td><button type="button" className="link-button" onClick={() => setSelected(p.id)}>{p.name}</button>
-                    {p.limitedEvidence && <small> · limited evidence</small>}</td>
-                  <td>{p.score === null ? <span className="missing-score">Insufficient evidence</span> : p.score}</td>
+                  <td><button type="button" className="link-button" onClick={() => setSelected(p.id)}>{p.name}</button></td>
+                  <td>{p.score === null ? <span className="missing-score">Not scored</span> : p.score}</td>
                 </tr>
               ))}
             </tbody>

@@ -41,6 +41,14 @@ export interface AdminUserRow {
 // ------------------------------------------------------------------ Candidates
 export type StageState = "not_started" | "in_progress" | "submitted" | "evaluated" | "retry_approved";
 export type CandidateStatus = "completed" | "pending_evaluation" | "incomplete" | "retry_requested" | "registered";
+/** The professional class(es) with the highest category score: the candidate's classification. Ties list every class. */
+export function bestClasses(categories: { name: string; score: { display: string } | null }[]): { names: string[]; score: string } | null {
+  const scored = categories.filter(c => c.score);
+  if (!scored.length) return null;
+  const top = Math.max(...scored.map(c => Number(c.score!.display)));
+  const names = scored.filter(c => Number(c.score!.display) === top).map(c => c.name);
+  return { names, score: scored.find(c => c.name === names[0])!.score!.display };
+}
 export interface CandidateRow {
   studentId: string;
   /** Short display ID (BS-XXXXXXXX), also typed to confirm deletions. */
@@ -54,6 +62,8 @@ export interface CandidateRow {
   status: CandidateStatus;
   reportStatus: DashboardStatus;
   combined: string | null;
+  /** Best-matching professional class(es), e.g. "Go-Getter". */
+  topClass: string | null;
   quadrant: Quadrant | null;
   classification: ClassificationStatus | null;
   boundary: boolean;

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import {
-  evaluationLevels, sanitizeAnswerHtml, statusLabels,
+  bestClasses, evaluationLevels, sanitizeAnswerHtml, statusLabels,
   type EvaluationAttemptView, type EvaluationQueueItem, type FinalReport,
   type LevelEvaluationLine, type ParameterResult,
 } from "@bfsi/validation";
@@ -37,7 +37,7 @@ export function Loading({ error, children }: { error: string; children?: ReactNo
   return error ? <p role="alert">{error}</p> : <p>{children ?? "Loading…"}</p>;
 }
 
-const score = (value: { display: string } | null | undefined) => value ? value.display : "Insufficient evidence";
+const score = (value: { display: string } | null | undefined) => value ? value.display : "Not scored";
 
 function ParameterRow({ p }: { p: ParameterResult }) {
   const part = (stage: string) => {
@@ -46,12 +46,11 @@ function ParameterRow({ p }: { p: ParameterResult }) {
   };
   return (
     <tr>
-      <td>{p.id} · {p.name}{p.limitedEvidence && <span className="badge">Limited evidence</span>}</td>
+      <td>{p.id} · {p.name}</td>
       <td><strong>{score(p.score)}</strong></td>
       <td>{part("S2")}</td>
       <td>{part("S3")}</td>
       <td>{part("S4")}</td>
-      <td>{p.evidenceType}</td>
     </tr>
   );
 }
@@ -65,21 +64,20 @@ export function FullReport({ report: r }: { report: FinalReport }) {
           <p className="eyebrow">Final competency report · {r.configVersion}</p>
           <h1>{r.student.fullName}</h1>
           <p>{r.student.rollNumber}{r.student.college && <><br />{r.student.college}</>}<br />Generated {new Date(r.generatedAt).toLocaleString()}</p>
-          <section className="classification" aria-label="Classification">
-            <h2>{statusLabels[r.classification.status]}</h2>
-            {r.classification.indicativeQuadrant && r.classification.status !== r.classification.indicativeQuadrant &&
-              <p>Indicative quadrant (not assigned): {statusLabels[r.classification.indicativeQuadrant]}</p>}
+          <section className="classification" aria-label="Quadrant and classification">
+            <h2>Quadrant: {statusLabels[r.classification.status]}</h2>
+            <p><strong>Classification</strong> {bestClasses(r.categories) ? `${bestClasses(r.categories)!.names.join(" / ")} (${bestClasses(r.categories)!.score} / 10)` : "—"}</p>
             {r.classification.reasons.map(reason => <p key={reason}>{reason}</p>)}
             {r.classification.boundary && <>
-              <p><span className="badge">Boundary review</span> One or two answers could change this result.</p>
+              <p><span className="badge">Near a boundary</span> One or two answers could change this result.</p>
               <ul>{r.classification.boundaryReasons.map(x => <li key={x}>{x}</li>)}</ul>
             </>}
             <p><strong>Combined score</strong> {r.combined ? `${r.combined.display} / 50 · ${r.percentage!.display}%` : "Not available"}</p>
             <p className="disclaimer">{r.disclaimer}</p>
           </section>
-          <h2>Professional categories (out of 10)</h2>
+          <h2>Classification · 5 professional classes (out of 10)</h2>
           <table className="admin-table">
-            <thead><tr><th>Category</th><th>Score</th><th>Parameters and weights</th></tr></thead>
+            <thead><tr><th>Class</th><th>Score</th><th>Parameters and weights</th></tr></thead>
             <tbody>{r.categories.map(c => (
               <tr key={c.name}><td>{c.name}</td><td><strong>{score(c.score)}</strong></td>
                 <td>{Object.entries(c.weights).map(([p, w]) => `${p} ${w}%`).join(" · ")}</td></tr>
@@ -88,7 +86,7 @@ export function FullReport({ report: r }: { report: FinalReport }) {
           {r.strongestTendencies.length > 0 && <p><strong>Strongest professional tendencies</strong> {r.strongestTendencies.join(", ")}</p>}
           <h2>Competency parameters (out of 10)</h2>
           <table className="admin-table">
-            <thead><tr><th>Parameter</th><th>Score</th><th>Stage 2</th><th>Stage 3</th><th>Stage 4</th><th>Evidence</th></tr></thead>
+            <thead><tr><th>Parameter</th><th>Score</th><th>Stage 2</th><th>Stage 3</th><th>Stage 4</th></tr></thead>
             <tbody>{r.parameters.map(p => <ParameterRow key={p.id} p={p} />)}</tbody>
           </table>
           <h2>Overall personality (reported separately)</h2>
@@ -122,12 +120,7 @@ export function FullReport({ report: r }: { report: FinalReport }) {
               <ul>{r.behaviour.map(g => <li key={g.name}>{g.name} · {score(g.score10)} ({g.answered}/{g.questions})</li>)}</ul>
             </section>
           </div>
-          <h2>Assessment confidence</h2>
-          <p>Response Confidence Score {r.confidence.score ?? "unavailable"}{r.confidence.score !== null && " / 100"} · {r.confidence.band}</p>
-          {r.confidence.deductions.length > 0 && <p>Deductions: {r.confidence.deductions.map(d => `${d.check} (−${d.points})`).join(", ")}</p>}
           <p>Working-memory indicator (reported only): {score(r.workingMemory)}</p>
-          <h2>Evidence limitations</h2>
-          <ul>{r.evidenceLimitations.map(x => <li key={x}>{x}</li>)}</ul>
           <button className="print-btn stage4-no-print" onClick={() => window.print()}>Print report</button>
         </article>
       )}

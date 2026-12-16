@@ -5,7 +5,7 @@ import type {
   CandidateDetail, CandidatePage, CandidateQuery, CandidateRow, CandidateStatus, PortalDashboard, ProctoringCounts, SetId,
   Stage4ResponseRow, StageState,
 } from "@bfsi/validation";
-import { stage4Sections } from "@bfsi/validation";
+import { bestClasses, stage4Sections } from "@bfsi/validation";
 import { Student } from "../student";
 import { attempts, bankFor, cohortId, ExamError } from "../assessment/store";
 import { evidence } from "../assessment/domain";
@@ -83,6 +83,7 @@ async function loadRows(): Promise<Loaded> {
       studentId: id, displayId: displayId(id), fullName: s.fullName, email: reg?.email ?? null, city: reg?.city ?? null,
       registeredAt: s.createdAt ? new Date(s.createdAt).getTime() : null, prototype: s.prototypeSession === true,
       stages, status, reportStatus: state.status, combined: report?.combined?.display ?? null,
+      topClass: report ? bestClasses(report.categories)?.names.join(" / ") ?? null : null,
       quadrant: report?.classification.indicativeQuadrant ?? null, classification: report?.classification.status ?? null,
       boundary: report?.classification.boundary ?? false,
       tabSwitches: activity.get(id)?.tab ?? 0, fullscreenExits: activity.get(id)?.fullscreen ?? 0, retryPending: retry.has(id),
