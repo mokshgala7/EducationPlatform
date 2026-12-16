@@ -1,3 +1,4 @@
+import { useNoCopyPaste } from "./noCopyPaste";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { proctoringNoticeVersion, zeroCounts, type ProctoredStage, type ProctoringCounts, type ProctoringEventInput, type ProctoringStatus } from "@bfsi/validation";
 import { flushEvents, getStatus, hasPendingEvents, logEvent, onCounts, ProctoringError, proctoringRequest } from "./client";
@@ -71,6 +72,8 @@ export function useProctoring({ stage, attemptId, active, deadline }: ProctorOpt
   const requestingCamera = useRef(false);
   const enabled = !unavailable && status?.policy.enabled === true;
   const scope = attemptId ? `${stage}:${attemptId}` : null;
+  /** Right-click, copy, cut, paste and dragging are off while the stage is in progress. */
+  const copyNotice = useNoCopyPaste(!!active && !!attemptId);
 
   useEffect(() => onCounts((s, c) => {
     if (s === stage) setCountsOnly(prev => merge(prev, c));
@@ -376,6 +379,7 @@ export function useProctoring({ stage, attemptId, active, deadline }: ProctorOpt
 
   return {
     stage,
+    copyNotice,
     enabled,
     loading: !status && !unavailable,
     statusError,

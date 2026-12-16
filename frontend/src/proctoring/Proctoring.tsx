@@ -89,13 +89,16 @@ export function ProctoringMonitor({ proctor, placement = "header" }: { proctor: 
     if (proctor.warning && !d.open) d.showModal();
     if (!proctor.warning && d.open) d.close();
   }, [proctor.warning]);
-  if (!proctor.enabled) return null;
+  const copyNotice = proctor.copyNotice
+    ? <p className="copy-blocked-notice" role="status">{proctor.copyNotice}</p> : null;
+  if (!proctor.enabled) return copyNotice;
   const live = proctor.camera === "live";
   const message = !proctor.consent ? "Camera notice not accepted"
     : proctor.camera === "requesting" ? "Connecting camera…"
     : live ? "Camera on" : "Camera off";
   return (
     <>
+      {copyNotice}
       <aside className={`proctoring-monitor ${placement}` + (live ? " live" : " attention")} aria-label="Camera monitoring">
         <Preview stream={proctor.stream} label="Camera preview" />
         <div className="proctoring-state" role="status">

@@ -51,6 +51,7 @@ export function AssessmentStart() {
             <li>Timers are set by the server. They keep running if you refresh, lose your connection or leave the page, and each stage is submitted automatically when its time ends.</li>
             <li>Answers are saved automatically as you work. If you refresh or reconnect, you return to where you were.</li>
             <li>Work on your own, in one browser tab, without outside help.</li>
+            <li>Right-click, copy, cut and paste are turned off while a stage is in progress. Type your answers yourself.</li>
             <li>If a technical problem interrupts a stage, you can request another attempt from that stage's page. An administrator reviews each request.</li>
           </ul>
         </section>

@@ -138,6 +138,22 @@ async function main() {
     assert.ok(header.height <= 100, "the header keeps its height: " + header.height);
     await shot(page, "proctoring-exam.png");
 
+    // ---- right-click, copy, cut, paste and dragging are off during the stage
+    const blocked = await page.evaluate(() => {
+      const fire = (type, target = document.querySelector(".exam-panes")) => {
+        const event = type === "contextmenu" ? new MouseEvent(type, { bubbles: true, cancelable: true })
+          : type === "dragstart" ? new DragEvent(type, { bubbles: true, cancelable: true })
+          : new ClipboardEvent(type, { bubbles: true, cancelable: true });
+        target.dispatchEvent(event);
+        return event.defaultPrevented;
+      };
+      return ["contextmenu", "copy", "cut", "paste", "dragstart"].map((t) => fire(t));
+    });
+    assert.deepEqual(blocked, [true, true, true, true, true], "right-click, copy, cut, paste and drag are blocked");
+    await page.locator(".exam-panes").click({ button: "right" });
+    await page.getByRole("status").filter({ hasText: "Right-click is turned off during the assessment." }).waitFor();
+    assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector(".exam-panes")).userSelect), "none", "question text cannot be selected");
+
     // ---- tab switch: counted once, warning on return, duration recorded
     await leave();
     await new Promise((r) => setTimeout(r, 1200));
@@ -201,6 +217,11 @@ async function main() {
     await page.getByRole("dialog", { name: "Submit your test?" }).getByRole("button", { name: "Submit anyway" }).click();
     await page.getByRole("heading", { name: "Stage 2 submitted" }).waitFor();
     assert.equal(await page.locator(".proctoring-monitor").count(), 0, "monitor removed after submission");
+    assert.equal(await page.evaluate(() => {
+      const e = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+      document.body.dispatchEvent(e);
+      return e.defaultPrevented;
+    }), false, "right-click works again after submission");
     await until(() => page.evaluate(() => window.__streams.every((s) => s.getVideoTracks().every((t) => t.readyState === "ended"))), "camera released");
     // The camera feed never left the browser: every API request was JSON or a bodiless GET.
     assert.ok(sent.length > 0);
