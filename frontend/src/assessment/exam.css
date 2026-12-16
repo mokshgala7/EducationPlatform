@@ -974,3 +974,20 @@
 .rich-input li, .student-answer li { display: list-item; }
 .rich-input[contenteditable="false"] { background: #f7f7f7; color: #555; }
 .student-answer { white-space: pre-wrap; }
+
+/* Confirmation dialogs: matching, evenly spaced action buttons. */
+.exam-modal > div > p { margin: 14px 0 0; line-height: 1.5; }
+.exam-modal header button { min-height: 36px; padding: 4px 14px; font-size: .95rem; }
+.exam-modal > div > button {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-height: 44px; margin: 22px 12px 0 0; padding: 0 22px;
+  border-radius: 6px; font: inherit; font-size: 1rem; line-height: 1.2; cursor: pointer;
+}
+.exam-modal > div > button:not(.dark-btn) { border: 1px solid #999; background: #fff; color: #111; }
+.exam-modal > div > button:not(.dark-btn):hover { background: #f2f2f2; }
+@media (max-width: 480px) {
+  .exam-modal > div > button { width: 100%; margin-right: 0; }
+}
+.exam-modal > div > button.dark-btn { border: 1px solid #111; background: #111; color: #fff; font-weight: 600; }
+.exam-modal > div > button.dark-btn:hover { background: #333; }
+.exam-modal > div > button:disabled { opacity: .55; cursor: default; }
