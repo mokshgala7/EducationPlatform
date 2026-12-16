@@ -226,7 +226,7 @@ function ClassBadge({ row }: { row: Pick<CandidateRow, "reportStatus" | "boundar
   const q = quadrantMeta[row.reportStatus as Quadrant];
   if (q) return <span className={"bs-badge " + q.cls}>{q.symbol} {q.name}{row.boundary ? " · boundary" : ""}</span>;
   const text: Partial<Record<DashboardStatus, string>> = {
-    PROVISIONAL_LOW_CONFIDENCE: "—", NOT_CLASSIFIED_INSUFFICIENT: "Not classified",
+    NOT_CLASSIFIED_INSUFFICIENT: "Not classified",
     AWAITING_STAGE3_EVALUATION: "Awaiting Stage 3", IN_PROGRESS: "—",
   };
   return <span className={row.reportStatus === "IN_PROGRESS" ? "" : "bs-badge neutral"}>{text[row.reportStatus] ?? statusLabels[row.reportStatus]}</span>;
@@ -479,7 +479,7 @@ function ScoreProfile({ ctx, detail }: { ctx: Ctx; detail: CandidateDetail }) {
   );
   // All 20 parameters: the 19 that feed the categories plus Overall personality (P04), which is reported separately.
   const all = [...r.parameters, r.overallPersonality].sort((a, b) => a.id.localeCompare(b.id));
-  const parameters = all.map(p => ({ id: p.id, name: p.name, score: p.score?.display ?? null, limitedEvidence: p.limitedEvidence }));
+  const parameters = all.map(p => ({ id: p.id, name: p.name, score: p.score?.display ?? null }));
   return (
     <>
       <div className="bs-final">

@@ -94,7 +94,7 @@ export function parseStage4Bank(input: unknown): Stage4Bank {
         id: q.id, text: q.text, options: scaleOptions(raw.scale), measure: q.type,
         idealised: q.type === "Idealised responding", expected: q.expected,
         pair: q.pairWith ? { id: q.pairWith, opposite: q.relation === "opposite" } : undefined,
-        explanation: "Response-quality check. It affects only the assessment-confidence indicator.",
+        explanation: "Response-quality check. It is not scored.",
       })),
       raw.section_C.map(q => ({
         id: q.id, text: q.scenario, options: keyedOptions(q.options), measure: q.competency, parameter: q.parameter, explanation: q.explanation,

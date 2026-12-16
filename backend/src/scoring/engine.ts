@@ -234,10 +234,10 @@ export function combine(cfg: ScoringConfig, s2: Stage2Scores | null, s3: Stage3S
     const available = Object.entries(weights).filter(([p]) => byId[p].score !== null);
     const availableWeight = available.reduce((t, [, w]) => t + w, 0);
     for (const p of Object.keys(weights))
-      if (byId[p].missing.length) insufficient.push(`${name}: ${cfg.parameters[p].name} is missing ${byId[p].missing.map(s => "Stage " + s[1]).join(" and ")} evidence.`);
+      if (byId[p].missing.length) insufficient.push(`${name}: ${cfg.parameters[p].name} has no ${byId[p].missing.map(s => "Stage " + s[1]).join(" and ")} score.`);
     const score = availableWeight >= cfg.categories.minimumAvailableWeightPct
       ? sum(available.map(([p, w]) => byId[p].score!.mul(w))).div(availableWeight) : null;
-    if (score === null) insufficient.push(`${name} cannot be scored: less than ${cfg.categories.minimumAvailableWeightPct}% of its weight has evidence.`);
+    if (score === null) insufficient.push(`${name} cannot be scored: less than ${cfg.categories.minimumAvailableWeightPct}% of its weight could be scored.`);
     return { name, score, weights };
   });
   const combined = categories.every(c => c.score !== null) ? sum(categories.map(c => c.score!)) : null;
@@ -279,13 +279,12 @@ export interface Classification {
   boundaryReasons: string[];
   reasons: string[];
 }
-export function classify(cfg: ScoringConfig, combined: Combined, confidenceScore: number | null, extraInsufficient: string[] = []): Classification {
+export function classify(cfg: ScoringConfig, combined: Combined, extraInsufficient: string[] = []): Classification {
   const scores = combined.categories.map(c => c.score);
   const complete = scores.every((s): s is Q => s !== null);
   const indicativeQuadrant = complete ? quadrant(cfg, scores) : null;
   const boundaryReasons = complete ? boundary(cfg, scores, combined.categories.map(c => c.name)) : [];
-  // The quadrant is decided by the five category scores alone. Response confidence and evidence coverage are not used.
-  void confidenceScore;
+  // The quadrant is decided by the five category scores alone.
   // An attempt on a superseded or synthetic question bank cannot be scored at all, so it is never classified.
   if (extraInsufficient.length)
     return { status: "NOT_CLASSIFIED_INSUFFICIENT", indicativeQuadrant, boundaryReasons, reasons: extraInsufficient };

@@ -50,10 +50,6 @@ function s4Answers(max = true, extra = {}) {
   for (const [k, v] of Object.entries(extra)) if (v === null) delete a[k]; else a[k] = v;
   return a;
 }
-function rcs(answers) {
-  const flat = Object.fromEntries(Object.entries(answers).map(([id, optionId]) => [id, { optionId, activeMs: 2500 }]));
-  return stage4Report(bank.sections, flat, [{ startedAt: 0, endedAt: 300000 }, { startedAt: 300000, endedAt: 400000 }], raw.version).confidence.score;
-}
 function run(s, outcomes, lines, answers) {
   const r2 = E.stage2Scores(cfg, s, outcomes);
   const r3 = lines;
@@ -61,11 +57,10 @@ function run(s, outcomes, lines, answers) {
   const comb = E.combine(cfg, r2, r3, r4);
   const par = Object.fromEntries(comb.parameters.map(p => [p.id, p]));
   const cats = Object.fromEntries(comb.categories.map(c => [c.name, c.score]));
-  const conf = rcs(answers);
-  return { r2, r3, r4, comb, par, cats, conf, cls: E.classify(cfg, comb, conf) };
+  return { r2, r3, r4, comb, par, cats, cls: E.classify(cfg, comb) };
 }
 const fakeCombined = values => ({ categories: CATS.map((name, i) => ({ name, score: q(values[i]), weights: {} })), insufficient: [] });
-const cls = values => E.classify(cfg, fakeCombined(values), 100);
+const cls = values => E.classify(cfg, fakeCombined(values));
 const isTen = v => v !== null && v.eq(10);
 function prng(seed) {
   return () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -78,7 +73,7 @@ for (const s of SETS) {
     assert.equal(items(s).length, 50);
     assert.equal(items(s).reduce((t, [, it]) => t + it.marks, 0), 1500);
   });
-  check(`V-${String(n++).padStart(2, "0")}`, `Stage 2 Set ${s}: Σ parameter maxima (marks × weight) = 1,500, so no evidence is double counted`, () => {
+  check(`V-${String(n++).padStart(2, "0")}`, `Stage 2 Set ${s}: Σ parameter maxima (marks × weight) = 1,500, so no mark is double counted`, () => {
     const total = items(s).reduce((t, [, it]) => t.add(Object.values(it.weights).reduce((u, w) => u.add(q(it.marks).mul(w)), Q.of(0))), Q.of(0));
     assert.ok(total.eq(1500));
   });
@@ -260,7 +255,7 @@ check("V-40", "Contrast: conventional half-up rounding would contradict the deci
   assert.ok(bad > 0);
 });
 
-// ------------------------------------------------------------------ 5. incomplete and missing evidence (V-41 to V-52)
+// ------------------------------------------------------------------ 5. incomplete and missing answers (V-41 to V-52)
 const blankAt = (s, slots) => { const o = keyed(s); for (const slot of slots) o[slotId(s, slot)] = { answered: false, correct: false }; return o; };
 check("V-41", "Blank slots 029 and 030 → P06 Stage 2 component null; P06 falls back to Stage 4 alone (R3: now direct behavioural items)", () => {
   const r = run("B", blankAt("B", [29, 30]), s3("B", 4), s4Answers(true));
@@ -317,17 +312,15 @@ check("V-50", "Stage 3 not yet evaluated → P11 is Stage 2 only (below its 60% 
   assert.equal(r.par.P12.score, null);
   assert.equal(r.cls.status, "NOT_CLASSIFIED_INSUFFICIENT");
 });
-check("V-51", "RCS = 100 − 40 (attention) − 24 (idealised) − 10 (identical run) − 10 (extreme) = 16 → confidence is not used: classified ++ from the scores", () => {
+check("V-51", "Section B answers are unscored: careless Section B answers still give ++ from the scores", () => {
   const r = run("B", keyed("B"), s3("B", 4), s4Answers(true, { Q4: "2", Q5: "3", Q1: "5", Q2: "5", Q3: "5" }));
-  assert.equal(r.conf, 16);
   assert.equal(r.cls.status, "PLUS_PLUS");
 });
-check("V-52", "RCS floors at 0 (failed attention, idealised, inconsistent pairs, fast answering)", () => {
+check("V-52", "The Stage 4 profile has no response-quality score: only descriptive fields", () => {
   const answers = s4Answers(true, { Q4: "1", Q5: "5", Q1: "5", Q2: "5", Q3: "5" });
-  for (const b of cfg.stage4.items.B.filter(b => b.pairWith)) // make every consistency pair maximally inconsistent
-    answers[b.id] = b.relation === "same" ? String(6 - Number(answers[b.pairWith])) : answers[b.pairWith];
   const flat = Object.fromEntries(Object.entries(answers).map(([id, optionId]) => [id, { optionId, activeMs: 100 }]));
-  assert.equal(stage4Report(bank.sections, flat, [{ startedAt: 0, endedAt: 1000 }, { startedAt: 1000, endedAt: 2000 }]).confidence.score, 0);
+  const report = stage4Report(bank.sections, flat, [{ startedAt: 0, endedAt: 1000 }, { startedAt: 1000, endedAt: 2000 }]);
+  assert.deepEqual(Object.keys(report).sort(), ["answered", "bankVersion", "behaviour", "competencies", "judgement", "personality", "redFlags", "required"]);
 });
 
 // ------------------------------------------------------------------ 6. Stage 3 (V-53 to V-57)
@@ -465,7 +458,7 @@ check("V-71", "Stage weights changed from Revision 2 only for P09, P13, P18 and 
   assert.deepEqual(changed, ["P09", "P13", "P18", "P19"]);
   assert.ok(changed.every(p => cfg.stageWeights.changes[p]));
 });
-check("V-72", "All 252 questions are mapped: 150 Stage 2, 9 Stage 3 cases (45 criteria), 93 Stage 4 (B → confidence only)", () => {
+check("V-72", "All 252 questions are mapped: 150 Stage 2, 9 Stage 3 cases (45 criteria), 93 Stage 4 (B → unscored)", () => {
   assert.equal(Object.keys(cfg.stage2.items).length, 150);
   assert.equal(Object.keys(cfg.stage3.cases).length, 9);
   assert.ok(Object.values(cfg.stage3.cases).every(c => c.criteria.every(cr => ["P11", "P12"].includes(cr.parameter))));
@@ -500,12 +493,11 @@ check("V-77", "A Stage 4 attempt on a superseded or synthetic bank is not scored
   assert.equal(E.stage4Scores(cfg, "synthetic-demo", s4Answers(true)), null);
   const comb = E.combine(cfg, E.stage2Scores(cfg, "A", keyed("A")), s3("A", 4), null);
   // The report passes the unscorable bank as a reason; the candidate is then not classified.
-  assert.equal(E.classify(cfg, comb, 100, ["Stage 4 was completed on the synthetic demo questionnaire, which cannot be scored."]).status, "NOT_CLASSIFIED_INSUFFICIENT");
+  assert.equal(E.classify(cfg, comb, ["Stage 4 was completed on the synthetic demo questionnaire, which cannot be scored."]).status, "NOT_CLASSIFIED_INSUFFICIENT");
 });
-check("V-78", "Confidence never changes scores or the quadrant: identical categories and classification at RCS 90 and RCS 16", () => {
+check("V-78", "Section B answers never change scores or the quadrant: identical categories and quadrant", () => {
   const a = run("A", keyed("A"), s3("A", 3), s4Answers(true));
   const b = run("A", keyed("A"), s3("A", 3), s4Answers(true, { Q4: "2", Q5: "3", Q1: "5", Q2: "5", Q3: "5" }));
-  assert.deepEqual([a.conf, b.conf], [90, 16]);
   assert.deepEqual(a.comb.categories.map(c => c.score.toString()), b.comb.categories.map(c => c.score.toString()));
   assert.equal(a.cls.status, b.cls.status);
 });

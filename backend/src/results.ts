@@ -36,7 +36,7 @@ export function resultRoutes(directStageAccess = false) {
     // Explicit allow-list: nothing else from the report is copied into the student response.
     const parameters = [...report.parameters, report.overallPersonality]
       .sort((a, b) => a.id.localeCompare(b.id))
-      .map(p => ({ id: p.id, name: p.name, score: p.score?.display ?? null, limitedEvidence: p.limitedEvidence }));
+      .map(p => ({ id: p.id, name: p.name, score: p.score?.display ?? null }));
     res.json({ status: "ready", stages, generatedAt: report.generatedAt, parameters } satisfies StudentResults);
   });
   return router;

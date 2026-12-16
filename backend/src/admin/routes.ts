@@ -106,7 +106,7 @@ export function adminRoutes() {
     const query = z.object({
       q: z.string().max(100).optional(),
       status: z.enum(["all", "completed", "pending_evaluation", "incomplete", "retry_requested", "registered"]).optional(),
-      classification: z.enum(["all", "PLUS_PLUS", "PLUS_MINUS", "MINUS_PLUS", "MINUS_MINUS", "INSUFFICIENT", "LOW_CONFIDENCE", "BOUNDARY"]).optional(),
+      classification: z.enum(["all", "PLUS_PLUS", "PLUS_MINUS", "MINUS_PLUS", "MINUS_MINUS", "INSUFFICIENT", "BOUNDARY"]).optional(),
       from: z.string().max(10).optional(), to: z.string().max(10).optional(),
       page: z.number().int().min(1).max(10_000).optional(), pageSize: z.number().int().min(5).max(100).optional(),
     }).strict().safeParse(req.body ?? {});

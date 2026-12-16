@@ -118,9 +118,8 @@ test("Automatic final report after Stage 3 evaluation, admin evaluation interfac
   assert.ok(combined.eq(report.categories.reduce((s, c) => s.add(Q.of(c.score.exact)), Q.of(0))));
   assert.equal(report.percentage.display, combined.mul(2).truncate(2));
   assert.ok(["PLUS_PLUS", "PLUS_MINUS", "MINUS_PLUS", "MINUS_MINUS"].includes(report.classification.status));
-  assert.equal(report.confidence.band, "High");
   assert.match(report.disclaimer, /^Provisional prototype output\. Not an admission or employment decision/);
-  assert.ok(report.evidenceLimitations.some((l) => l.includes("not the HEXACO-60")));
+  assert.equal("confidence" in report || "evidenceLimitations" in report, false);
   assert.equal(typeof report.personalityDevelopmentCourse.recommended, "boolean");
   assert.equal(report.personalityDevelopmentCourse.recommended, Q.of(report.overallPersonality.score.exact).lt(7));
   assert.equal(JSON.stringify(report).includes("webinar"), false);
@@ -157,7 +156,7 @@ test("Automatic final report after Stage 3 evaluation, admin evaluation interfac
   await admin("/dashboard");
   assert.equal(await finalReports().countDocuments({ studentId: one.studentId }), 2);
 
-  // ---- student 2: blank Stage 2 → missing behavioural evidence → not classified, kept apart from the quadrants
+  // ---- student 2: blank Stage 2 → missing behavioural answers → not classified, kept apart from the quadrants
   const two = await stage1("Fictional Student Two");
   await stage2(two.key, "C", false);
   const written2 = await stage3(two.key, "A");

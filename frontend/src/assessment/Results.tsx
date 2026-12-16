@@ -14,7 +14,7 @@ function point(index: number, count: number, value: number) {
 }
 
 /**
- * Twenty-parameter radar chart. Each axis runs from 0 (centre) to 10 (edge). A parameter without enough evidence
+ * Twenty-parameter radar chart. Each axis runs from 0 (centre) to 10 (edge). A parameter that could not be scored
  * has no point: it is shown as missing, never as zero. Selecting a point or a row shows its name and score.
  */
 export function Radar({ parameters, selected, select }: { parameters: Parameter[]; selected?: string; select: (id: string) => void }) {

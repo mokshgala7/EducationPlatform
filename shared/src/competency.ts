@@ -13,14 +13,13 @@ export const quadrants = {
   MINUS_MINUS: { symbol: "−−", name: "Eliminated" },
 } as const;
 export type Quadrant = keyof typeof quadrants;
-export type ClassificationStatus = Quadrant | "PROVISIONAL_LOW_CONFIDENCE" | "NOT_CLASSIFIED_INSUFFICIENT";
+export type ClassificationStatus = Quadrant | "NOT_CLASSIFIED_INSUFFICIENT";
 export type DashboardStatus = ClassificationStatus | "AWAITING_STAGE3_EVALUATION" | "IN_PROGRESS";
 export const statusLabels: Record<DashboardStatus, string> = {
   PLUS_PLUS: "++ Must Want",
   PLUS_MINUS: "+− Keep",
   MINUS_PLUS: "−+ Conditional Keep",
   MINUS_MINUS: "−− Eliminated",
-  PROVISIONAL_LOW_CONFIDENCE: "Provisional",
   NOT_CLASSIFIED_INSUFFICIENT: "Not classified – too many unanswered questions",
   AWAITING_STAGE3_EVALUATION: "Awaiting Stage 3 evaluation",
   IN_PROGRESS: "Assessment in progress",
@@ -36,9 +35,7 @@ export interface ParameterResult {
   name: string;
   score: ScoreValue | null;
   components: StageComponent[];
-  evidenceType: string;
   status: string;
-  limitedEvidence: boolean;
   missing: string[];
 }
 export interface CategoryResult {
@@ -90,8 +87,6 @@ export interface FinalReport {
   strongestTendencies: string[];
   strengths: string[];
   developmentAreas: string[];
-  confidence: { score: number | null; band: string; deductions: { check: string; points: number }[]; unavailable: string[] };
-  evidenceLimitations: string[];
   personalityDevelopmentCourse: { recommended: boolean | null; reason: string; focusAreas: string[] };
   disclaimer: string;
 }
@@ -188,5 +183,5 @@ export interface StudentResults {
   status: "ready" | "awaiting_evaluation" | "in_progress" | "unavailable";
   stages: { stage2: boolean; stage3: boolean; stage4: boolean };
   generatedAt?: number;
-  parameters?: { id: string; name: string; score: string | null; limitedEvidence: boolean }[];
+  parameters?: { id: string; name: string; score: string | null }[];
 }

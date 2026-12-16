@@ -232,10 +232,10 @@ test("Registration, access codes, testing aids, student results and pilot export
   assert.equal(correct.http, 200);
   const stored = await store.attempts().findOne({ _id: id2 });
   const bank = await store.bankFor(stored.bankVersion, stored.setId);
-  const { evidence } = require("../backend/dist/assessment/domain");
-  assert.equal(evidence(stored, bank).details.filter((d) => d.status === "correct").length, 50, "all-correct fill");
+  const { itemResults } = require("../backend/dist/assessment/domain");
+  assert.equal(itemResults(stored, bank).details.filter((d) => d.status === "correct").length, 50, "all-correct fill");
   const partial = await send(key, "/stage2/exam/" + id2, "PATCH", { action: "autofill", mode: "partial", revision: correct.attempt.revision }, undefined, asTester);
-  const half = evidence(await store.attempts().findOne({ _id: id2 }), bank).details.filter((d) => d.status === "correct").length;
+  const half = itemResults(await store.attempts().findOne({ _id: id2 }), bank).details.filter((d) => d.status === "correct").length;
   assert.ok(half >= 24 && half <= 26, "partial fill is about half correct, got " + half);
   const blank = await send(key, "/stage2/exam/" + id2, "PATCH", { action: "autofill", mode: "blank", revision: partial.attempt.revision }, undefined, asTester);
   assert.equal(Object.values(blank.attempt.responses).filter((r) => r.answer).length, 0, "unanswered fill");

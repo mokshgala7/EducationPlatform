@@ -15,7 +15,7 @@ import { retryGrant, useRetryGrant } from "../retries";
 /**
  * Testing aid. "sample" gives valid mid-range Likert responses (personality items have no correct answers) and
  * rotates the scenario options; "high" and "low" choose the highest- or lowest-rated scenario and behaviour options.
- * Response-quality items receive consistent answers so the confidence checks can be exercised.
+ * Response-quality items receive consistent answers consistent with the paired statements.
  */
 function sampleOption(q: BankQuestion, index: number, mode: "sample" | "high" | "low" | "random", chosen: Record<string, string>) {
   if (mode === "random") return pick(q.options).id;

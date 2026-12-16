@@ -144,7 +144,7 @@ test("Admin portal: sign-in, roles, candidates, retries, deletion and audit", { 
   dash = await call("/admin/portal/dashboard", {}, owner);
   assert.equal(dash.metrics.classified, 1);
   assert.equal(dash.metrics.pendingStage3, 0);
-  assert.equal(Object.values(dash.quadrants).reduce((a, b) => a + b, 0) + dash.queues.lowConfidence + dash.queues.insufficient, 1);
+  assert.equal(Object.values(dash.quadrants).reduce((a, b) => a + b, 0) + dash.queues.insufficient, 1);
   const page = await call("/admin/candidates", { status: "completed" }, evaluator);
   assert.equal(page.total, 1);
   const row = page.rows[0];

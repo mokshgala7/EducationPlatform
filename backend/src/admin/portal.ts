@@ -8,7 +8,7 @@ import type {
 import { bestClasses, stage4Sections } from "@bfsi/validation";
 import { Student } from "../student";
 import { attempts, bankFor, cohortId, ExamError } from "../assessment/store";
-import { evidence } from "../assessment/domain";
+import { itemResults } from "../assessment/domain";
 import { written } from "../stage3/store";
 import { stage4Attempts, type Stage4Attempt } from "../stage4/store";
 import type { Attempt } from "../assessment/domain";
@@ -100,8 +100,7 @@ function matches(row: CandidateRow, query: CandidateQuery) {
   const c = query.classification;
   if (c && c !== "all") {
     if (c === "INSUFFICIENT" ? row.reportStatus !== "NOT_CLASSIFIED_INSUFFICIENT"
-      : c === "LOW_CONFIDENCE" ? row.reportStatus !== "PROVISIONAL_LOW_CONFIDENCE"
-        : c === "BOUNDARY" ? !row.boundary : row.reportStatus !== c) return false;
+      : c === "BOUNDARY" ? !row.boundary : row.reportStatus !== c) return false;
   }
   const day = (value?: string) => value && /^\d{4}-\d{2}-\d{2}$/.test(value) ? Date.parse(value + "T00:00:00+05:30") : null;
   const from = day(query.from), to = day(query.to);
@@ -130,7 +129,6 @@ export async function portalDashboard(): Promise<PortalDashboard> {
     },
     quadrants,
     queues: {
-      lowConfidence: rows.filter(r => r.reportStatus === "PROVISIONAL_LOW_CONFIDENCE").length,
       insufficient: rows.filter(r => r.reportStatus === "NOT_CLASSIFIED_INSUFFICIENT").length,
       awaitingEvaluation: rows.filter(r => r.reportStatus === "AWAITING_STAGE3_EVALUATION").length,
       incomplete: rows.filter(r => r.status === "incomplete").length,
@@ -159,7 +157,7 @@ export async function candidateDetail(studentId: string): Promise<CandidateDetai
   const row = rows.find(r => r.studentId === studentId)!;
   const [a2, a3, a4] = await Promise.all([currentAttempt(studentId, 2), currentAttempt(studentId, 3), currentAttempt(studentId, 4)]);
   const s2 = a2 as Attempt | null;
-  const stage2 = s2 ? evidence(s2, await bankFor(s2.bankVersion, s2.setId)) : null;
+  const stage2 = s2 ? itemResults(s2, await bankFor(s2.bankVersion, s2.setId)) : null;
   const stage3 = a3 && (a3 as { submittedAt?: number }).submittedAt ? await evaluationView(a3._id) : null;
   const s4 = a4 as Stage4Attempt | null;
   const stage4: Stage4ResponseRow[] = s4 ? s4.bank.flatMap((questions, i) => questions.map(q => ({

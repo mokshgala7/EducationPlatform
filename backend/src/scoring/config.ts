@@ -25,7 +25,7 @@ const component = z.object({
 const schema = z.object({
   meta: z.object({ configVersion: z.string() }).passthrough(),
   parameters: z.record(z.object({
-    name: z.string(), evidenceType: z.string(), status: z.string(), limitedEvidence: z.boolean(),
+    name: z.string(), status: z.string(),
   }).passthrough()),
   stage2: z.object({
     bankVersion: z.string(),

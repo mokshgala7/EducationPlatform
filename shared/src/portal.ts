@@ -1,7 +1,7 @@
 import type { SetId } from "./assessment";
 import type { ClassificationStatus, DashboardStatus, EvaluationAttemptView, FinalReport, Quadrant } from "./competency";
 import type { AdminProctoring, ProctoringCounts } from "./proctoring";
-import type { Stage2Evidence } from "./assessment";
+import type { Stage2Responses } from "./assessment";
 
 // ------------------------------------------------------------------ Administrators and roles
 export const adminRoles = ["super_admin", "admin", "evaluator"] as const;
@@ -74,7 +74,7 @@ export interface CandidateRow {
 export interface CandidateQuery {
   q?: string;
   status?: "all" | CandidateStatus;
-  classification?: "all" | "PLUS_PLUS" | "PLUS_MINUS" | "MINUS_PLUS" | "MINUS_MINUS" | "INSUFFICIENT" | "LOW_CONFIDENCE" | "BOUNDARY";
+  classification?: "all" | "PLUS_PLUS" | "PLUS_MINUS" | "MINUS_PLUS" | "MINUS_MINUS" | "INSUFFICIENT" | "BOUNDARY";
   from?: string;
   to?: string;
   page?: number;
@@ -90,7 +90,7 @@ export interface PortalDashboard {
   configVersion: string;
   metrics: { registered: number; classified: number; pendingStage3: number; pendingRetries: number };
   quadrants: Record<"PLUS_PLUS" | "PLUS_MINUS" | "MINUS_PLUS" | "MINUS_MINUS", number>;
-  queues: { lowConfidence: number; insufficient: number; awaitingEvaluation: number; incomplete: number; boundary: number };
+  queues: { insufficient: number; awaitingEvaluation: number; incomplete: number; boundary: number };
   progress: { stage1: number; stage2: number; stage3: number; stage4: number; total: number };
   recent: CandidateRow[];
 }
@@ -158,7 +158,7 @@ export interface CandidateDetail {
   registration: Record<string, string | number | null>;
   sets: { stage2: SetId | null; stage3: SetId | null };
   attempts: { stage: 2 | 3 | 4; attemptId: string; startedAt: number | null; submittedAt: number | null; status: string }[];
-  stage2: Stage2Evidence | null;
+  stage2: Stage2Responses | null;
   stage3: EvaluationAttemptView | null;
   stage4: Stage4ResponseRow[];
   report: FinalReport | null;

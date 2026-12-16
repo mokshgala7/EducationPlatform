@@ -39,9 +39,10 @@ export interface Detail {
   marks: number;
   status: "correct" | "incorrect" | "unanswered";
 }
-/** Stored Stage 2 response evidence. The legacy 1,500-mark total and qualification are no longer produced. */
-export interface Stage2Evidence {
-  version: "stage2-evidence-r3";
+/** Stored Stage 2 item results. The legacy 1,500-mark total and qualification are no longer produced. */
+export interface Stage2Responses {
+  /** Format version, e.g. "stage2-responses-r3". */
+  version: string;
   answered: number;
   details: Detail[];
 }

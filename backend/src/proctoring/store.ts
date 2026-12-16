@@ -201,7 +201,7 @@ export async function adminProctoring(studentId: string): Promise<AdminProctorin
   };
 }
 
-/** Authorised deletion of a student's activity logs, with an audit entry. Consent records are kept as evidence of notice. */
+/** Authorised deletion of a student's activity logs, with an audit entry. Consent records are kept as a record of the notice. */
 export async function deleteProctoring(studentId: string, actorKey: string) {
   await initProctoring();
   if (!(await Student.exists({ _id: studentId }).catch(() => null))) throw new ExamError(404, "Student unavailable.");

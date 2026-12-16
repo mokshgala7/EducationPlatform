@@ -160,7 +160,7 @@ async function main() {
     await page.getByRole("heading", { name: "Start the assessment?" }).waitFor();
     await click("Start assessment");
     await page.locator(".exam-panes").waitFor();
-    // The question set is confidential: no set letter on screen, in image addresses or in browser storage.
+    // The question set is hidden: no set letter on screen, in image addresses or in browser storage.
     const setLeak = () => page.evaluate(() => {
       const text = document.body.innerText;
       const images = [...document.images].map((i) => i.src).join(" ");
@@ -388,7 +388,7 @@ async function main() {
       await page.reload();
     }
     await page.getByRole("heading", { name: "Stage 2 submitted" }).waitFor();
-    assert.equal(await page.getByRole("heading", { name: "Stage 2 competency evidence" }).count(), 0);
+    assert.equal(await page.getByRole("heading", { name: "Stage 2 competency results" }).count(), 0);
     assert.equal(await page.getByRole("button", { name: /Developer review/ }).count(), 0, "no developer review");
     assert.equal(await page.getByText(/1,500|1500|qualif|rank/i).count(), 0);
     await page.getByRole("button", { name: /Request another attempt/ }).waitFor();

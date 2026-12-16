@@ -23,7 +23,7 @@ test("Legacy Stage 2 qualification, ranking and the 1,500-mark total are removed
   assert.equal(domain.initialQualification, undefined);
   assert.equal(domain.ranks, undefined);
   assert.equal(domain.score, undefined);
-  assert.equal(typeof domain.evidence, "function");
+  assert.equal(typeof domain.itemResults, "function");
 });
 for (const set of ["A", "B", "C"])
   test(
@@ -43,7 +43,7 @@ for (const set of ["A", "B", "C"])
       assert.equal(qs.find((q) => q.id === a.order[34]).memory, "number");
       assert.equal(qs.find((q) => q.id === a.order[45]).memory, "word");
       assert.equal(new Set(a.order).size, 50);
-      assert.equal(domain.evidence(a, qs).answered, 0);
+      assert.equal(domain.itemResults(a, qs).answered, 0);
       if (cfg) assert.ok(Object.values(competencies(set, a, qs).parameters).every((v) => v === null || v.isZero()));
       for (const q of qs) {
         a.responses[q.id] = {
@@ -77,7 +77,7 @@ for (const set of ["A", "B", "C"])
               );
         }
       }
-      const result = domain.evidence(a, qs);
+      const result = domain.itemResults(a, qs);
       assert.equal(result.answered, 50);
       assert.ok(result.details.every((d) => d.status === "correct"));
       assert.equal(result.details.reduce((s, d) => s + d.marks, 0), 1500);
@@ -95,7 +95,7 @@ for (const set of ["A", "B", "C"])
       if (cfg) assert.ok(allTen(competencies(set, a, qs)));
       a.responses[a.order[34]].answer = "12345";
       a.responses[a.order[45]].answer = "latern";
-      assert.equal(domain.evidence(a, qs).details.filter((d) => d.status === "incorrect").length, 2);
+      assert.equal(domain.itemResults(a, qs).details.filter((d) => d.status === "incorrect").length, 2);
       if (cfg) {
         const wrongMemory = competencies(set, a, qs);
         assert.ok(wrongMemory.workingMemory.isZero());

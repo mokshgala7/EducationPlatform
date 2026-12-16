@@ -32,13 +32,6 @@ export interface Stage4Report {
   required: number;
   answered: number;
   personality: Stage4Score[];
-  confidence: {
-    answered: number;
-    score: number | null;
-    band: string;
-    deductions: { check: string; points: number }[];
-    unavailable: string[];
-  };
   judgement: Stage4Score;
   competencies: Stage4Score[];
   redFlags: number;

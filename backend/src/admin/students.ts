@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { blankResponse, countWords, type AdminStudentRecord, type FinalReport } from "@bfsi/validation";
 import { Student } from "../student";
 import { attempts, bankFor, cohortId, ExamError } from "../assessment/store";
-import { evidence } from "../assessment/domain";
+import { itemResults } from "../assessment/domain";
 import { written } from "../stage3/store";
 import { stage4Attempts, type Stage4Attempt } from "../stage4/store";
 import { refreshFinalReport } from "../scoring/report";
@@ -120,7 +120,7 @@ export async function pilotExport() {
     if (report) reports.push(report);
     if (s2) {
       const qs = await bankFor(s2.bankVersion, s2.setId);
-      const details = s2.status === "submitted" && s2.result ? s2.result.details : evidence(s2, qs).details;
+      const details = s2.status === "submitted" && s2.result ? s2.result.details : itemResults(s2, qs).details;
       details.forEach((d, position) => {
         const q = qs.find(x => x.id === d.item.id);
         stage2Items.push({ pid: p, set: s2.setId, itemId: d.item.id, position: position + 1, category: d.item.category,
@@ -171,7 +171,6 @@ export async function pilotExport() {
       status: report?.classification.status ?? null,
       indicativeQuadrant: report?.classification.indicativeQuadrant ?? null,
       boundary: report?.classification.boundary ?? null,
-      confidence: report ? { score: report.confidence.score, band: report.confidence.band } : null,
       traits: report ? Object.fromEntries(report.traits.map(t => [t.code, t.mean ? Number(t.mean.display) : null])) : null,
     });
   }
@@ -226,7 +225,6 @@ export async function pilotExport() {
       combined: distribution(numbers(r => r.combined as number | null)),
       classification: statusCounts,
       boundaryCases: rows.filter(r => r.boundary).length,
-      confidence: distribution(numbers(r => (r.confidence as { score: number | null } | null)?.score)),
       stage3Evaluation: {
         markedCases: stage3Marks.length,
         evaluators: new Set(stage3Marks.map(m => m.evaluatorKey).filter(Boolean)).size,

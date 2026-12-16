@@ -52,7 +52,7 @@ function transport() {
 
 const escape = (s: string) => s.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
-type Row = { id: string; name: string; score: string | null; limitedEvidence: boolean };
+type Row = { id: string; name: string; score: string | null };
 /** Three highest and three lowest scored parameters, from the scores the student sees. */
 function highlights(rows: Row[]) {
   const scored = rows.filter(r => r.score !== null).sort((a, b) => Number(b.score) - Number(a.score));
@@ -81,7 +81,7 @@ ${pct < 100 ? `<td width="${100 - pct}%" style="height:14px;line-height:14px;fon
 
 export function message(name: string, all: Row[], course: CourseNotice = { required: false, focusAreas: [] }) {
   const link = siteUrl() + "/results";
-  // Only scored competencies are listed; nothing about evidence or missing scores is mentioned.
+  // Only scored competencies are listed.
   const rows = all.filter(r => r.score !== null);
   const { top, low } = highlights(rows);
   const list = (items: Row[]) => items.map(r => `${r.name} (${r.score})`).join(", ");
@@ -127,7 +127,7 @@ export async function sendResultsEmail(studentId: string, force = false): Promis
   const report = state.report;
   const rows: Row[] = [...report.parameters, report.overallPersonality]
     .sort((a, b) => a.id.localeCompare(b.id))
-    .map(p => ({ id: p.id, name: p.name, score: p.score?.display ?? null, limitedEvidence: p.limitedEvidence }));
+    .map(p => ({ id: p.id, name: p.name, score: p.score?.display ?? null }));
   // Keyed on what the student sees: re-saving identical marks does not email again; changed scores do.
   const reportKey = createHash("sha256").update(JSON.stringify(rows)).digest("hex");
   const student = await Student.findById(studentId, "fullName registration.email").lean();

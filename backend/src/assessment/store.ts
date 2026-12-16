@@ -9,7 +9,7 @@ import {
   bankVersion,
   duration,
   optionId,
-  evidence,
+  itemResults,
   sequence,
   shuffle,
   types,
@@ -279,7 +279,7 @@ export async function finalise(a: Attempt, manual = false) {
   await mongoose.connection.transaction(async (session) => {
     const current = await attempts().findOne({ _id: a._id }, { session });
     if (!current || current.status === "submitted") return;
-    const result = evidence(current, qs);
+    const result = itemResults(current, qs);
     const update = {
       status: "submitted" as const,
       submittedAt: Math.min(current.expiresAt, Date.now()),

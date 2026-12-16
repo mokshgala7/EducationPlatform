@@ -44,7 +44,7 @@ export function Report({ view }: { view: ExamView }) {
   return (
     <article className="report">
       <p className="eyebrow">Stage 2{a.setId ? " · Set " + a.setId : ""}</p>
-      <h1>Stage 2 competency evidence</h1>
+      <h1>Stage 2 competency results</h1>
       <p>
         {view.student.fullName} · {view.student.rollNumber}
         <br />

@@ -8,7 +8,7 @@ import {
   type Memory,
   type ResponseState,
   type SetId,
-  type Stage2Evidence,
+  type Stage2Responses,
 } from "@bfsi/validation";
 export const bankVersion = "r003-recall-v1";
 import { STAGE_2_DURATION_SECONDS } from "@bfsi/validation";
@@ -57,8 +57,8 @@ export interface Attempt {
   index: number;
   revision: number;
   status: "in_progress" | "submitted";
-  /** Response evidence (Revision 3). Older attempts may also hold a legacy total and qualification, preserved untouched. */
-  result?: Stage2Evidence;
+  /** Item results (Revision 3). Older attempts may also hold a legacy total and qualification, preserved untouched. */
+  result?: Stage2Responses;
 }
 export const schedule = {
   number: { expose: 5, recall: 34 },
@@ -168,8 +168,8 @@ function matches(q: Question, a: Attempt, value: string) {
         ? currency(value) === currency(key)
         : value === key);
 }
-/** Per-item response evidence. No total is produced: competency scores come from the unified framework. */
-export function evidence(a: Attempt, qs: Question[]): Stage2Evidence {
+/** Per-item results. No total is produced: competency scores come from the unified framework. */
+export function itemResults(a: Attempt, qs: Question[]): Stage2Responses {
   const details: Detail[] = a.order.map((id) => {
     const q = qs.find((x) => x.id === id)!;
     const value = (a.responses[id] ?? blankResponse()).answer.trim();
@@ -186,7 +186,7 @@ export function evidence(a: Attempt, qs: Question[]): Stage2Evidence {
     };
   });
   return {
-    version: "stage2-evidence-r3",
+    version: "stage2-responses-r3",
     answered: details.filter((d) => d.status !== "unanswered").length,
     details,
   };

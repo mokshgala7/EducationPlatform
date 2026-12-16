@@ -9,7 +9,6 @@ import { attempts, bankFor, cohortId, ExamError } from "../assessment/store";
 import { outcomes, type Attempt } from "../assessment/domain";
 import { written, type WrittenAttempt } from "../stage3/store";
 import { stage4Attempts, type Stage4Attempt } from "../stage4/store";
-import { stage4Report } from "../stage4/scoring";
 import { scoringConfig, type ScoringConfig } from "./config";
 import { classify, combine, stage2Scores, stage3Case, stage4Scores, type Stage3CaseResult, type Stage3Scores } from "./engine";
 import { Q, ZERO, display, sum } from "./rational";
@@ -105,7 +104,7 @@ function progress({ stage2, stage3, stage4 }: Inputs) {
   };
 }
 /** Bump when the report rules change, so stored reports are rebuilt. */
-const REPORT_RULES = "quadrant-from-scores-only-v1";
+const REPORT_RULES = "quadrant-from-scores-only-v2";
 const fingerprint = (cfg: ScoringConfig, { stage2, stage3, stage4 }: Inputs) => JSON.stringify([
   cfg.meta.configVersion, REPORT_RULES, stage2?._id, stage2?.submittedAt, stage3?._id, stage3?.evaluation?.evaluatedAt, stage4?._id, stage4?.submittedAt,
 ]);
@@ -117,21 +116,18 @@ async function buildReport(cfg: ScoringConfig, student: { _id: unknown; fullName
   const s2 = stage2 ? await stage2For(cfg, stage2) : null;
   const s3 = stage3 ? stage3For(cfg, stage3) : null;
   const s4 = stage4 && stage4.bankVersion ? stage4Scores(cfg, stage4.bankVersion, stage4Answers(stage4)) : null;
-  const profile = stage4 ? stage4Report(stage4.bank, stage4.answers, stage4.timing, stage4.bankVersion ?? "superseded-hexaco-60") : null;
   const combined = combine(cfg, s2, s3, s4);
   const extra: string[] = [];
   if (stage2 && !s2) extra.push("Stage 2 was completed on a question bank that this configuration does not score.");
   if (stage4 && !s4) extra.push(stage4.bankVersion === "synthetic-demo"
     ? "Stage 4 was completed on the synthetic demo questionnaire, which cannot be scored."
     : "Stage 4 was completed on the superseded HEXACO-60 bank, which Revision 3 does not score.");
-  const confidenceScore = profile?.confidence.score ?? null;
-  const classification = classify(cfg, combined, confidenceScore, extra);
+  const classification = classify(cfg, combined, extra);
 
   const parameters: ParameterResult[] = combined.parameters.map(p => ({
     id: p.id, name: cfg.parameters[p.id].name, score: display(p.score),
     components: p.components.map(c => ({ stage: c.stage, weight: c.weight, score: display(c.score) })),
-    evidenceType: cfg.parameters[p.id].evidenceType, status: cfg.parameters[p.id].status,
-    limitedEvidence: cfg.parameters[p.id].limitedEvidence, missing: p.missing,
+    status: cfg.parameters[p.id].status, missing: p.missing,
   }));
   const byId = Object.fromEntries(combined.parameters.map(p => [p.id, p]));
   const categories: CategoryResult[] = combined.categories.map(c => ({ name: c.name, score: display(c.score), weights: c.weights }));
@@ -156,18 +152,6 @@ async function buildReport(cfg: ScoringConfig, student: { _id: unknown; fullName
   for (const t of s4?.traits ?? [])
     if (["H", "C", "A"].includes(t.code) && t.score10?.lt(7)) focus.push(`${t.name} (personality component of overall personality)`);
   if (s2?.overallPersonality?.lt(7)) focus.push("Workplace judgement scenarios (Stage 2 component of overall personality)");
-
-  const limitations = [
-    ...combined.parameters.filter(p => cfg.parameters[p.id].limitedEvidence)
-      .map(p => `${cfg.parameters[p.id].name}: ${cfg.parameters[p.id].status.toLowerCase()} (${cfg.parameters[p.id].evidenceType.toLowerCase()} evidence).`),
-    "Openness to experience and agreeableness are personality-based (IPIP trait) scores, not observed behaviour.",
-    "The 60 personality statements are a customised selection from the public-domain IPIP–HEXACO scales. They are not the HEXACO-60 and have not been validated as a short form.",
-    "Stage 3 scores depend on a single human evaluator's judgement.",
-  ];
-  if (stage2?.showAnswers) limitations.push("Stage 2 was taken in prototype demonstration mode with answers visible.");
-  if (s3?.legacy) limitations.push("Stage 3 was evaluated with typed criterion marks before the level-based rubric was introduced.");
-  for (const p of combined.parameters) if (p.missing.length) limitations.push(`${cfg.parameters[p.id].name}: no ${p.missing.map(s => "Stage " + s[1]).join(" or ")} evidence available.`);
-  if (profile && profile.answered < profile.required) limitations.push(`Stage 4: ${profile.required - profile.answered} of ${profile.required} questions unanswered.`);
 
   const total = combined.combined;
   return {
@@ -195,10 +179,6 @@ async function buildReport(cfg: ScoringConfig, student: { _id: unknown; fullName
     strongestTendencies: strongest,
     strengths,
     developmentAreas: development,
-    confidence: profile
-      ? { score: profile.confidence.score, band: profile.confidence.band, deductions: profile.confidence.deductions, unavailable: profile.confidence.unavailable }
-      : { score: null, band: "Unavailable", deductions: [], unavailable: ["Stage 4 not submitted"] },
-    evidenceLimitations: [...new Set(limitations)],
     personalityDevelopmentCourse: p04 === null
       ? { recommended: null, reason: "Overall personality could not be scored.", focusAreas: [] }
       : p04.lt(7)
@@ -248,7 +228,7 @@ export async function dashboard(): Promise<Dashboard> {
     ...(await stage4Attempts().distinct("studentId", { studentId: { $exists: true } })).map(String),
   ]);
   const students = await Student.find({ _id: { $in: [...ids].filter(id => mongoose.isValidObjectId(id)) } }, "fullName rollNumber").lean();
-  const counts = Object.fromEntries((["PLUS_PLUS", "PLUS_MINUS", "MINUS_PLUS", "MINUS_MINUS", "PROVISIONAL_LOW_CONFIDENCE",
+  const counts = Object.fromEntries((["PLUS_PLUS", "PLUS_MINUS", "MINUS_PLUS", "MINUS_MINUS",
     "NOT_CLASSIFIED_INSUFFICIENT", "AWAITING_STAGE3_EVALUATION", "IN_PROGRESS"] as DashboardStatus[]).map(s => [s, 0])) as Dashboard["counts"];
   const rows: DashboardStudent[] = [];
   for (const student of students) {

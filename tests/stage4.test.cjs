@@ -58,13 +58,11 @@ test("Stage 4 descriptive reports handle complete, reverse-scored and missing re
   assert.equal(report.redFlags, 1);
   assert.equal(report.judgement.score, 42);
   assert.equal(report.personality.find(s => s.name === bank[0][0].measure).score, null);
-  assert.ok(report.confidence.unavailable.some(s => s.includes("Q4")));
-  assert.ok(!report.confidence.deductions.some(s => s.check.includes("Q4")));
-  assert.equal(stage4Report(bank, {}, []).confidence.score, null);
+  assert.equal(stage4Report(bank, {}, []).answered, 0);
 });
 
 const bankPath = process.env.TEST_STAGE4_BANK || "backend/private/stage4-bank-r3.json";
-test("Revision 3 bank: IPIP–HEXACO keys, re-mapped consistency pairs and exact response-confidence rules", { skip: !existsSync(bankPath) }, () => {
+test("Revision 3 bank: IPIP–HEXACO keys, re-mapped consistency pairs and response-quality consistency pairs", { skip: !existsSync(bankPath) }, () => {
   const raw = JSON.parse(readFileSync(bankPath, "utf8"));
   const parsed = parseStage4Bank(raw);
   assert.match(parsed.version, /^stage4-r3-/);
@@ -76,16 +74,6 @@ test("Revision 3 bank: IPIP–HEXACO keys, re-mapped consistency pairs and exact
   assert.deepEqual(bank[1].filter(q => q.pair).map(q => [text(q.pair.id), q.pair.opposite]), [
     ["Make plans and stick to them.", false], ["Keep in the background.", true], ["Am usually a patient person.", true],
   ]);
-  const values = Object.fromEntries(bank.slice(0, 2).flat().map(q => [q.id, { optionId: "5", activeMs: 1999 }]));
-  values.Q2.optionId = "4";
-  values.Q8.optionId = "3";
-  const result = stage4Report(bank, values, [{ startedAt: 0, endedAt: 100000 }, { startedAt: 100000, endedAt: 239999 }]);
-  assert.equal(result.confidence.score, 0);
-  // Q1 −8, Q2 −4, Q3 −8, Q4 passes (Strongly agree is on the agree side), Q5 −20, Q7 opposite pair (5 vs 5) −10,
-  // Q8 (3 vs 5) −4, run −20, extreme −10, median −10, fast −10
-  assert.deepEqual(result.confidence.deductions.map(x => x.points), [8, 4, 8, 20, 10, 4, 20, 10, 10, 10]);
-  assert.deepEqual(result.confidence.deductions.filter(x => x.check.startsWith("Attention")).map(x => x.check), ["Attention check Q5"]);
-  assert.deepEqual(result.confidence.unavailable, []);
   const broken = structuredClone(raw);
   broken.section_A[0].reverse = !broken.section_A[0].reverse;
   assert.throws(() => parseStage4Bank(broken));
@@ -98,5 +86,5 @@ test("Legacy webinar eligibility is removed: Stage 4 produces a descriptive prof
   assert.equal(existsSync("backend/dist/stage4/webinar.js") && existsSync("backend/src/stage4/webinar.ts"), false);
   assert.equal(existsSync("backend/src/stage4/webinarConfig.ts"), false);
   const report = stage4Report(stage4Bank(false).sections, {}, []);
-  assert.deepEqual(Object.keys(report).sort(), ["answered", "bankVersion", "behaviour", "competencies", "confidence", "judgement", "personality", "redFlags", "required"]);
+  assert.deepEqual(Object.keys(report).sort(), ["answered", "bankVersion", "behaviour", "competencies", "judgement", "personality", "redFlags", "required"]);
 });

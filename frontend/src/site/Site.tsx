@@ -57,7 +57,7 @@ export function AssessmentStart() {
         </section>
         <section aria-labelledby="optional">
           <h2 id="optional">Optional-answer policy</h2>
-          <p>You may skip any question. Before you submit, you are told how many questions are unanswered and can choose to go back or submit anyway. Unanswered questions are not treated as evidence of any quality, but too many skipped questions can make your results less complete.</p>
+          <p>You may skip any question. Before you submit, you are told how many questions are unanswered and can choose to go back or submit anyway. Skipping many questions can make your results less complete.</p>
         </section>
         <section aria-labelledby="monitoring">
           <h2 id="monitoring">Camera and activity monitoring</h2>
