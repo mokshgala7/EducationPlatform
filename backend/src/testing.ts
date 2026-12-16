@@ -12,6 +12,16 @@ import type { Request } from "express";
 const digest = (value: string) => createHash("sha256").update(value).digest();
 const keys = (value?: string) => (value ?? "").split(",").map(key => key.trim()).filter(Boolean);
 
+/**
+ * TEMPORARY testing aid: a "Fill random answers" button for every student in Stages 2-4. It reveals no answer keys
+ * (answers are picked at random). On by default for now; set RANDOM_FILL=off on the server, or change this line, to
+ * remove it.
+ */
+export function randomFillEnabled() {
+  return process.env.RANDOM_FILL !== "off";
+}
+export const pick = <T,>(items: readonly T[]) => items[Math.floor(Math.random() * items.length)];
+
 export function testingEnabled() {
   return process.env.TESTING_MODE === "true";
 }

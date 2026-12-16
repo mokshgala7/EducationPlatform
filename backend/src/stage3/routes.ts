@@ -1,3 +1,15 @@
+import { pick, randomFillEnabled } from "../testing";
+const randomSentences = [
+  "I would first identify the customer's objective and the facts that are supported by records.",
+  "I would compare the available options by cost, time commitment and risk.",
+  "I would check the relevant policy and explain my assumptions in plain language.",
+  "I would recommend the option that best balances return and risk for this customer.",
+  "I would document the decision and arrange a follow up to review the outcome.",
+  "The main risk is that the customer's circumstances change, so I would plan for that.",
+];
+/** Temporary testing aid: a random selection of sentences, or occasionally no answer. */
+const randomText = () => Math.random() < 0.15 ? "" :
+  Array.from({ length: 2 + Math.floor(Math.random() * 4) }, () => pick(randomSentences)).join(" ");
 import { enrolledStage1 } from "../eligibility";
 import { Router } from "express";
 import { rateLimit } from "express-rate-limit";
@@ -22,7 +34,7 @@ const action = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("autofill"),
     revision: z.number().int().nonnegative(),
-    mode: z.enum(["sample", "incomplete", "blank"]).default("sample"),
+    mode: z.enum(["sample", "incomplete", "blank", "random"]).default("sample"),
   }).strict(),
   z
     .object({
@@ -199,7 +211,7 @@ export function stage3Routes(directStageAccess = false) {
         409,
         "The current question changed. Reload to continue.",
       );
-    if (c.action === "autofill" && !res.locals.tester) throw new ExamError(403, "Autofill is available only in authorised testing mode.");
+    if (c.action === "autofill" && !res.locals.tester && !(c.mode === "random" && randomFillEnabled())) throw new ExamError(403, "Autofill is available only in authorised testing mode.");
     const sample = [
       "This is a sample written response for prototype testing.",
       "I would first identify the customer's objective and confirm which facts in the case are supported by records.",
@@ -212,7 +224,7 @@ export function stage3Routes(directStageAccess = false) {
     const update = c.action === "autofill"
       ? Object.fromEntries(a.order.flatMap((id, i) => {
           if (c.mode === "sample" && a.responses[id]?.text.trim()) return []; // keep the tester's own answers
-          const text = c.mode === "blank" || (c.mode === "incomplete" && i > 0) ? "" : sample;
+          const text = c.mode === "random" ? randomText() : c.mode === "blank" || (c.mode === "incomplete" && i > 0) ? "" : sample;
           return [["responses." + id, { text, words: countWords(text), marked: false }]];
         }))
       : c.action === "visit"

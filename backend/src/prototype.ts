@@ -5,14 +5,14 @@ import { z } from "zod";
 import { college } from "@bfsi/validation";
 import { Student } from "./student";
 import { ExamError } from "./assessment/store";
-import { isTester, testingEnabled } from "./testing";
+import { isTester, randomFillEnabled, testingEnabled } from "./testing";
 
 export function prototypeSession(enabled: boolean) {
   const router = Router();
   // Testing aids are shown only to authorised testers when the server's testing mode is on.
   router.get("/settings", async (req, res) => {
     const tester = await isTester(req);
-    res.set("Cache-Control", "no-store").json({ testingMode: testingEnabled(), tester, autofill: tester, directStageAccess: enabled });
+    res.set("Cache-Control", "no-store").json({ testingMode: testingEnabled(), tester, autofill: tester, randomFill: randomFillEnabled(), directStageAccess: enabled });
   });
   router.post("/session", rateLimit({ windowMs: 60_000, limit: 60 }), async (req, res) => {
     res.set("Cache-Control", "no-store");

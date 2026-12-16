@@ -1,4 +1,4 @@
-import { AutofillButton } from "../AutofillButton";
+import { AutofillButton, RandomFillButton } from "../AutofillButton";
 import { AccessCodeEntry, codeProblem, unansweredMessage, type StartChoice } from "./AccessCode";
 import { useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
@@ -266,6 +266,7 @@ export default function Stage3() {
               { value: "sample", label: "Fill sample answers" }, { value: "incomplete", label: "Fill first case only" },
               { value: "blank", label: "Clear all answers" },
             ]} />
+            <RandomFillButton disabled={disabled} onFill={() => exam.autofill("random")} />
             <BackToHome beforeLeave={exam.flush} disabled={exam.busy} />
             <button onClick={() => setDialog("directions")}>Directions</button>
           </div>

@@ -1,3 +1,4 @@
+import { pick, randomFillEnabled } from "../testing";
 import { enrolledStage1 } from "../eligibility";
 import { Router } from "express";
 import { createHash, timingSafeEqual } from "node:crypto";
@@ -16,7 +17,8 @@ import { retryGrant, useRetryGrant } from "../retries";
  * rotates the scenario options; "high" and "low" choose the highest- or lowest-rated scenario and behaviour options.
  * Response-quality items receive consistent answers so the confidence checks can be exercised.
  */
-function sampleOption(q: BankQuestion, index: number, mode: "sample" | "high" | "low", chosen: Record<string, string>) {
+function sampleOption(q: BankQuestion, index: number, mode: "sample" | "high" | "low" | "random", chosen: Record<string, string>) {
+  if (mode === "random") return pick(q.options).id;
   const scored = q.options.filter(o => o.score !== null);
   if (q.pair && chosen[q.pair.id]) {
     const v = Number(chosen[q.pair.id]);
@@ -126,8 +128,9 @@ export function stage4Routes(directStageAccess = false) {
     res.json(stage4View(candidate, await advanceStage4(saved), internal));
   });
   router.post("/autofill", async (req, res) => {
-    if (!(await isTester(req))) throw new ExamError(403, "Autofill is available only in authorised testing mode.");
-    const mode = z.enum(["sample", "high", "low"]).default("sample").safeParse(req.body?.mode);
+    const mode = z.enum(["sample", "high", "low", "random"]).default("sample").safeParse(req.body?.mode);
+    if (!(await isTester(req)) && !(mode.success && mode.data === "random" && randomFillEnabled()))
+      throw new ExamError(403, "Autofill is available only in authorised testing mode.");
     if (!mode.success) throw new ExamError(422, "Invalid autofill mode.");
     const { record, candidate, internal } = res.locals;
     if (!record) throw new ExamError(404, "Stage 4 attempt unavailable.");

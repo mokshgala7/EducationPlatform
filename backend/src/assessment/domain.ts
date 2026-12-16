@@ -1,3 +1,4 @@
+import { pick } from "../testing";
 import { randomInt } from "node:crypto";
 import {
   blankResponse,
@@ -209,11 +210,19 @@ export function locked(a: Attempt, t: Memory) {
  * Testing aid: fills responses so a tester can submit an attempt with every answer correct, about half correct,
  * a simple rotating pattern, or nothing answered. Locked memory-recall questions are filled too.
  */
-export function autofillResponses(a: Attempt, qs: Question[], mode: "correct" | "partial" | "sample" | "blank") {
+export function autofillResponses(a: Attempt, qs: Question[], mode: "correct" | "partial" | "sample" | "blank" | "random") {
   const responses: Attempt["responses"] = {};
   for (const [index, id] of a.order.entries()) {
     const q = qs.find(x => x.id === id)!;
     if (mode === "blank") continue;
+    if (mode === "random") {
+      // Random choice; typed answers get a random number or word. Never looks at the answer key.
+      const options = a.options[id];
+      const answer = options.length ? pick(options)
+        : q.memory === "word" ? pick(["market", "policy", "growth", "credit", "asset"]) : String(10 + Math.floor(Math.random() * 90000));
+      responses[id] = { ...blankResponse(), answer };
+      continue;
+    }
     // The sample pattern keeps answers the tester already gave; the other modes replace every answer.
     if (mode === "sample" && a.responses[id]?.answer.trim()) {
       responses[id] = a.responses[id];

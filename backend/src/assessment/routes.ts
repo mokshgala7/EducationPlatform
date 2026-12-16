@@ -17,7 +17,7 @@ import {
   stimuli,
 } from "./store";
 import { autofillResponses, locked, publicItem, schedule, types, type Attempt } from "./domain";
-import { isTester } from "../testing";
+import { isTester, randomFillEnabled } from "../testing";
 import { retryGrant, useRetryGrant } from "../retries";
 import { checkCode } from "../access/codes";
 import mongoose from "mongoose";
@@ -26,7 +26,7 @@ const action = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("autofill"),
     revision: z.number().int().nonnegative(),
-    mode: z.enum(["correct", "partial", "sample", "blank"]).default("sample"),
+    mode: z.enum(["correct", "partial", "sample", "blank", "random"]).default("sample"),
   }).strict(),
   z
     .object({
@@ -259,7 +259,8 @@ export function examRoutes(directStageAccess = false) {
       throw new ExamError(409, "The memory display is still active.");
     let exposing: Memory | undefined;
     if (change.action === "autofill") {
-      if (!res.locals.tester) throw new ExamError(403, "Autofill is available only in authorised testing mode.");
+      if (!res.locals.tester && !(change.mode === "random" && randomFillEnabled()))
+        throw new ExamError(403, "Autofill is available only in authorised testing mode.");
       a.responses = autofillResponses(a, await bankFor(a.bankVersion, a.setId), change.mode);
     } else if (change.action === "save") {
       change.id = questionFromAlias(a, change.id) ?? "";

@@ -7,16 +7,16 @@ Description: >
 Parameters:
   AmiId:
     Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
-    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-arm64
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
   ApiInstanceType:
     Type: String
-    Default: t4g.small
+    Default: t3.small
   DbInstanceType:
     Type: String
-    Default: t4g.small
+    Default: t3.small
   Zone:
     Type: AWS::EC2::AvailabilityZone::Name
-    Default: ap-south-1b
+    Default: ap-south-1a
   DbVolumeGiB:
     Type: Number
     Default: 30

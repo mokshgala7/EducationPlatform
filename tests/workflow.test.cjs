@@ -225,7 +225,10 @@ test("Registration, access codes, testing aids, student results and pilot export
   assert.equal((await send(key, "/stage2/exam/session", "GET", undefined, undefined, { "Tester-Key": "wrong" })).attempt.showAnswers, false);
   assert.equal((await send(key, "/stage2/exam/" + id2, "PATCH", { action: "autofill", mode: "correct", revision: tester.attempt.revision })).http, 403,
     "students without a tester key cannot autofill");
-  const correct = await send(key, "/stage2/exam/" + id2, "PATCH", { action: "autofill", mode: "correct", revision: tester.attempt.revision }, undefined, asTester);
+  // Temporary random fill works for an ordinary student and reveals nothing (it does not use the answer key).
+  const random = await send(key, "/stage2/exam/" + id2, "PATCH", { action: "autofill", mode: "random", revision: tester.attempt.revision });
+  assert.equal(random.http, 200, "random fill is open to students");
+  const correct = await send(key, "/stage2/exam/" + id2, "PATCH", { action: "autofill", mode: "correct", revision: random.attempt.revision }, undefined, asTester);
   assert.equal(correct.http, 200);
   const stored = await store.attempts().findOne({ _id: id2 });
   const bank = await store.bankFor(stored.bankVersion, stored.setId);
