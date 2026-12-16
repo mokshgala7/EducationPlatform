@@ -176,7 +176,8 @@ export default function Stage4() {
   if (a?.submittedAt) return (
       <Stage4Frame>
         <h1>We will get back to you</h1>
-        <p>Your competency profile appears on the results page once your Stage 3 answers have been evaluated.</p>
+        <p>You have completed all four stages. Your Stage 3 answers are now being evaluated. Once the evaluation is complete, we will email your results report to the email address you registered with.</p>
+        <p>Your results will also appear on the results page.</p>
         <div className="submission-actions">
           <Link className="dark-btn" to="/results">View your results</Link>
         </div>

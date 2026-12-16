@@ -53,13 +53,25 @@ function transport() {
 const escape = (s: string) => s.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
 type Row = { id: string; name: string; score: string | null; limitedEvidence: boolean };
+/** Three highest and three lowest scored parameters, from the scores the student sees. */
+function highlights(rows: Row[]) {
+  const scored = rows.filter(r => r.score !== null).sort((a, b) => Number(b.score) - Number(a.score));
+  const top = scored.slice(0, 3);
+  const low = scored.slice(-3).reverse().filter(r => !top.includes(r));
+  return { top, low };
+}
 function message(name: string, rows: Row[]) {
   const link = siteUrl() + "/results";
+  const { top, low } = highlights(rows);
+  const list = (items: Row[]) => items.map(r => `${r.name} (${r.score})`).join(", ");
+  const htmlList = (items: Row[]) => items.map(r => `<li>${escape(r.name)} &mdash; ${escape(r.score!)} / 10</li>`).join("");
   const lines = rows.map(r => `${r.name}: ${r.score ?? "Not enough evidence"}${r.limitedEvidence && r.score ? " (limited evidence)" : ""}`);
   const text = [
     `Dear ${name},`, "",
     "Your BeyondSure educational assessment has been evaluated. Your competency scores (out of 10) are:", "",
     ...lines, "",
+    ...(top.length ? [`Your strongest areas: ${list(top)}.`] : []),
+    ...(low.length ? [`Areas to develop: ${list(low)}.`, ""] : [""]),
     `You can also view them on the results page: ${link} (open it on the device you used for the assessment).`, "",
     "These scores describe how your answers matched each competency. They are not an admission or employment decision.", "",
     "BeyondSure Assessments",
@@ -72,6 +84,8 @@ function message(name: string, rows: Row[]) {
 <p>Dear ${escape(name)},</p>
 <p>Your BeyondSure educational assessment has been evaluated. Your competency scores are below, each out of 10.</p>
 <table style="border-collapse:collapse;width:100%;font-size:15px">${cells}</table>
+${top.length ? `<h3 style="margin:20px 0 6px">Your strongest areas</h3><ul style="margin:0;padding-left:20px">${htmlList(top)}</ul>` : ""}
+${low.length ? `<h3 style="margin:16px 0 6px">Areas to develop</h3><ul style="margin:0;padding-left:20px">${htmlList(low)}</ul>` : ""}
 <p style="margin-top:18px">You can also view them on the <a href="${link}" style="color:#1e6b3a">results page</a>. Open it on the device you used for the assessment.</p>
 <p style="color:#666;font-size:13px">These scores describe how your answers matched each competency. They are not an admission or employment decision.</p>
 <p>BeyondSure Assessments</p></div>`;
