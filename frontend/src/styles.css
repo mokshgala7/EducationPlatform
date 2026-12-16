@@ -563,7 +563,7 @@ button:disabled {
 :root { color-scheme: light; }
 img, progress, meter, select { filter: grayscale(1); }
 /* The BeyondSure logo keeps its original colours. */
-img.bs-logo { filter: none; }
+img.bs-logo, .mast img { filter: none; }
 .prototype-fill { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 .layout .prototype-fill { margin-bottom: 1rem; }
 
