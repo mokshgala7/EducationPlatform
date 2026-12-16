@@ -59,6 +59,27 @@ export function ProctoringConsent({ proctor }: { proctor: Proctor }) {
   );
 }
 
+/** Running totals for Stages 2, 3 and 4 together, visible to the student throughout every stage. */
+function ActivityCounts({ proctor }: { proctor: Proctor }) {
+  const t = proctor.totals;
+  // Short visible labels keep the header compact; the full names are in the tooltip and for screen readers.
+  const items: [string, string, number][] = [
+    ["Tab switches", "Tab switches", t.tabSwitches],
+    ["Blur", "Window blur (another window or app focused)", t.windowBlurs],
+    ["Full-screen exits", "Full-screen exits", t.fullscreenExits],
+    ["Camera", "Camera interruptions", t.cameraInterruptions],
+  ];
+  return (
+    <dl className="proctoring-counts" aria-label="Activity logged in Stages 2, 3 and 4" title="Logged across Stages 2, 3 and 4">
+      {items.map(([label, full, value]) => (
+        <div key={label} className={value > 0 ? "flagged" : undefined} title={full}>
+          <dt><span aria-hidden="true">{label}</span><span className="sr-only">{full}</span></dt><dd>{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 /** Small live camera preview and status during a stage, plus the warning after leaving the window. */
 export function ProctoringMonitor({ proctor, placement = "header" }: { proctor: Proctor; placement?: "header" | "float" }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -86,10 +107,24 @@ export function ProctoringMonitor({ proctor, placement = "header" }: { proctor: 
             </button>
           )}
           {proctor.camera !== "live" && proctor.cameraMessage && <small className="proctoring-help" role="alert">{proctor.cameraMessage}</small>}
+          {proctor.fullscreenSupported && !proctor.fullscreen && proctor.attemptActive && (
+            <button type="button" onClick={proctor.enterFullscreen}>Enter full screen</button>
+          )}
+          <ActivityCounts proctor={proctor} />
         </div>
       </aside>
       <dialog ref={dialog} className="exam-modal proctoring-warning" aria-label="You left the assessment" onCancel={() => proctor.dismissWarning()}>
-        {proctor.warning && (
+        {proctor.warning?.kind === "fullscreen" && (
+          <div>
+            <header><h2>You left full screen</h2></header>
+            <p>
+              This was full-screen exit number {proctor.warning.count} in Stage {proctor.stage}.
+              Leaving full screen is logged for review. It does not change your scores, and the timer kept running.
+            </p>
+            <button className="dark-btn" autoFocus onClick={() => { proctor.enterFullscreen(); proctor.dismissWarning(); }}>Return to full screen</button>
+          </div>
+        )}
+        {proctor.warning?.kind === "away" && (
           <div>
             <header><h2>You left the assessment window</h2></header>
             <p>

@@ -32,3 +32,48 @@
 }
 @media print { .admin-nav { display: none; } }
 .proctoring-details { border-top: 2px solid #111; margin-top: 2rem; padding-top: .5rem; }
+
+.code-generator {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  align-items: end;
+  margin: 1rem 0;
+}
+.code-generator label {
+  display: grid;
+  gap: 4px;
+  font-weight: 600;
+}
+.code-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 1rem 0;
+}
+.code-filter button[aria-pressed="true"] {
+  background: #111;
+  color: #fff;
+}
+.access-code-value {
+  font-family: ui-monospace, Menlo, monospace;
+  letter-spacing: 0.08em;
+}
+.code-uses td {
+  background: #f6f6f6;
+}
+.student-record {
+  margin-bottom: 2rem;
+}
+.record-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 0.75rem 1.5rem;
+}
+.record-grid dt {
+  font-size: 0.8rem;
+  color: #555;
+}
+.record-grid dd {
+  margin: 0;
+}

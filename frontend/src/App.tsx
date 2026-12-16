@@ -15,15 +15,15 @@ import {
   useNavigate,
 } from "react-router-dom";
 import { ClipboardList, ListChecks } from "lucide-react";
-import { academicDiscountBands, submission } from "@bfsi/validation";
+import { ageOn, degreeOptions, genders, statusOptions, submission } from "@bfsi/validation";
 import { accessKey, submit, SubmissionError, type Errors } from "./api";
 import {
-  Breadcrumb,
   Field,
   FormSection,
   InstitutionalHeader,
-  StageProgressIndicator,
+  SelectField,
 } from "./components";
+import Results from "./assessment/Results";
 
 type Degree = "undergraduate" | "mba";
 const levels = [10, 12] as const;
@@ -31,49 +31,6 @@ const degrees: Degree[] = ["undergraduate", "mba"];
 function numericValue(value?: string) {
   const input = value?.trim();
   return input && /^-?(?:\d+(?:\.\d+)?|\.\d+)$/.test(input) ? Number(input) : undefined;
-}
-function Home() {
-  const stages = [
-    ["/stage-1", "Enrollment"],
-    ["/stage-2", "Aptitude Assessment"],
-    ["/stage3", "Applied Financial Learning Assessment"],
-    ["/stage-4", "Personality, Behavioural & Career Assessment"],
-  ];
-
-  return (
-    <>
-      <InstitutionalHeader />
-      <main className="stage-home">
-        <h2>BFSI Assessment Portal</h2>
-        <p className="intro">Choose a stage to open or resume.</p>
-        <nav aria-label="Assessment stages" className="stage-links">
-          {stages.map(([path, name], index) => (
-            <Link className="sheet stage-link" key={path} to={path}>
-              <strong>Stage {index + 1}</strong>
-              <span>{name}</span>
-            </Link>
-          ))}
-        </nav>
-        <p><Link className="enrollment-review-link" to="/admin">Administrator dashboard</Link></p>
-      </main>
-    </>
-  );
-}
-function DiscountBrackets() {
-  return (
-    <section className="requirements discount-brackets" aria-labelledby="discount-brackets">
-      <h3 id="discount-brackets">Academic discount brackets</h3>
-      <p>The average uses Class 10 marks, Class 12 marks and graduation CGPA converted to a percentage.</p>
-      <dl>
-        {academicDiscountBands.map(band => (
-          <div key={band.minimum}>
-            <dt>{band.label}</dt>
-            <dd>{band.rate ? `${band.rate}% discount` : "No discount"}</dd>
-          </div>
-        ))}
-      </dl>
-    </section>
-  );
 }
 type Stage1Draft = {
   values: Record<string, string>;
@@ -120,6 +77,10 @@ function Stage1({ draft, setDraft }: {
       fullName: values.fullName || "",
       rollNumber: values.rollNumber || "",
     };
+    for (const id of ["dateOfBirth", "gender", "email", "mobile", "city", "state", "institution", "degree", "specialisation", "currentStatus"])
+      body[id] = values[id]?.trim() || undefined;
+    if (values.degree === "Other") body.degreeOther = values.degreeOther?.trim() || undefined;
+    body.graduationYear = values.graduationYear?.trim() ? Number(values.graduationYear) : undefined;
     for (const n of levels) {
       const id = `class${n}Percentage`;
       body[id] = number(id);
@@ -192,7 +153,7 @@ function Stage1({ draft, setDraft }: {
       custom = values[d + "Select"] === "other";
     return (
       <FormSection
-        letter={ug ? "C" : "D"}
+        letter={ug ? "E" : "F"}
         title={
           ug ? "Undergraduate Qualifications" : "Postgraduate Qualifications"
         }
@@ -260,17 +221,25 @@ function Stage1({ draft, setDraft }: {
       </FormSection>
     );
   }
+  const age = values.dateOfBirth ? ageOn(values.dateOfBirth) : undefined;
+  function select(id: string, label: string, options: readonly (readonly [string, string])[]) {
+    return <SelectField key={id} id={id} label={label} options={options} value={values[id] || ""}
+      change={(v) => update(id, v)} error={errors[id]} />;
+  }
   return (
-    <div className="layout">
-      <StageProgressIndicator complete={!!draft.submitted} />
+    <div className="layout single">
       <main>
-        <Breadcrumb />
-        <h2>Stage 1: Enrollment</h2>
-        <p className="intro">Enter your personal and academic details to continue to Stage 2.</p>
+        <h2>Student Registration</h2>
+        <p className="intro">Enter your details to begin the assessment. Registration is not timed or scored.</p>
         <AutofillButton disabled={busy || draft.submitted} onFill={() => {
+          const unique = crypto.randomUUID().slice(0, 8);
           const samples: Record<string, string> = {
             fullName: "Demo Student", rollNumber: "TEST-" + crypto.randomUUID().slice(0, 12),
             class10Percentage: "84", class12Percentage: "88",
+            dateOfBirth: "2004-06-15", gender: "prefer_not_to_say", email: `demo.${unique}@example.com`,
+            mobile: "+91 9" + String(parseInt(unique, 16) % 1_000_000_000).padStart(9, "0"),
+            city: "Mumbai", state: "Maharashtra", institution: "Demo College", degree: "BBA",
+            specialisation: "Finance", graduationYear: "2026", currentStatus: "student",
           };
           for (const degree of degrees.filter(d => completed[d])) {
             const scale = values[degree + "Select"] === "other"
@@ -285,7 +254,6 @@ function Stage1({ draft, setDraft }: {
           setMessage("");
           return true;
         }} />
-        <DiscountBrackets />
         <p className="enrollment-review-link"><Link to="/stage-1/review">Developer review</Link></p>
         <form className="sheet" onSubmit={send} noValidate>
           <div className="sheet-title">
@@ -301,14 +269,41 @@ function Stage1({ draft, setDraft }: {
             <FormSection letter="A" title="Personal Details">
               <div className="grid gap-4 sm:grid-cols-2">
                 {field("fullName", "Full Name", "Enter your full name")}
-                {field(
-                  "rollNumber",
-                  "Roll Number",
-                  "Enter your roll number",
-                )}
+                <Field id="dateOfBirth" label="Date of Birth" type="date"
+                  value={values.dateOfBirth || ""} change={(v) => update("dateOfBirth", v)} error={errors.dateOfBirth} />
+                <div className="field">
+                  <label htmlFor="age">Age</label>
+                  <div className="input-wrap">
+                    <input id="age" readOnly tabIndex={-1} value={age === undefined ? "" : String(age)}
+                      placeholder="Calculated from date of birth" aria-describedby="age-note" />
+                  </div>
+                  <small id="age-note" className="hint">Calculated automatically.</small>
+                </div>
+                {select("gender", "Gender", genders)}
               </div>
             </FormSection>
-            <FormSection letter="B" title="School Academic Qualifications">
+            <FormSection letter="B" title="Contact Details">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field id="email" label="Email" type="email" autoComplete="email" placeholder="name@example.com"
+                  value={values.email || ""} change={(v) => update("email", v)} error={errors.email} />
+                <Field id="mobile" label="Mobile Number" type="tel" autoComplete="tel" placeholder="+91 98765 43210"
+                  value={values.mobile || ""} change={(v) => update("mobile", v)} error={errors.mobile} />
+                {field("city", "City", "Enter your city")}
+                {field("state", "State", "Enter your state")}
+              </div>
+            </FormSection>
+            <FormSection letter="C" title="Education and Current Status">
+              <div className="grid gap-4 sm:grid-cols-2">
+                {field("institution", "College / University", "Enter your college or university")}
+                {field("rollNumber", "Roll Number", "Enter your roll number")}
+                {select("degree", "Degree", degreeOptions)}
+                {values.degree === "Other" && field("degreeOther", "Degree Name", "Enter your degree")}
+                {field("specialisation", "Specialisation", "e.g. Finance")}
+                {field("graduationYear", "Graduation Year", "e.g. 2026", false, true)}
+                {select("currentStatus", "Current Educational / Employment Status", statusOptions)}
+              </div>
+            </FormSection>
+            <FormSection letter="D" title="School Academic Qualifications">
               <div className="grid gap-4 sm:grid-cols-3">
                 {levels.map((n) =>
                   field(
@@ -330,7 +325,7 @@ function Stage1({ draft, setDraft }: {
                 ? "Submitting…"
                 : retry
                   ? "Retry submission"
-                  : "Go to Stage 2"}
+                  : "Register and continue"}
             </button>
           </div>
           {busy && (
@@ -363,10 +358,11 @@ export default function App() {
     <BrowserRouter>
       <ScrollTop />
       <Routes>
-        <Route path="/" element={<Home />} />
-        <Route path="/stage-1" element={
-          <><InstitutionalHeader home /><Stage1 draft={stage1} setDraft={setStage1} /></>
+        <Route path="/" element={
+          <><InstitutionalHeader /><Stage1 draft={stage1} setDraft={setStage1} /></>
         } />
+        <Route path="/stage-1" element={<Navigate to="/" replace />} />
+        <Route path="/results" element={<Results />} />
         <Route path="/stage-1/review" element={<EnrollmentReviewPage />} />
         <Route path="/stage-2/*" element={<Exam />} /><Route path="/stage3" element={<Stage3 />} />
         <Route path="/stage-3" element={<Navigate to="/stage3" replace />} />

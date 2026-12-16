@@ -1,4 +1,5 @@
 import { AutofillButton } from "../AutofillButton";
+import { AccessCodeEntry, unansweredMessage, type StartChoice } from "./AccessCode";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Bookmark, ChevronUp, LockKeyhole } from "lucide-react";
@@ -72,8 +73,7 @@ function MemoryDisplay({ type, value }: { type: string; value?: string }) {
       <div role="status">
         {value ? (
           <>
-            <h1>Remember this {type}</h1>
-            <strong>{value}</strong>
+            <strong className={"memory-value " + type} aria-label={`${type}: ${value}`}>{value}</strong>
           </>
         ) : (
           <h1>Returning to your question…</h1>
@@ -88,7 +88,7 @@ function Rules() {
       <li>Choose one set of 50 questions. Easy, medium and difficult questions carry different weights in your competency scores.</li>
       <li>
         The server randomises your questions. You have 35 minutes, including two
-        four-second memory displays. The timer cannot be paused or restarted.
+        three-second memory displays. The timer cannot be paused or restarted.
       </li>
       <li>
         You may skip, revisit or change answers, eliminate options and bookmark
@@ -115,11 +115,11 @@ function Intro({
   proctor,
 }: {
   view: ExamView;
-  start: (s: SetId) => Promise<void>;
+  start: (choice: { code?: string; setId?: SetId }) => Promise<void>;
   busy: boolean;
   proctor: Proctor;
 }) {
-  const [set, select] = useState<SetId>(),
+  const [choice, setChoice] = useState<StartChoice>(),
     [confirm, setConfirm] = useState(false);
   return (
     <>
@@ -162,46 +162,32 @@ function Intro({
           </section>
         </div>
         <ProctoringConsent proctor={proctor} />
-        <fieldset className="set-picker">
-          <legend>Choose your question set</legend>
-          <div>
-            {(["A", "B", "C"] as const).map((s) => (
-              <label key={s}>
-                <input
-                  type="radio"
-                  name="set"
-                  checked={s === set}
-                  onChange={() => select(s)}
-                />{" "}
-                SET {s}
-              </label>
-            ))}
-          </div>
-        </fieldset>
+        <AccessCodeEntry stage={2} disabled={busy} onReady={setChoice} />
         <button
           className="dark-btn"
-          disabled={!set || busy || !proctor.ready}
+          disabled={!choice || busy || !proctor.ready}
           onClick={() => setConfirm(true)}
         >
           Confirm &amp; Start Assessment
         </button>
         {confirm && (
           <Modal
-            title={"Start Set " + set + "?"}
+            title={"Start " + choice?.label + "?"}
             close={() => {
               if (!busy) setConfirm(false);
             }}
           >
             <p>
-              Once you confirm your question set, your selection cannot be
-              changed and the 35-minute assessment timer will begin. The timer
+              Your assessment code assigns this question set, which cannot be
+              changed. The 35-minute assessment timer will begin. The timer
               cannot be paused or restarted.
             </p>
             <button
               className="dark-btn"
               disabled={busy}
               onClick={async () => {
-                await start(set!);
+                proctor.enterFullscreen();
+                await start({ code: choice?.code, setId: choice?.setId });
                 setConfirm(false);
               }}
             >
@@ -261,8 +247,8 @@ export default function Exam() {
       <InstitutionalHeader home />
       <main className="exam-document">
         <h1>Stage 2: Aptitude Assessment</h1>
-        <p>Complete Stage 1 screening before starting Stage 2.</p>
-        <Link className="dark-btn" to="/stage-1">Open Stage 1</Link>
+        <p>Complete registration before starting Stage 2.</p>
+        <Link className="dark-btn" to="/">Open registration</Link>
       </main>
     </div>
   );
@@ -364,7 +350,10 @@ export default function Exam() {
           <div className="top-links">
             Set {a.setId}
             <span>·</span>
-            <AutofillButton disabled={disabled} onFill={exam.autofill} />
+            <AutofillButton disabled={disabled} onFill={exam.autofill} modes={[
+              { value: "correct", label: "Fill all correct" }, { value: "partial", label: "Fill half correct" },
+              { value: "sample", label: "Fill sample pattern" }, { value: "blank", label: "Clear all answers" },
+            ]} />
             <BackToHome beforeLeave={exam.flush} disabled={busy} />
             <button onClick={() => setModal("directions")}>Directions</button>
           </div>
@@ -437,7 +426,7 @@ export default function Exam() {
                   Your attempt will end immediately and your answers will be
                   scored. You won’t be able to make any more changes.
                 </p>
-                {answered < 50 && <p>Unanswered questions: {50 - answered}.</p>}
+                {answered < 50 && <p className="unanswered-warning" role="alert">{unansweredMessage(50 - answered)}</p>}
                 {exam.error && <p role="alert">{exam.error}</p>}
                 <button
                   className="dark-btn"
@@ -446,7 +435,10 @@ export default function Exam() {
                     if (await exam.submitTest()) setConfirmSubmit(false);
                   }}
                 >
-                  {busy ? "Submitting…" : "Submit Test"}
+                  {busy ? "Submitting…" : answered < 50 ? "Submit anyway" : "Submit Test"}
+                </button>
+                <button type="button" className="back-to-home" disabled={busy} onClick={() => setConfirmSubmit(false)}>
+                  Return to the assessment
                 </button>
               </Modal>
             )}

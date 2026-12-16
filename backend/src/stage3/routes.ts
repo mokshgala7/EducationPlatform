@@ -7,20 +7,26 @@ import { Router } from "express";
 import { rateLimit } from "express-rate-limit";
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { countWords, type WrittenView, type WrittenReview } from "@bfsi/validation";
+import { countWords, type CodeCheck, type WrittenView, type WrittenReview } from "@bfsi/validation";
+import { isTester } from "../testing";
+import { checkCode } from "../access/codes";
 import { Student } from "../student";
 import { attempts, cohortId, ExamError } from "../assessment/store";
 import { cases, visibleCase } from "./bank";
 import {
   finishWritten,
-  setPolicy,
+
   startWritten,
   written,
   type WrittenAttempt,
 } from "./store";
 
 const action = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("autofill"), revision: z.number().int().nonnegative() }).strict(),
+  z.object({
+    action: z.literal("autofill"),
+    revision: z.number().int().nonnegative(),
+    mode: z.enum(["sample", "incomplete", "blank"]).default("sample"),
+  }).strict(),
   z
     .object({
       action: z.literal("visit"),
@@ -81,6 +87,7 @@ export function stage3Routes(directStageAccess = false) {
           "A confirmed Submit Stage 2 to open Stage 3.",
         );
       res.locals.studentId = String(student._id);
+      res.locals.tester = isTester(req);
       res.locals.stage2 = prototypeDirect ? `prototype:${cohortId()}:${student._id}` : stage2!._id;
       res.locals.context = {
         student: {
@@ -88,7 +95,7 @@ export function stage3Routes(directStageAccess = false) {
           rollNumber: student.rollNumber,
           college: student.college,
         },
-        selection: setPolicy(),
+        selection: "code",
         progression: {
           simulated: stage2?.showAnswers ?? false,
           prototypeDirect,
@@ -100,6 +107,7 @@ export function stage3Routes(directStageAccess = false) {
   async function view(
     context: Omit<WrittenView, "serverNow">,
     record: WrittenAttempt | null,
+    tester = false,
   ): Promise<WrittenView> {
     if (!record) return { ...context, serverNow: Date.now() };
     const a = await finishWritten(record);
@@ -119,9 +127,10 @@ export function stage3Routes(directStageAccess = false) {
         startedAt: a.startedAt,
         expiresAt: a.expiresAt,
         submittedAt: a.submittedAt,
-        showAnswers: a.showAnswers,
+        // Expected answers are sent only to authorised testers (server-controlled testing mode).
+        showAnswers: tester,
         questions: a.submittedAt ? [] : a.order.map(id =>
-          visibleCase(qs.find(q => q.id === id)!, a.showAnswers),
+          visibleCase(qs.find(q => q.id === id)!, tester),
         ),
         responses: a.submittedAt ? {} : a.responses,
       },
@@ -146,24 +155,39 @@ export function stage3Routes(directStageAccess = false) {
       await view(
         res.locals.context,
         await written().findOne({ stage2AttemptId: res.locals.stage2 }),
+        res.locals.tester,
       ),
     ),
   );
+  // Checks an access code before the student confirms the start. Nothing is consumed here.
+  // Limited per student, not per network: a whole class often shares one campus IP address.
+  router.post("/code", rateLimit({ windowMs: 60_000, limit: 20, standardHeaders: "draft-7", legacyHeaders: false,
+    keyGenerator: req => "code:" + (req.get("Idempotency-Key") ?? "anonymous") }), async (req, res) => {
+    const code = await checkCode(3, String(req.body?.code ?? ""));
+    res.json({ stage: 3, setId: code.setId, expiresAt: code.expiresAt } satisfies CodeCheck);
+  });
   router.post("/start", async (req, res) => {
     const parsed = z
-      .object({ setId: z.enum(["A", "B", "C"]).optional() })
+      .object({ code: z.string().max(20).optional(), setId: z.enum(["A", "B", "C"]).optional() })
       .strict()
       .safeParse(req.body);
-    if (!parsed.success) throw new ExamError(422, "Choose Set A, B or C.");
+    if (!parsed.success) throw new ExamError(422, "Enter your assessment code.");
+    const tester = res.locals.tester as boolean;
+    const resumed = await written().findOne({ stage2AttemptId: res.locals.stage2 });
+    if (!resumed && parsed.data.setId && !tester) throw new ExamError(403, "Enter your assessment code.");
+    const code = resumed || !parsed.data.code ? undefined : await checkCode(3, parsed.data.code);
+    if (!resumed && !code && !tester) throw new ExamError(422, "Enter your assessment code.");
     res.json(
       await view(
         res.locals.context,
-        await startWritten(
+        resumed ?? await startWritten(
           res.locals.studentId,
           res.locals.stage2,
           cohortId(),
           parsed.data.setId,
+          { code, tester, deviceToken: req.get("Device-Token") },
         ),
+        tester,
       ),
     );
   });
@@ -174,7 +198,7 @@ export function stage3Routes(directStageAccess = false) {
     });
     if (!attempt) throw new ExamError(404, "Attempt unavailable.");
     res.json(
-      await view(res.locals.context, await finishWritten(attempt, true)),
+      await view(res.locals.context, await finishWritten(attempt, true), res.locals.tester),
     );
   });
   router.patch("/:id", async (req, res) => {
@@ -186,7 +210,7 @@ export function stage3Routes(directStageAccess = false) {
     const a = await written().findOne(filter);
     if (!a) throw new ExamError(404, "Attempt unavailable.");
     if (a.submittedAt || a.expiresAt <= Date.now()) {
-      res.json(await view(res.locals.context, a));
+      res.json(await view(res.locals.context, a, res.locals.tester));
       return;
     }
     if (c.action === "save" && a.order[a.index] !== c.id)
@@ -194,7 +218,7 @@ export function stage3Routes(directStageAccess = false) {
         409,
         "The current question changed. Reload to continue.",
       );
-    if (c.action === "autofill" && !directStageAccess) throw new ExamError(403, "Autofill requires prototype mode.");
+    if (c.action === "autofill" && !res.locals.tester) throw new ExamError(403, "Autofill is available only in authorised testing mode.");
     const sample = [
       "This is a sample written response for prototype testing.",
       "I would first identify the customer's objective and confirm which facts in the case are supported by records.",
@@ -203,10 +227,13 @@ export function stage3Routes(directStageAccess = false) {
       "I would invite the customer to ask questions and confirm that they understand the proposed next step.",
       "Finally, I would record the decision, document any outstanding information, and arrange a follow up to check whether the outcome matches the customer's original objective.",
     ].join(" ");
+    // Testing aid: "sample" answers every case, "incomplete" answers only the first, "blank" clears all answers.
     const update = c.action === "autofill"
-      ? Object.fromEntries(a.order.filter(id => !a.responses[id]?.text.trim()).map(id => [
-          "responses." + id, { text: sample, words: countWords(sample), marked: a.responses[id]?.marked ?? false },
-        ]))
+      ? Object.fromEntries(a.order.flatMap((id, i) => {
+          if (c.mode === "sample" && a.responses[id]?.text.trim()) return []; // keep the tester's own answers
+          const text = c.mode === "blank" || (c.mode === "incomplete" && i > 0) ? "" : sample;
+          return [["responses." + id, { text, words: countWords(text), marked: false }]];
+        }))
       : c.action === "visit"
         ? { index: c.index }
         : {
@@ -230,7 +257,7 @@ export function stage3Routes(directStageAccess = false) {
     if (!saved) {
       const fresh = await written().findOne(filter);
       if (fresh && (fresh.submittedAt || fresh.expiresAt <= Date.now())) {
-        res.json(await view(res.locals.context, fresh));
+        res.json(await view(res.locals.context, fresh, res.locals.tester));
         return;
       }
       throw new ExamError(
@@ -238,7 +265,7 @@ export function stage3Routes(directStageAccess = false) {
         "Your assessment changed in another window. Reload to continue.",
       );
     }
-    res.json(await view(res.locals.context, saved));
+    res.json(await view(res.locals.context, saved, res.locals.tester));
   });
   router.use((_req, res) =>
     res

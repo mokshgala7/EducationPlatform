@@ -5,7 +5,7 @@ import {
   type WrittenView,
   type WrittenResponse,
 } from "@bfsi/validation";
-import { apiUrl, assessmentKey } from "../api";
+import { apiUrl, assessmentKey, studentHeaders } from "../api";
 
 type Draft = {
   id: string;
@@ -47,10 +47,7 @@ export function useWritten() {
     }
     const r = await fetch(apiUrl("/stage3" + path), {
       method,
-      headers: {
-        "Idempotency-Key": token,
-        ...(body ? { "Content-Type": "application/json" } : {}),
-      },
+      headers: studentHeaders(token, !!body),
       body: body ? JSON.stringify(body) : undefined,
       signal: AbortSignal.timeout(15000),
     });
@@ -199,10 +196,10 @@ export function useWritten() {
       setBusy(false);
     }
   }
-  async function start(setId?: SetId) {
+  async function start(choice: { code?: string; setId?: SetId }) {
     setBusy(true);
     try {
-      accept(await request("/start", "POST", { setId }));
+      accept(await request("/start", "POST", choice));
       setError("");
     } catch (e) {
       fail(e);
@@ -240,14 +237,14 @@ export function useWritten() {
     }, 150);
     return () => clearInterval(timer);
   }, [active]);
-  async function autofill() {
+  async function autofill(mode = "sample") {
     setBusy(true);
     try {
       return await queue(async () => {
         if (!(await save())) return false;
         const a = live.current?.attempt;
         if (!a || a.submittedAt) return false;
-        const next = await request("/" + a.id, "PATCH", { action: "autofill", revision: a.revision });
+        const next = await request("/" + a.id, "PATCH", { action: "autofill", revision: a.revision, mode });
         accept(next);
         setError("");
         return !next.attempt?.submittedAt;

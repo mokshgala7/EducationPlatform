@@ -1,3 +1,4 @@
+const { registration } = require("./fixtures.cjs");
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { randomUUID } = require("node:crypto");
@@ -135,10 +136,12 @@ test(
     });
     t.after(() => new Promise((resolve) => server.close(resolve)));
     const api = "http://127.0.0.1:" + server.address().port + "/api/v1";
+    const devices = new Map();
     const send = async (key, path, method = "GET", body, developerKey) => {
+      if (!devices.has(key)) devices.set(key, randomUUID());
       const r = await fetch(api + path, {
         method,
-        headers: { "Content-Type": "application/json", "Idempotency-Key": key,
+        headers: { "Content-Type": "application/json", "Idempotency-Key": key, "Device-Token": devices.get(key),
           ...(developerKey ? { "Stage4-Review-Key": developerKey } : {}) },
         body: body ? JSON.stringify(body) : undefined,
       });
@@ -146,20 +149,27 @@ test(
     };
     async function student(ug = true) {
       const key = randomUUID();
-      const r = await send(key, "/stage1/submit", "POST", {
-        fullName: "Demo Graduate",
+      const r = await send(key, "/stage1/submit", "POST", registration("Demo Graduate", {
         rollNumber: "00" + randomUUID(),
         class10Percentage: 75,
         class12Percentage: 75,
         undergraduateCompleted: ug,
-        ...(ug ? { undergraduateCGPA: 3, undergraduateCGPAScale: 4 } : {}),
+        ...(ug ? { undergraduateCGPA: 3, undergraduateCGPAScale: 4 } : { undergraduateCGPA: undefined, undergraduateCGPAScale: undefined }),
         mbaCompleted: false,
-      });
+      }));
       assert.equal(r.canProceedToStage2, true);
       return key;
     }
+    // Students start with administrator-issued codes; each code fixes the question set.
+    const codeFor = async (stage, setId) => {
+      const r = await fetch(api + "/admin/codes/generate", { method: "POST",
+        headers: { "Content-Type": "application/json", "Stage4-Review-Key": reviewKey }, body: JSON.stringify({ stage, setId }) });
+      return (await r.json()).find((c) => c.stage === stage && c.setId === setId && c.status === "active").code;
+    };
+    const codes = { A: await codeFor(2, "A"), B: await codeFor(2, "B"), C: await codeFor(2, "C") };
     const path = "/stage2/exam",
-      start = (k, setId) => send(k, path + "/start", "POST", { setId });
+      start = (k, setId) => send(k, path + "/start", "POST", { code: codes[setId] });
+    assert.equal((await send(randomUUID(), path + "/start", "POST", { setId: "A" })).status, 403);
     assert.equal((await start(randomUUID(), "A")).status, 403);
     assert.equal((await send(await student(false), path + "/session")).status, 200);
     const [k, k2] = await Promise.all([student(), student()]);
@@ -334,8 +344,9 @@ test(
       await seedStage3();
       assert.equal(await cases().countDocuments(), 9);
       process.env.SHOW_PROTOTYPE_ANSWERS = "false";
+      const stage3Codes = { B: await codeFor(3, "B"), C: await codeFor(3, "C") };
       const [first, second] = await Promise.all(
-        ["B", "C"].map((setId) => send(k, "/stage3/start", "POST", { setId })),
+        ["B", "C"].map((setId) => send(k, "/stage3/start", "POST", { code: stage3Codes[setId] })),
       );
       const a = first.attempt;
       assert.equal(a.id, second.attempt.id);
@@ -389,6 +400,7 @@ test(
       const marking = {
         attemptId: a.id,
         method: "internal fixture",
+        evaluator: "Fixture evaluator",
         lines: [{ questionId: change.id, approachIndex: 0, levels: [4, 4, 4, 4, 4] }],
       };
       await assert.rejects(() =>

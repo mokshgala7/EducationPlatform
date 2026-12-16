@@ -1,31 +1,13 @@
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { existsSync, readFileSync } = require("node:fs");
-const { academicDiscount, stage4Sections } = require("@bfsi/validation");
+const { stage4Sections } = require("@bfsi/validation");
 const { stage4Bank, parseStage4Bank } = require("../backend/dist/stage4/bank");
 const { stage4Report, publicQuestion } = require("../backend/dist/stage4/scoring");
 
-test("Academic fee averages both school marks and normalized CGPA across inclusive bands", () => {
-  for (const [school10, school12, cgpa, scale, rate, fee] of [
-    [90, 90, 9, 10, 40, 120000], [100, 100, 10, 10, 40, 120000],
-    [90, 90, 8.9999, 10, 30, 140000], [80, 80, 8, 10, 30, 140000],
-    [80, 80, 7.9999, 10, 20, 160000], [70, 70, 7, 10, 20, 160000],
-    [70, 70, 6.9999, 10, 10, 180000], [60, 60, 6, 10, 10, 180000],
-    [60, 60, 5.9999, 10, 0, 200000], [0.07, 92.13, 8.78, 10, 10, 180000],
-    [92.5, 90, 3.5, 4, 40, 120000], [60, 90, 9, 10, 30, 140000],
-  ]) {
-    const estimate = academicDiscount(school10, school12, cgpa, scale);
-    assert.equal(estimate.discount, rate);
-    assert.equal(estimate.finalFee, fee);
-    assert.equal(estimate.discountAmount, 200000 - fee);
-  }
-  assert.equal(academicDiscount(90, 90, 9.5, 10).graduationPercentage, 95);
-  assert.equal(academicDiscount(92.5, 90, 3.5, 4).graduationPercentage, 87.5);
-  assert.equal(academicDiscount(92.5, 90, 3.5, 4).academicAverage, 90);
-  for (const [a, b, cgpa, scale] of [
-    [90, 100, undefined, 10], [90, 100, 10.01, 10],
-    [90, 100, 0, 0], [90, 100, -3.5, 4], [79.999, 100, 9, 10],
-  ]) assert.equal(academicDiscount(a, b, cgpa, scale), undefined);
+test("Stage 1 has no discount or fee calculation", () => {
+  const shared = require("@bfsi/validation");
+  for (const removed of ["academicDiscount", "academicDiscountBands", "baseCourseFee"]) assert.equal(removed in shared, false);
 });
 
 test("One Stage 4 bank has fixed personality order and stable options across randomisation", () => {

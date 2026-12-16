@@ -143,7 +143,27 @@ export interface EvaluationCaseView {
   criteria: { index: number; name: string; weightPct: number; maxMarks: number; parameter: string; anchors: string[] }[];
   saved?: { approachIndex: number | null; levels: number[]; marks: string; criterionMarks: string[]; feedback?: string };
 }
+export interface EvaluationLineSnapshot {
+  questionId: string;
+  approachIndex: number | null;
+  levels: number[];
+  marks: string;
+}
+/** One marking or re-marking of a Stage 3 attempt. */
+export interface EvaluationAuditEntry {
+  at: number;
+  evaluator: string;
+  /** First 12 hex characters of the SHA-256 of the administrator key used. */
+  keyFingerprint: string;
+  action: "evaluated" | "revised";
+  reason?: string;
+  previous: EvaluationLineSnapshot[] | null;
+  revised: EvaluationLineSnapshot[];
+}
 export interface EvaluationAttemptView {
+  evaluatedBy?: string;
+  evaluatedAt?: number;
+  history: EvaluationAuditEntry[];
   attemptId: string;
   student: { fullName: string; rollNumber: string };
   setId: string;
@@ -156,4 +176,15 @@ export interface LevelEvaluationLine {
   approachIndex: number;
   levels: number[];
   feedback?: string;
+}
+
+/**
+ * The only results a student receives: the 20 competency parameter scores out of 10. Category scores, the combined
+ * score, the classification, weightages, evaluator remarks and proctoring records are administrator-only.
+ */
+export interface StudentResults {
+  status: "ready" | "awaiting_evaluation" | "in_progress" | "unavailable";
+  stages: { stage2: boolean; stage3: boolean; stage4: boolean };
+  generatedAt?: number;
+  parameters?: { id: string; name: string; score: string | null; limitedEvidence: boolean }[];
 }

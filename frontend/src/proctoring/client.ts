@@ -1,5 +1,5 @@
 import type { ProctoredStage, ProctoringCounts, ProctoringEventInput, ProctoringStatus } from "@bfsi/validation";
-import { apiUrl, assessmentKey } from "../api";
+import { apiUrl, assessmentKey, studentHeaders } from "../api";
 
 export class ProctoringError extends Error {
   constructor(public status: number, message: string) {
@@ -12,7 +12,7 @@ export async function proctoringRequest<T>(path: string, method = "GET", body?: 
   if (!token) throw new ProctoringError(403, "Complete Stage 1 first.");
   const response = await fetch(apiUrl("/proctoring" + path), {
     method,
-    headers: { "Idempotency-Key": token, ...(body ? { "Content-Type": "application/json" } : {}) },
+    headers: studentHeaders(token, !!body),
     body: body ? JSON.stringify(body) : undefined,
     signal: AbortSignal.timeout(20_000),
   });
@@ -29,11 +29,15 @@ if (typeof window !== "undefined") window.addEventListener("online", () => flush
 /* ---------- Activity events ---------- */
 
 const eventKey = "bfsi-proctoring-events";
-const countListeners = new Set<(stage: ProctoredStage, counts: ProctoringCounts) => void>();
-export function onCounts(listener: (stage: ProctoredStage, counts: ProctoringCounts) => void) {
+type CountListener = (stage: ProctoredStage | "all", counts: ProctoringCounts) => void;
+const countListeners = new Set<CountListener>();
+/** Server-confirmed counts for one stage, or for all stages ("all"). */
+export function onCounts(listener: CountListener) {
   countListeners.add(listener);
   return () => void countListeners.delete(listener);
 }
+/** True while activity events are still waiting to reach the server. */
+export const hasPendingEvents = () => pendingEvents().length > 0;
 const pendingEvents = (): ProctoringEventInput[] => {
   try {
     return JSON.parse(localStorage.getItem(eventKey) || "[]");
@@ -56,13 +60,14 @@ export function flushEvents() {
   const batch = pendingEvents().slice(0, 50);
   if (!batch.length) return;
   flushing = true;
-  proctoringRequest<{ counts: Partial<Record<ProctoredStage, ProctoringCounts>> }>("/events", "POST", { sentAt: Date.now(), events: batch })
+  proctoringRequest<{ counts: Partial<Record<ProctoredStage, ProctoringCounts>>; totals: ProctoringCounts }>("/events", "POST", { sentAt: Date.now(), events: batch })
     .then(result => {
       const sent = new Map(batch.map(e => [e.id, JSON.stringify(e)]));
       // Keep any event that changed (for example, gained an end time) while this batch was in flight.
       localStorage.setItem(eventKey, JSON.stringify(pendingEvents().filter(e => sent.get(e.id) !== JSON.stringify(e))));
       for (const [stage, counts] of Object.entries(result.counts))
         countListeners.forEach(l => l(Number(stage) as ProctoredStage, counts!));
+      if (result.totals) countListeners.forEach(l => l("all", result.totals));
       flushing = false;
       if (pendingEvents().length) flushEvents();
     }, error => {

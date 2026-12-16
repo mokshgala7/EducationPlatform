@@ -16,8 +16,9 @@ services:
         value: "true"
       - key: ELIGIBILITY_MODE
         value: academic
-      - key: SHOW_PROTOTYPE_ANSWERS
-        value: "true"
+      # Testing aids (answers, autofill) stay off unless TESTING_MODE=true is set in the Render dashboard.
+      - key: TESTER_KEYS
+        sync: false
       - key: ASSESSMENT_COHORT
         value: bfsi-college-demo-1
       # Private runtime files are uploaded as Render Secret Files (never committed) and read from /etc/secrets.

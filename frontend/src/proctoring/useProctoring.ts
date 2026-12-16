@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { proctoringNoticeVersion, type ProctoredStage, type ProctoringCounts, type ProctoringEventInput, type ProctoringStatus } from "@bfsi/validation";
-import { flushEvents, getStatus, logEvent, onCounts, ProctoringError, proctoringRequest } from "./client";
+import { proctoringNoticeVersion, zeroCounts, type ProctoredStage, type ProctoringCounts, type ProctoringEventInput, type ProctoringStatus } from "@bfsi/validation";
+import { flushEvents, getStatus, hasPendingEvents, logEvent, onCounts, ProctoringError, proctoringRequest } from "./client";
 
 export type CameraState = "off" | "requesting" | "live" | "lost" | "denied" | "unsupported";
 export interface ProctorOptions {
@@ -14,7 +14,18 @@ export interface ProctorOptions {
 }
 type OpenEvent = { id: string; startedAt: number; cause: string };
 
-const zero: ProctoringCounts = { tabSwitches: 0, awayMs: 0, cameraInterruptions: 0 };
+const zero = zeroCounts;
+type Delta = Partial<Record<keyof ProctoringCounts, number>>;
+const add = (c: ProctoringCounts, d: Delta): ProctoringCounts =>
+  Object.fromEntries(Object.entries(c).map(([k, v]) => [k, v + (d[k as keyof ProctoringCounts] ?? 0)])) as unknown as ProctoringCounts;
+/**
+ * Server counts replace local ones once every event has been delivered; while some are still queued,
+ * each count keeps the higher value so nothing the student just did disappears from the display.
+ */
+const merge = (local: ProctoringCounts, server: ProctoringCounts): ProctoringCounts => hasPendingEvents()
+  ? Object.fromEntries(Object.entries(server).map(([k, v]) => [k, Math.max(v, local[k as keyof ProctoringCounts] ?? 0)])) as unknown as ProctoringCounts
+  : { ...zero, ...server };
+const fullscreenSupported = () => typeof document !== "undefined" && document.fullscreenEnabled === true;
 const store = {
   get<T>(key: string): T | null {
     try {
@@ -39,10 +50,17 @@ export function useProctoring({ stage, attemptId, active, deadline }: ProctorOpt
   const [camera, setCamera] = useState<CameraState>("off");
   const [cameraMessage, setCameraMessage] = useState("");
   const [stream, setStream] = useState<MediaStream | null>(null);
-  const [counts, setCounts] = useState<ProctoringCounts>(zero);
+  const [counts, setCountsOnly] = useState<ProctoringCounts>(zero);
+  const [totals, setTotals] = useState<ProctoringCounts>(zero);
   const countsRef = useRef(counts);
   countsRef.current = counts;
-  const [warning, setWarning] = useState<{ durationMs: number; count: number } | null>(null);
+  /** Records a local event in this stage's counts and in the all-stage totals at once. */
+  const bump = useCallback((d: Delta) => {
+    setCountsOnly(c => add(c, d));
+    setTotals(t => add(t, d));
+  }, []);
+  const [warning, setWarning] = useState<{ kind: "away" | "fullscreen"; durationMs: number; count: number } | null>(null);
+  const [fullscreen, setFullscreen] = useState(() => typeof document !== "undefined" && !!document.fullscreenElement);
   const [consentBusy, setConsentBusy] = useState(false);
   const [consentError, setConsentError] = useState("");
 
@@ -55,7 +73,8 @@ export function useProctoring({ stage, attemptId, active, deadline }: ProctorOpt
   const scope = attemptId ? `${stage}:${attemptId}` : null;
 
   useEffect(() => onCounts((s, c) => {
-    if (s === stage) setCounts(prev => ({ ...c, tabSwitches: Math.max(c.tabSwitches, prev.tabSwitches) }));
+    if (s === stage) setCountsOnly(prev => merge(prev, c));
+    if (s === "all") setTotals(prev => merge(prev, c));
   }), [stage]);
   useEffect(() => {
     let live = true, timer = 0;
@@ -63,7 +82,8 @@ export function useProctoring({ stage, attemptId, active, deadline }: ProctorOpt
       if (!live) return;
       setStatus(s);
       setStatusError("");
-      setCounts(c => ({ ...s.counts, tabSwitches: Math.max(s.counts.tabSwitches, c.tabSwitches) }));
+      setCountsOnly(c => merge(c, s.counts));
+      if (s.totals) setTotals(t => merge(t, s.totals));
     }, error => {
       if (!live) return;
       // An API without proctoring (404) leaves the assessment unchanged.
@@ -96,9 +116,9 @@ export function useProctoring({ stage, attemptId, active, deadline }: ProctorOpt
       const event = { id: crypto.randomUUID(), stage, attemptId: current, kind: "camera" as const, cause, startedAt: Date.now() };
       store.set(key, event);
       logEvent(event);
-      setCounts(c => ({ ...c, cameraInterruptions: c.cameraInterruptions + 1 }));
+      bump({ cameraInterruptions: 1 });
     }
-  }, [stage]);
+  }, [stage, bump]);
 
   const enableCamera = useCallback(async () => {
     const id = ++generation.current;
@@ -257,13 +277,16 @@ export function useProctoring({ stage, attemptId, active, deadline }: ProctorOpt
       const existing = store.get<OpenEvent>(awayKey);
       if (existing) {
         // Same absence, now known to be a tab switch or minimise: refine its cause, never count it twice.
-        if (cause === "tab_hidden" && existing.cause !== cause) store.set(awayKey, { ...existing, cause });
+        if (cause === "tab_hidden" && existing.cause !== cause) {
+          store.set(awayKey, { ...existing, cause });
+          bump({ windowBlurs: -1, tabSwitches: 1 });
+        }
         return;
       }
       const event = { id: crypto.randomUUID(), stage, attemptId, kind: "away" as const, cause, startedAt: Date.now() };
       store.set(awayKey, event);
       logEvent(event);
-      setCounts(c => ({ ...c, tabSwitches: c.tabSwitches + 1 }));
+      bump(cause === "tab_hidden" ? { tabSwitches: 1 } : { windowBlurs: 1 });
     };
     const back = () => {
       const event = store.get<OpenEvent>(awayKey);
@@ -271,8 +294,8 @@ export function useProctoring({ stage, attemptId, active, deadline }: ProctorOpt
       const endedAt = Date.now();
       store.del(awayKey);
       logEvent({ id: event.id, stage, attemptId, kind: "away", cause: event.cause, startedAt: event.startedAt, endedAt });
-      setWarning({ durationMs: endedAt - event.startedAt, count: countsRef.current.tabSwitches });
-      setCounts(c => ({ ...c, awayMs: c.awayMs + endedAt - event.startedAt }));
+      setWarning({ kind: "away", durationMs: endedAt - event.startedAt, count: countsRef.current.tabSwitches + countsRef.current.windowBlurs });
+      bump({ awayMs: endedAt - event.startedAt });
     };
     const visibility = () => (document.hidden ? leave("tab_hidden") : back());
     const blur = () => leave("window_blur");
@@ -303,7 +326,53 @@ export function useProctoring({ stage, attemptId, active, deadline }: ProctorOpt
         store.del(seenKey);
       }
     };
-  }, [enabled, active, attemptId, scope, stage]);
+  }, [enabled, active, attemptId, scope, stage, bump]);
+
+  /* ---------- Full screen ---------- */
+
+  const enterFullscreen = useCallback(() => {
+    // Must run inside the click that starts or resumes the stage: browsers allow full screen only after a user action.
+    if (fullscreenSupported() && !document.fullscreenElement)
+      document.documentElement.requestFullscreen({ navigationUI: "hide" }).catch(() => {});
+  }, []);
+  useEffect(() => {
+    if (!enabled || !active || !attemptId || !scope || !fullscreenSupported()) return;
+    const fsKey = `bfsi-proctoring-fullscreen:${scope}`;
+    const close = () => {
+      const open = store.get<OpenEvent>(fsKey);
+      if (!open) return;
+      store.del(fsKey);
+      logEvent({ id: open.id, stage, attemptId, kind: "fullscreen", cause: open.cause, startedAt: open.startedAt, endedAt: Date.now() });
+    };
+    if (document.fullscreenElement) close();
+    let unloading = false;
+    const change = () => {
+      const now = !!document.fullscreenElement;
+      setFullscreen(now);
+      if (now) {
+        close();
+        setWarning(w => (w?.kind === "fullscreen" ? null : w));
+        return;
+      }
+      if (unloading || store.get(fsKey)) return;
+      const event = { id: crypto.randomUUID(), stage, attemptId, kind: "fullscreen" as const, cause: "exited_fullscreen", startedAt: Date.now() };
+      store.set(fsKey, event);
+      logEvent(event);
+      bump({ fullscreenExits: 1 });
+      setWarning({ kind: "fullscreen", durationMs: 0, count: countsRef.current.fullscreenExits + 1 });
+    };
+    const unload = () => { unloading = true; };
+    document.addEventListener("fullscreenchange", change);
+    window.addEventListener("beforeunload", unload);
+    return () => {
+      document.removeEventListener("fullscreenchange", change);
+      window.removeEventListener("beforeunload", unload);
+      if (unloading) return;
+      // The stage ended: close an open exit and leave full screen without counting it.
+      close();
+      if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    };
+  }, [enabled, active, attemptId, scope, stage, bump]);
 
   return {
     stage,
@@ -318,7 +387,14 @@ export function useProctoring({ stage, attemptId, active, deadline }: ProctorOpt
     cameraMessage,
     stream,
     counts,
+    /** Counts across Stages 2, 3 and 4 together, shown to the student throughout. */
+    totals,
     warning,
+    fullscreen,
+    fullscreenSupported: fullscreenSupported(),
+    /** The stage is in progress (started, not submitted or expired). */
+    attemptActive: active && !!attemptId,
+    enterFullscreen,
     consentBusy,
     consentError,
     giveConsent,

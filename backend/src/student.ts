@@ -15,6 +15,24 @@ const stage1 = {
   submittedAt: Date,
   canProceedToStage2: Boolean,
 };
+/** Registration details collected from December 2026. Older records do not have them. */
+const registration = {
+  dateOfBirth: String,
+  age: Number,
+  gender: String,
+  email: String,
+  emailKey: String,
+  mobile: String,
+  mobileKey: String,
+  city: String,
+  state: String,
+  institution: String,
+  degree: String,
+  degreeOther: String,
+  specialisation: String,
+  graduationYear: Number,
+  currentStatus: String,
+};
 const schema = new mongoose.Schema(
   {
     fullName: { type: String, required: true },
@@ -24,6 +42,7 @@ const schema = new mongoose.Schema(
     ownerHash: { type: String, required: true, unique: true },
     requestHash: String,
     prototypeSession: Boolean,
+    registration,
     academicQualifications: {
       class10Percentage: Number,
       class11Percentage: Number, // Retained for historical records.
@@ -37,4 +56,7 @@ const schema = new mongoose.Schema(
   { timestamps: true, bufferCommands: false },
 );
 schema.index({ college: 1, rollKey: 1 }, { unique: true });
+// Duplicate registrations are refused by email and by mobile number. Records without these fields are unaffected.
+schema.index({ "registration.emailKey": 1 }, { unique: true, partialFilterExpression: { "registration.emailKey": { $type: "string" } } });
+schema.index({ "registration.mobileKey": 1 }, { unique: true, partialFilterExpression: { "registration.mobileKey": { $type: "string" } } });
 export const Student = mongoose.model("Student", schema);

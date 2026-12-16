@@ -474,8 +474,15 @@
   text-align: center;
 }
 .memory-cover strong {
-  font-size: clamp(3rem, 8vw, 6rem);
+  display: block;
+  max-width: 96vw;
+  font-size: min(24vw, 45vh);
+  line-height: 1;
   font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.memory-cover strong.word {
+  font-size: min(13vw, 40vh);
 }
 .report progress {
   display: block;
@@ -833,4 +840,42 @@
   .exam-modal > div > p:has(+ button.dark-btn) { margin-block-end: 1.25rem; }
   .stage4-question legend + .check { margin-block-start: 1rem; }
   .stage4-profile-grid section > h2:first-child { margin-block: 0 1rem; }
+}
+
+/* Access-code entry (Stages 2 and 3) */
+.access-code {
+  margin: 1.5rem 0 1rem;
+  padding: 1rem 0;
+  border-top: 1px solid #111;
+}
+.access-code label {
+  display: block;
+  font-weight: 700;
+  margin-bottom: 0.5rem;
+}
+.access-code-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+}
+.access-code-row input {
+  font: inherit;
+  font-size: 1.15rem;
+  letter-spacing: 0.12em;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid #111;
+  border-radius: 6px;
+  width: min(100%, 14ch);
+  text-transform: uppercase;
+}
+.access-code .error {
+  color: #a40000;
+}
+.set-picker.tester-only {
+  margin-top: 1rem;
+  border-style: dashed;
+}
+.unanswered-warning {
+  font-weight: 600;
 }

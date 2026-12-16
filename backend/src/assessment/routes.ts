@@ -5,7 +5,7 @@ import { Router } from "express";
 import { rateLimit } from "express-rate-limit";
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { blankResponse, type ExamView, type Memory } from "@bfsi/validation";
+import { type CodeCheck, type ExamView, type Memory } from "@bfsi/validation";
 import { Student } from "../student";
 import {
   attempts,
@@ -16,11 +16,17 @@ import {
   startAttempt,
   stimuli,
 } from "./store";
-import { locked, publicItem, schedule, types, type Attempt } from "./domain";
+import { autofillResponses, locked, publicItem, schedule, types, type Attempt } from "./domain";
+import { isTester } from "../testing";
+import { checkCode } from "../access/codes";
 import mongoose from "mongoose";
 
 const action = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("autofill"), revision: z.number().int().nonnegative() }).strict(),
+  z.object({
+    action: z.literal("autofill"),
+    revision: z.number().int().nonnegative(),
+    mode: z.enum(["correct", "partial", "sample", "blank"]).default("sample"),
+  }).strict(),
   z
     .object({
       action: z.literal("visit"),
@@ -49,6 +55,7 @@ async function present(
   a: Attempt | null,
   prototypeDirect: boolean,
   developerReview = false,
+  tester = false,
 ): Promise<ExamView> {
   if (!a) return { student, prototypeDirect, stage: "instructions", serverNow: Date.now() };
   a = await finalise(a);
@@ -68,10 +75,11 @@ async function present(
       expiresAt: a.expiresAt,
       index: a.index,
       revision: a.revision,
-      showAnswers: a.showAnswers,
+      // Correct answers are sent only to authorised testers (server-controlled testing mode).
+      showAnswers: tester,
       questions: active
         ? a.order.map((id) =>
-            publicItem(qs.find((q) => q.id === id)!, a, a.showAnswers),
+            publicItem(qs.find((q) => q.id === id)!, a, tester),
           )
         : [],
       responses: active ? a.responses : {},
@@ -115,6 +123,7 @@ export function examRoutes(directStageAccess = false) {
           "Complete Stage 1 to enter this assessment.",
         );
       res.locals.studentId = String(student._id);
+      res.locals.tester = isTester(req);
       res.locals.prototypeDirect = directStageAccess && student.prototypeSession === true;
       res.locals.student = {
         fullName: student.fullName,
@@ -135,7 +144,7 @@ export function examRoutes(directStageAccess = false) {
       studentId: res.locals.studentId,
       cohort: cohortId(),
     });
-    res.json(await present(res.locals.student, a, res.locals.prototypeDirect));
+    res.json(await present(res.locals.student, a, res.locals.prototypeDirect, false, res.locals.tester));
   });
   router.get("/:id/exposure", async (req, res) => {
     const a = await attempts().findOne({
@@ -160,14 +169,28 @@ export function examRoutes(directStageAccess = false) {
       until: a.memory[type].end,
     });
   });
+  // Checks an access code before the student confirms the start. Nothing is consumed here.
+  // Limited per student, not per network: a whole class often shares one campus IP address.
+  router.post("/code", rateLimit({ windowMs: 60_000, limit: 20, standardHeaders: "draft-7", legacyHeaders: false,
+    keyGenerator: req => "code:" + (req.get("Idempotency-Key") ?? "anonymous") }), async (req, res) => {
+    const code = await checkCode(2, String(req.body?.code ?? ""));
+    res.json({ stage: 2, setId: code.setId, expiresAt: code.expiresAt } satisfies CodeCheck);
+  });
   router.post("/start", async (req, res) => {
     const parsed = z
-      .object({ setId: z.enum(["A", "B", "C"]) })
+      .object({ code: z.string().max(20).optional(), setId: z.enum(["A", "B", "C"]).optional() })
       .strict()
       .safeParse(req.body);
-    if (!parsed.success) throw new ExamError(422, "Choose Set A, B or C.");
-    const a = await startAttempt(res.locals.studentId, parsed.data.setId);
-    res.json(await present(res.locals.student, a, res.locals.prototypeDirect));
+    if (!parsed.success) throw new ExamError(422, "Enter your assessment code.");
+    const resumed = await attempts().findOne({ studentId: res.locals.studentId, cohort: cohortId() });
+    const tester = res.locals.tester as boolean;
+    if (!resumed && parsed.data.setId && !tester) throw new ExamError(403, "Enter your assessment code.");
+    const code = resumed || !parsed.data.code ? undefined : await checkCode(2, parsed.data.code);
+    if (!resumed && !code && !tester) throw new ExamError(422, "Enter your assessment code.");
+    const a = resumed ?? await startAttempt(res.locals.studentId, parsed.data.setId, {
+      code, tester, deviceToken: req.get("Device-Token"),
+    });
+    res.json(await present(res.locals.student, a, res.locals.prototypeDirect, false, res.locals.tester));
   });
   router.post("/:id/submit", async (req, res) => {
     const attempt = await attempts().findOne({
@@ -176,7 +199,7 @@ export function examRoutes(directStageAccess = false) {
       cohort: cohortId(),
     });
     if (!attempt) throw new ExamError(404, "Attempt unavailable.");
-    res.json(await present(res.locals.student, await finalise(attempt, true), res.locals.prototypeDirect));
+    res.json(await present(res.locals.student, await finalise(attempt, true), res.locals.prototypeDirect, false, res.locals.tester));
   });
   router.patch("/:id", async (req, res) => {
     const parsed = action.safeParse(req.body);
@@ -190,7 +213,7 @@ export function examRoutes(directStageAccess = false) {
     if (!a) throw new ExamError(404, "Attempt unavailable.");
     const now = Date.now();
     if (a.status === "submitted" || now >= a.expiresAt) {
-      res.json(await present(res.locals.student, a, res.locals.prototypeDirect));
+      res.json(await present(res.locals.student, a, res.locals.prototypeDirect, false, res.locals.tester));
       return;
     }
     if (change.revision !== a.revision)
@@ -202,15 +225,8 @@ export function examRoutes(directStageAccess = false) {
       throw new ExamError(409, "The memory display is still active.");
     let exposing: Memory | undefined;
     if (change.action === "autofill") {
-      if (!directStageAccess) throw new ExamError(403, "Autofill requires prototype mode.");
-      for (const [index, id] of a.order.entries()) {
-        const response = a.responses[id] ?? blankResponse();
-        if (response.answer.trim()) continue;
-        const options = a.options[id].filter(option => !response.eliminated.includes(option));
-        const answer = a.options[id].length ? options[index % options.length]
-          : index === schedule.word.recall ? "sample" : "42";
-        if (answer) a.responses[id] = { ...response, answer };
-      }
+      if (!res.locals.tester) throw new ExamError(403, "Autofill is available only in authorised testing mode.");
+      a.responses = autofillResponses(a, await bankFor(a.bankVersion, a.setId), change.mode);
     } else if (change.action === "save") {
       if (change.id !== a.order[a.index])
         throw new ExamError(409, "Question has changed. Reload to continue.");
@@ -235,7 +251,7 @@ export function examRoutes(directStageAccess = false) {
       if (exposing) {
         i = schedule[exposing].expose;
         a.memory[exposing].start = now;
-        a.memory[exposing].end = now + 4000;
+        a.memory[exposing].end = now + 3000;
       }
       const recall = types.find((t) => i === schedule[t].recall);
       if (recall && locked(a, recall))
@@ -280,7 +296,7 @@ export function examRoutes(directStageAccess = false) {
         );
     });
     a.revision++;
-    res.json(await present(res.locals.student, a, res.locals.prototypeDirect));
+    res.json(await present(res.locals.student, a, res.locals.prototypeDirect, false, res.locals.tester));
   });
   return router;
 }

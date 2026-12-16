@@ -10,6 +10,7 @@ import {
 import { Student } from "../student";
 import { ExamError } from "../assessment/store";
 import { bankVersion, cases } from "./bank";
+import { checkCode, claimCode, type AccessCode } from "../access/codes";
 export interface WrittenAttempt {
   _id: string;
   studentId: string;
@@ -23,7 +24,9 @@ export interface WrittenAttempt {
   submittedAt?: number;
   index: number;
   revision: number;
+  /** True when the attempt was started in authorised testing mode. */
   showAnswers: boolean;
+  accessCode?: string;
   responses: Record<string, WrittenResponse>;
   evaluation?: WrittenEvaluation;
 }
@@ -44,13 +47,15 @@ export async function startWritten(
   stage2AttemptId: string,
   cohort: string,
   wanted?: SetId,
+  options: { code?: AccessCode; deviceToken?: string; tester?: boolean } = {},
 ) {
   const key = { stage2AttemptId };
+  // Refreshing or reconnecting resumes the existing attempt and never consumes another code use.
   const existing = await written().findOne(key);
   if (existing) return existing;
-  const setId =
-    setPolicy() === "random" ? ("ABC"[randomInt(3)] as SetId) : wanted;
-  if (!setId) throw new ExamError(422, "Select a question set.");
+  const setId = options.code?.setId ?? (!options.tester ? undefined
+    : wanted ?? (setPolicy() === "random" ? ("ABC"[randomInt(3)] as SetId) : undefined));
+  if (!setId) throw new ExamError(422, "Enter your assessment code.");
   const qs = await cases()
     .find({ version: bankVersion, setId })
     .sort({ id: 1 })
@@ -61,6 +66,7 @@ export async function startWritten(
   try {
     await mongoose.connection.transaction(async (session) => {
       if (await written().findOne(key, { session })) return;
+      if (options.code) await claimCode(await checkCode(3, options.code._id, session), studentId, options.deviceToken, id, session);
       const now = Date.now();
       await written().insertOne(
         {
@@ -76,7 +82,8 @@ export async function startWritten(
           index: 0,
           revision: 0,
           responses: {},
-          showAnswers: process.env.SHOW_PROTOTYPE_ANSWERS !== "false",
+          showAnswers: options.tester === true,
+          ...(options.code ? { accessCode: options.code._id } : {}),
         },
         { session },
       );

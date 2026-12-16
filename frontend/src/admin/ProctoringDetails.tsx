@@ -20,6 +20,7 @@ const kinds: Record<AdminActivity["kind"], string> = {
   away: "Left the assessment window",
   camera: "Camera interruption",
   reload: "Page reloaded or reconnected",
+  fullscreen: "Left full screen",
   consent: "Camera notice accepted",
 };
 const causes: Record<string, string> = {
@@ -30,6 +31,7 @@ const causes: Record<string, string> = {
   permission_denied: "permission denied",
   unavailable: "camera unavailable",
   page_reloaded: "page reloaded",
+  exited_fullscreen: "exited full screen",
 };
 
 export function ProctoringDetails({ adminKey, studentId }: { adminKey: string; studentId: string }) {
@@ -66,12 +68,14 @@ export function ProctoringDetails({ adminKey, studentId }: { adminKey: string; s
             Activity logs are kept for {data.retention.logDays} days.
           </p>
           <table className="admin-table">
-            <thead><tr><th>Stage</th><th>Tab switches</th><th>Time outside window</th><th>Camera interruptions</th><th>Camera off</th><th>Camera notice</th></tr></thead>
+            <thead><tr><th>Stage</th><th>Tab switches</th><th>Window blur</th><th>Full-screen exits</th><th>Time outside window</th><th>Camera interruptions</th><th>Camera off</th><th>Camera notice</th></tr></thead>
             <tbody>
               {data.stages.map(s => (
                 <tr key={s.stage}>
                   <td>Stage {s.stage}</td>
                   <td>{s.counts.tabSwitches}</td>
+                  <td>{s.counts.windowBlurs}</td>
+                  <td>{s.counts.fullscreenExits}</td>
                   <td>{minutes(s.counts.awayMs)}</td>
                   <td>{s.counts.cameraInterruptions}</td>
                   <td>{minutes(s.cameraOffMs)}</td>
@@ -81,7 +85,7 @@ export function ProctoringDetails({ adminKey, studentId }: { adminKey: string; s
             </tbody>
             <tfoot>
               <tr>
-                <th>Total</th><td>{data.totals.tabSwitches}</td><td>{minutes(data.totals.awayMs)}</td>
+                <th>Total</th><td>{data.totals.tabSwitches}</td><td>{data.totals.windowBlurs}</td><td>{data.totals.fullscreenExits}</td><td>{minutes(data.totals.awayMs)}</td>
                 <td>{data.totals.cameraInterruptions}</td><td>{minutes(data.totals.cameraOffMs)}</td><td />
               </tr>
             </tfoot>

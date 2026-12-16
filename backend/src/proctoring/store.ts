@@ -4,6 +4,7 @@ import {
   proctoringNoticeVersion,
   type AdminActivity, type AdminProctoring, type AdminStageProctoring,
   type ProctoredStage, type ProctoringCounts, type ProctoringEventInput, type ProctoringStatus,
+  zeroCounts,
 } from "@bfsi/validation";
 import { attempts, ExamError } from "../assessment/store";
 import { written } from "../stage3/store";
@@ -71,19 +72,32 @@ async function attemptWindow(studentId: string, stage: ProctoredStage, attemptId
   return { startedAt: a.startedAt, endedAt: a.submittedAt ?? null };
 }
 
-async function counts(studentId: string, stage: ProctoredStage, attemptId?: string): Promise<ProctoringCounts> {
-  const rows = await proctoringEvents().aggregate<{ _id: string; n: number; ms: number }>([
-    { $match: { studentId, stage, ...(attemptId ? { attemptId } : {}), kind: { $in: ["away", "camera"] } } },
-    { $group: { _id: "$kind", n: { $sum: 1 }, ms: { $sum: { $ifNull: ["$durationMs", 0] } } } },
-  ]).toArray();
-  const away = rows.find(r => r._id === "away"), camera = rows.find(r => r._id === "camera");
-  return { tabSwitches: away?.n ?? 0, awayMs: away?.ms ?? 0, cameraInterruptions: camera?.n ?? 0 };
+/** Counts events by kind; an absence is a window blur only when the tab itself stayed visible. */
+export function tally(events: Pick<StoredEvent, "kind" | "cause" | "durationMs">[]): ProctoringCounts {
+  const result = { ...zeroCounts };
+  for (const e of events) {
+    if (e.kind === "away") {
+      if (e.cause === "window_blur") result.windowBlurs++;
+      else result.tabSwitches++;
+      result.awayMs += e.durationMs ?? 0;
+    } else if (e.kind === "camera") result.cameraInterruptions++;
+    else if (e.kind === "fullscreen") result.fullscreenExits++;
+  }
+  return result;
+}
+async function counts(studentId: string, stage?: ProctoredStage, attemptId?: string): Promise<ProctoringCounts> {
+  const rows = await proctoringEvents().find(
+    { studentId, ...(stage ? { stage } : {}), ...(attemptId ? { attemptId } : {}), kind: { $in: ["away", "camera", "fullscreen"] } },
+    { projection: { kind: 1, cause: 1, durationMs: 1 } },
+  ).toArray();
+  return tally(rows);
 }
 
 export async function proctoringStatus(studentId: string, stage: ProctoredStage, attemptId?: string): Promise<ProctoringStatus> {
   await initProctoring();
   const consent = await consents().findOne({ _id: consentId(studentId, stage), noticeVersion: proctoringNoticeVersion });
-  return { policy: proctoringSettings(), noticeVersion: proctoringNoticeVersion, consent: !!consent, counts: await counts(studentId, stage, attemptId), serverNow: Date.now() };
+  const [stageCounts, totals] = await Promise.all([counts(studentId, stage, attemptId), counts(studentId)]);
+  return { policy: proctoringSettings(), noticeVersion: proctoringNoticeVersion, consent: !!consent, counts: stageCounts, totals, serverNow: Date.now() };
 }
 
 export async function recordConsent(studentId: string, stage: ProctoredStage, noticeVersion: string) {
@@ -134,7 +148,7 @@ export async function recordEvents(studentId: string, sentAt: number, events: Pr
   }
   const result: Partial<Record<ProctoredStage, ProctoringCounts>> = {};
   for (const [stage, attemptId] of touched) result[stage] = await counts(studentId, stage, attemptId);
-  return result;
+  return { counts: result, totals: await counts(studentId) };
 }
 
 /** Activity logs older than the retention period are deleted. */
@@ -155,17 +169,12 @@ export async function adminProctoring(studentId: string): Promise<AdminProctorin
   ]);
   const stages: AdminStageProctoring[] = ([2, 3, 4] as const).map(stage => {
     const stageEvents = events.filter(e => e.stage === stage);
-    const away = stageEvents.filter(e => e.kind === "away");
     const camera = stageEvents.filter(e => e.kind === "camera");
     return {
       stage,
       attemptIds: [...new Set(stageEvents.map(e => e.attemptId))],
       consentAt: consentRows.find(c => c.stage === stage)?.consentAt ?? null,
-      counts: {
-        tabSwitches: away.length,
-        awayMs: away.reduce((s, e) => s + (e.durationMs ?? 0), 0),
-        cameraInterruptions: camera.length,
-      },
+      counts: tally(stageEvents),
       cameraOffMs: camera.reduce((s, e) => s + (e.durationMs ?? 0), 0),
     };
   });
@@ -181,7 +190,8 @@ export async function adminProctoring(studentId: string): Promise<AdminProctorin
     rollNumber: student.rollNumber,
     stages,
     totals: {
-      tabSwitches: sum("tabSwitches"), awayMs: sum("awayMs"), cameraInterruptions: sum("cameraInterruptions"),
+      tabSwitches: sum("tabSwitches"), windowBlurs: sum("windowBlurs"), fullscreenExits: sum("fullscreenExits"),
+      awayMs: sum("awayMs"), cameraInterruptions: sum("cameraInterruptions"),
       cameraOffMs: stages.reduce((s, x) => s + x.cameraOffMs, 0),
     },
     activity: activity.slice(0, limit),

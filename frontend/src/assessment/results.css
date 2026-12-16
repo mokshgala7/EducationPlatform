@@ -1,0 +1,100 @@
+.results-page .radar {
+  margin: 1.5rem auto 0.5rem;
+  max-width: 560px;
+}
+.radar svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+.radar-ring {
+  fill: none;
+  stroke: #e3e3e3;
+  stroke-width: 1;
+}
+.radar-axis {
+  stroke: #e3e3e3;
+  stroke-width: 1;
+}
+.radar-axis.selected {
+  stroke: #111;
+}
+.radar-label {
+  font-size: 14px;
+  fill: #333;
+  font-variant-numeric: tabular-nums;
+}
+.radar-label.missing {
+  fill: #888;
+}
+.radar-scale {
+  font-size: 11px;
+  fill: #888;
+}
+.radar-area {
+  fill: rgba(17, 17, 17, 0.08);
+  stroke: none;
+}
+.radar-line {
+  fill: none;
+  stroke: #111;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+.radar-point circle {
+  fill: #111;
+  stroke: #fff;
+  stroke-width: 2;
+}
+.radar-point .radar-hit {
+  fill: transparent;
+  stroke: none;
+  cursor: pointer;
+}
+.radar-point .radar-hit:focus-visible {
+  outline: none;
+  stroke: #111;
+  stroke-width: 1.5;
+}
+.radar figcaption {
+  min-height: 2.6em;
+  margin-top: 0.5rem;
+  text-align: center;
+}
+.results-table {
+  width: 100%;
+  margin-top: 1rem;
+}
+.results-table caption {
+  text-align: left;
+  font-weight: 600;
+  padding-bottom: 0.4rem;
+}
+.results-table th,
+.results-table td {
+  text-align: left;
+}
+.results-table tr.selected td {
+  background: #f1f1f1;
+}
+.results-table td:last-child,
+.results-table th:last-child {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.link-button {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: #bbb;
+  cursor: pointer;
+}
+.missing-score {
+  color: #666;
+  font-style: italic;
+}

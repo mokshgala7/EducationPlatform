@@ -5,6 +5,7 @@ import {stage3Routes} from "./stage3/routes";
 import {examRoutes} from "./assessment/routes";
 import { adminRoutes } from "./admin/routes";
 import { proctoringRoutes } from "./proctoring/routes";
+import { resultRoutes } from "./results";
 import {ExamError} from "./assessment/store";
 import express, { type ErrorRequestHandler } from "express";
 import cors from "cors";
@@ -12,7 +13,7 @@ import helmet from "helmet";
 import { rateLimit } from "express-rate-limit";
 import mongoose from "mongoose";
 import { createHash } from "node:crypto";
-import { academicDiscount, academicDiscountBands, submission, college, convertGraduation, graduationConversion, type EnrollmentReview } from "@bfsi/validation";
+import { ageOn, submission, college, convertGraduation, graduationConversion, mobileDigits, normaliseEmail, type EnrollmentReview } from "@bfsi/validation";
 import { Student } from "./student";
 import { configure, enrolledStage1, evaluate, openEnrollmentVersion } from "./eligibility";
 const hash = (value: string) =>
@@ -36,8 +37,9 @@ export function createApp(
   app.use("/api/v1/prototype", prototypeSession(directStageAccess));
   app.use("/api/v1/stage4", stage4Routes(directStageAccess));
   app.use("/api/v1/stage2/exam", examRoutes(directStageAccess));
+  app.use("/api/v1/results", resultRoutes(directStageAccess));
   app.get("/api/v1/stage1/requirements", (_req, res) => {
-    res.set("Cache-Control", "no-store").json({ requirements: [], discountBands: academicDiscountBands, conversions });
+    res.set("Cache-Control", "no-store").json({ requirements: [], conversions });
   });
   app.post("/api/v1/stage2/access", rateLimit({windowMs: 60000, limit: 60}), async (req, res) => {
     const token = req.get("Idempotency-Key");
@@ -64,8 +66,6 @@ export function createApp(
         class10: q?.class10Percentage ?? null, class12: q?.class12Percentage ?? null,
         undergraduate: { cgpa: q?.undergraduate?.cgpa ?? null, scale: q?.undergraduate?.gradingScale ?? null },
         mba: { cgpa: q?.mba?.cgpa ?? null, scale: q?.mba?.gradingScale ?? null },
-        discount: academicDiscount(q?.class10Percentage ?? undefined, q?.class12Percentage ?? undefined,
-          q?.undergraduate?.cgpa ?? undefined, q?.undergraduate?.gradingScale ?? undefined) ?? null,
       };
     });
     res.json({ students, nextCursor: records.length > size ? String(records[size - 1]._id) : null } satisfies EnrollmentReview);
@@ -143,14 +143,46 @@ export function createApp(
         },
         mba: degree("mba"),
       };
+      const registration = {
+        dateOfBirth: s.dateOfBirth,
+        age: ageOn(s.dateOfBirth)!,
+        gender: s.gender,
+        email: s.email,
+        emailKey: normaliseEmail(s.email),
+        mobile: s.mobile,
+        mobileKey: mobileDigits(s.mobile),
+        city: s.city,
+        state: s.state,
+        institution: s.institution,
+        degree: s.degree,
+        ...(s.degreeOther ? { degreeOther: s.degreeOther } : {}),
+        specialisation: s.specialisation,
+        graduationYear: s.graduationYear,
+        currentStatus: s.currentStatus,
+      };
       const profile = {
         fullName: s.fullName,
         rollNumber: s.rollNumber,
         college,
         rollKey: s.rollNumber.toUpperCase(),
         academicQualifications,
+        registration,
       };
-      const requestHash = hash(JSON.stringify(profile));
+      // The age is derived from the date of birth, so it does not make a repeated submission look different.
+      const requestHash = hash(JSON.stringify({ ...profile, registration: { ...registration, age: undefined } }));
+      const duplicate = await Student.findOne({
+        ownerHash: { $ne: ownerHash },
+        $or: [{ "registration.emailKey": registration.emailKey }, { "registration.mobileKey": registration.mobileKey }],
+      }, "registration.emailKey").lean();
+      if (duplicate) {
+        const field = duplicate.registration?.emailKey === registration.emailKey ? "email" : "mobile";
+        res.status(409).json({
+          success: false,
+          message: "A registration with this " + (field === "email" ? "email address" : "mobile number") + " already exists.",
+          errors: { [field]: ["Already registered."] },
+        });
+        return;
+      }
       const existing = await Student.findOne({ ownerHash });
       const reply = (doc: InstanceType<typeof Student>, status: number) => {
         const r = doc.screening!.stage1!;
@@ -194,6 +226,7 @@ export function createApp(
             "academicQualifications.class12Percentage": academicQualifications.class12Percentage,
             "academicQualifications.undergraduate": academicQualifications.undergraduate,
             "academicQualifications.mba": academicQualifications.mba,
+            registration,
             "screening.stage1": record.screening.stage1,
           }, $max: { currentStage: 2 } },
           { new: true },
@@ -220,7 +253,7 @@ export function createApp(
         .json({
           success: false,
           message:
-            "This submission conflicts with an existing record. Check your demonstration roll number.",
+            "This registration conflicts with an existing record. Check your roll number, email address and mobile number.",
         });
     },
   );

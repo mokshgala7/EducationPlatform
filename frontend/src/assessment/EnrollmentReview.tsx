@@ -5,9 +5,6 @@ import { InstitutionalHeader } from "../components";
 import { DeveloperReview, fetchReview } from "./DeveloperReview";
 import "./exam.css";
 
-const rupees = new Intl.NumberFormat("en-IN", {
-  style: "currency", currency: "INR", maximumFractionDigits: 0,
-});
 const percentage = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 2 });
 
 function marks(value: number | null) {
@@ -43,8 +40,7 @@ function Enrollments({ initial, reviewKey }: { initial: EnrollmentReview; review
           <table>
             <thead><tr>
               <th>Student</th><th>Roll number</th><th>Class 10</th><th>Class 12</th>
-              <th>Graduation CGPA</th><th>MBA CGPA</th><th>Academic average</th>
-              <th>Discount</th><th>Amount payable</th>
+              <th>Graduation CGPA</th><th>MBA CGPA</th>
             </tr></thead>
             <tbody>
               {list.students.map(student => (
@@ -52,9 +48,6 @@ function Enrollments({ initial, reviewKey }: { initial: EnrollmentReview; review
                   <td>{student.name}</td><td>{student.rollNumber}</td>
                   <td>{marks(student.class10)}</td><td>{marks(student.class12)}</td>
                   <td>{degree(student.undergraduate)}</td><td>{degree(student.mba)}</td>
-                  <td>{marks(student.discount?.academicAverage ?? null)}</td>
-                  <td>{marks(student.discount?.discount ?? null)}</td>
-                  <td>{student.discount ? rupees.format(student.discount.finalFee) : "Pending"}</td>
                 </tr>
               ))}
             </tbody>
@@ -74,7 +67,7 @@ export default function EnrollmentReviewPage() {
     <div className="exam">
       <InstitutionalHeader home />
       <main className="exam-document">
-        <p><Link className="return-link" to="/stage-1">Back to enrollment</Link></p>
+        <p><Link className="return-link" to="/">Back to registration</Link></p>
         <DeveloperReview title="Stage 1 Developer Review"
           load={key => fetchReview<EnrollmentReview>("/stage1/review", key, {}, false)}
           render={(initial, key) => <Enrollments initial={initial} reviewKey={key} />} />

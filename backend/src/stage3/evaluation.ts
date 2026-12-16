@@ -1,8 +1,10 @@
 import mongoose from "mongoose";
 import { z } from "zod";
 import {
-  countWords, evaluationLevels, type EvaluationAttemptView, type EvaluationQueueItem, type WrittenEvaluation,
+  countWords, evaluationLevels, type EvaluationAttemptView, type EvaluationAuditEntry, type EvaluationLineSnapshot,
+  type EvaluationQueueItem, type WrittenEvaluation,
 } from "@bfsi/validation";
+import { createHash } from "node:crypto";
 import { Student } from "../student";
 import { ExamError, cohortId } from "../assessment/store";
 import { cases, type BankQuestion } from "./bank";
@@ -20,7 +22,9 @@ const marking = z
   .object({
     attemptId: z.string().uuid(),
     method: z.string().trim().min(1).max(80).default("manual-levels"),
-    evaluator: z.string().trim().max(120).optional(),
+    evaluator: z.string().trim().min(1).max(120),
+    /** Required when an evaluated attempt is changed. */
+    reason: z.string().trim().max(1000).optional(),
     lines: z
       .array(
         z.object({
@@ -48,7 +52,13 @@ export function evaluationInputs(
   }));
 }
 
-export async function recordEvaluation(input: unknown) {
+export const keyFingerprint = (key: string) => createHash("sha256").update(key).digest("hex").slice(0, 12);
+type StoredLine = WrittenEvaluation["lines"][number] & { approachIndex?: number | null; levels?: number[]; exact?: string };
+const snapshot = (lines: StoredLine[]): EvaluationLineSnapshot[] => lines.map(l => ({
+  questionId: l.questionId, approachIndex: l.approachIndex ?? null, levels: l.levels ?? [], marks: Q.of(l.exact ?? l.marks ?? 0).truncate(2),
+}));
+
+export async function recordEvaluation(input: unknown, actorKey = "") {
   const data = marking.parse(input);
   const cfg = requireConfig();
   let studentId: string | undefined;
@@ -59,6 +69,9 @@ export async function recordEvaluation(input: unknown) {
     const questions = await cases()
       .find({ version: a.version, id: { $in: a.order } }, { session })
       .toArray();
+    const revising = a.evaluation.status === "evaluated";
+    if (revising && !data.reason)
+      throw new ExamError(422, "Give a reason for changing an existing evaluation.");
     const inputs = evaluationInputs(a, questions);
     const answered = inputs.filter((x) => countWords(x.response));
     if (
@@ -96,6 +109,7 @@ export async function recordEvaluation(input: unknown) {
       evaluatedAt: Date.now(),
       method: data.method,
       evaluator: data.evaluator,
+      keyFingerprint: keyFingerprint(actorKey),
       rubricVersion: a.version,
       configVersion: cfg.meta.configVersion,
       exactTotal: total.toString(),
@@ -103,12 +117,21 @@ export async function recordEvaluation(input: unknown) {
       strengths: data.strengths,
       improvements: data.improvements,
     };
-    // Re-evaluation is allowed; the previous evaluation is preserved in the attempt's history.
+    // Re-evaluation is allowed; the previous evaluation is preserved, and every marking is added to the audit trail.
+    const audit: EvaluationAuditEntry = {
+      at: evaluation.evaluatedAt as number,
+      evaluator: data.evaluator,
+      keyFingerprint: keyFingerprint(actorKey),
+      action: revising ? "revised" : "evaluated",
+      ...(revising ? { reason: data.reason } : {}),
+      previous: revising ? snapshot(a.evaluation.lines as StoredLine[]) : null,
+      revised: snapshot(lines as StoredLine[]),
+    };
     const update = await written().updateOne(
       { _id: a._id, revision: a.revision },
       {
         $set: { evaluation },
-        ...(a.evaluation.status === "evaluated" ? { $push: { evaluationHistory: a.evaluation } } : {}),
+        $push: revising ? { evaluationHistory: a.evaluation, evaluationAudit: audit } : { evaluationAudit: audit },
         $inc: { revision: 1 },
       } as never,
       { session },
@@ -146,7 +169,12 @@ export async function evaluationView(attemptId: string): Promise<EvaluationAttem
   const student = await Student.findById(a.studentId, "fullName rollNumber").lean();
   const questions = await cases().find({ version: a.version, id: { $in: a.order } }).toArray();
   const anchors = (cfg.stage3 as { anchors?: Record<string, string[]> }).anchors ?? {};
+  const stored = a as WrittenAttempt & { evaluationAudit?: EvaluationAuditEntry[] };
+  const evaluation = a.evaluation as (WrittenEvaluation & { evaluator?: string; evaluatedAt?: number }) | undefined;
   return {
+    evaluatedBy: evaluation?.status === "evaluated" ? evaluation.evaluator : undefined,
+    evaluatedAt: evaluation?.status === "evaluated" ? evaluation.evaluatedAt : undefined,
+    history: stored.evaluationAudit ?? [],
     attemptId: a._id,
     student: { fullName: student?.fullName ?? "Unknown", rollNumber: student?.rollNumber ?? "" },
     setId: a.setId,

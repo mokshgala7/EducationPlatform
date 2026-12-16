@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ExamView, ResponseState, SetId } from "@bfsi/validation";
-import { apiUrl, assessmentKey } from "../api";
+import { apiUrl, assessmentKey, studentHeaders } from "../api";
 const base = () => apiUrl("/stage2/exam");
 class RequestError extends Error {
   constructor(
@@ -19,10 +19,7 @@ async function call(
   if (!token) throw new RequestError(403, "Complete Stage 1 first.");
   const r = await fetch(base() + path, {
     method,
-    headers: {
-      "Idempotency-Key": token,
-      ...(body ? { "Content-Type": "application/json" } : {}),
-    },
+    headers: studentHeaders(token, !!body),
     body: body ? JSON.stringify(body) : undefined,
     signal: AbortSignal.timeout(25000),
   });
@@ -37,7 +34,7 @@ async function call(
   const a = view.attempt;
   if (a?.exposure) {
     const exposure = await fetch(base() + "/" + a.id + "/exposure", {
-      headers: { "Idempotency-Key": token },
+      headers: studentHeaders(token),
       signal: AbortSignal.timeout(8000),
     });
     if (exposure.status === 410) {
@@ -229,10 +226,10 @@ export function useExam() {
       setBusy(false);
     }
   }
-  async function start(setId: SetId) {
+  async function start(choice: { code?: string; setId?: SetId }) {
     setBusy(true);
     try {
-      accept(await call("/start", "POST", { setId }));
+      accept(await call("/start", "POST", choice));
       setError("");
     } catch (e) {
       fail(e);
@@ -240,14 +237,14 @@ export function useExam() {
       setBusy(false);
     }
   }
-  async function autofill() {
+  async function autofill(mode = "sample") {
     setBusy(true);
     try {
       return await queue(async () => {
         if (!(await save())) return false;
         const a = latest.current?.attempt;
         if (!a || a.submittedAt) return false;
-        const next = await call("/" + a.id, "PATCH", { action: "autofill", revision: a.revision });
+        const next = await call("/" + a.id, "PATCH", { action: "autofill", revision: a.revision, mode });
         accept(next);
         setError("");
         return !next.attempt?.submittedAt;

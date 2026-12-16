@@ -4,6 +4,7 @@ import {
   type Dashboard, type DashboardStatus, type EvaluationAttemptView, type EvaluationQueueItem, type FinalReport,
   type LevelEvaluationLine, type ParameterResult, type Quadrant,
 } from "@bfsi/validation";
+import { AccessCodes, PilotExport, StudentRecordSection, TesterTools } from "./AdminExtras";
 import { InstitutionalHeader } from "../components";
 import { apiUrl } from "../api";
 import "../assessment/exam.css";
@@ -12,12 +13,19 @@ import { ProctoringDetails } from "./ProctoringDetails";
 
 type Screen =
   | { kind: "dashboard" }
-  | { kind: "list"; status: DashboardStatus }
+  | { kind: "list"; status: ListStatus }
+  | { kind: "codes" }
+  | { kind: "export" }
+  | { kind: "testing" }
   | { kind: "report"; studentId: string; from: Screen }
   | { kind: "queue" }
   | { kind: "evaluate"; attemptId: string };
 
-async function adminRequest<T>(path: string, key: string, body: object = {}): Promise<T> {
+/** Dashboard statuses plus the boundary-review queue, which cuts across classifications. */
+type ListStatus = DashboardStatus | "BOUNDARY";
+const listLabel = (status: ListStatus) => status === "BOUNDARY" ? "Boundary review" : statusLabels[status];
+
+export async function adminRequest<T>(path: string, key: string, body: object = {}): Promise<T> {
   const response = await fetch(apiUrl("/admin" + path), {
     method: "POST",
     headers: { "Content-Type": "application/json", "Stage4-Review-Key": key },
@@ -58,12 +66,18 @@ export default function Admin() {
             <nav className="admin-nav" aria-label="Administrator">
               <button type="button" aria-current={screen.kind === "dashboard"} onClick={() => setScreen({ kind: "dashboard" })}>Dashboard</button>
               <button type="button" aria-current={screen.kind === "queue" || screen.kind === "evaluate"} onClick={() => setScreen({ kind: "queue" })}>Stage 3 evaluation</button>
+              <button type="button" aria-current={screen.kind === "codes"} onClick={() => setScreen({ kind: "codes" })}>Access codes</button>
+              <button type="button" aria-current={screen.kind === "export"} onClick={() => setScreen({ kind: "export" })}>Pilot export</button>
+              <button type="button" aria-current={screen.kind === "testing"} onClick={() => setScreen({ kind: "testing" })}>Tester tools</button>
               <button type="button" onClick={() => { setKey(""); setScreen({ kind: "dashboard" }); }}>Lock</button>
             </nav>
             {screen.kind === "dashboard" && <DashboardView adminKey={key} open={setScreen} onDenied={message => { setKey(""); setError(message); }} />}
             {screen.kind === "list" && <StudentList adminKey={key} status={screen.status} open={setScreen} />}
             {screen.kind === "report" && <ReportView adminKey={key} studentId={screen.studentId} back={() => setScreen(screen.from)} />}
             {screen.kind === "queue" && <Queue adminKey={key} open={attemptId => setScreen({ kind: "evaluate", attemptId })} />}
+            {screen.kind === "codes" && <AccessCodes adminKey={key} />}
+            {screen.kind === "export" && <PilotExport adminKey={key} />}
+            {screen.kind === "testing" && <TesterTools adminKey={key} />}
             {screen.kind === "evaluate" && <Evaluate adminKey={key} attemptId={screen.attemptId} back={() => setScreen({ kind: "queue" })} />}
           </>
         )}
@@ -114,19 +128,24 @@ function DashboardView({ adminKey, open, onDenied }: { adminKey: string; open: (
             </button>
           </li>
         ))}
+        <li>
+          <button type="button" className="return-link" onClick={() => open({ kind: "list", status: "BOUNDARY" })}>
+            Boundary review (any classification) · {data.students.filter(s => s.boundary).length}
+          </button>
+        </li>
       </ul>
     </>
   );
 }
 
-function StudentList({ adminKey, status, open }: { adminKey: string; status: DashboardStatus; open: (s: Screen) => void }) {
+function StudentList({ adminKey, status, open }: { adminKey: string; status: ListStatus; open: (s: Screen) => void }) {
   const load = useCallback(() => adminRequest<Dashboard>("/dashboard", adminKey), [adminKey]);
   const { data, error } = useAdminData(load);
-  const rows = data?.students.filter(s => s.status === status) ?? [];
+  const rows = data?.students.filter(s => status === "BOUNDARY" ? s.boundary : s.status === status) ?? [];
   return (
     <>
       <p><button type="button" className="return-link" onClick={() => open({ kind: "dashboard" })}>Back to dashboard</button></p>
-      <h1>{statusLabels[status]}</h1>
+      <h1>{listLabel(status)}</h1>
       {!data ? <Loading error={error} /> : rows.length === 0 ? <p>No students.</p> : (
         <table className="admin-table">
           <thead><tr><th>Student</th><th>Roll number</th><th>Combined /50</th><th>Notes</th><th>Report</th></tr></thead>
@@ -181,6 +200,7 @@ function ReportView({ adminKey, studentId, back }: { adminKey: string; studentId
   return (
     <>
       <p className="stage4-no-print"><button type="button" className="return-link" onClick={back}>Back</button></p>
+      <StudentRecordSection adminKey={adminKey} studentId={studentId} />
       {!r ? <Loading error={error} /> : (
         <article className="report final-report">
           <p className="eyebrow">Final competency report · {r.configVersion}</p>
@@ -292,6 +312,8 @@ function Evaluate({ adminKey, attemptId, back }: { adminKey: string; attemptId: 
   const { data, error, setData } = useAdminData(load);
   const [draft, setDraft] = useState<Draft>({});
   const [notes, setNotes] = useState({ feedback: "", strengths: "", improvements: "" });
+  const [evaluator, setEvaluator] = useState(() => sessionStorage.getItem("bfsi-evaluator") ?? "");
+  const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   useEffect(() => {
@@ -314,9 +336,11 @@ function Evaluate({ adminKey, attemptId, back }: { adminKey: string; attemptId: 
         questionId: c.id, approachIndex: draft[c.id].approachIndex!, levels: draft[c.id].levels as number[],
         ...(draft[c.id].feedback.trim() ? { feedback: draft[c.id].feedback.trim() } : {}),
       }));
-      const body = { lines, ...Object.fromEntries(Object.entries(notes).filter(([, v]) => v.trim()).map(([k, v]) => [k, v.trim()])) };
+      sessionStorage.setItem("bfsi-evaluator", evaluator.trim());
+      const body = { lines, evaluator: evaluator.trim(), ...(data!.status === "evaluated" ? { reason: reason.trim() } : {}), ...Object.fromEntries(Object.entries(notes).filter(([, v]) => v.trim()).map(([k, v]) => [k, v.trim()])) };
       setData(await adminRequest<EvaluationAttemptView>(`/stage3/${attemptId}/evaluate`, adminKey, body));
       setMessage("Evaluation saved. Marks were calculated by the system.");
+      setReason("");
     } catch (e) {
       setMessage(e instanceof Error ? e.message : "Could not save the evaluation.");
     } finally {
@@ -395,11 +419,45 @@ function Evaluate({ adminKey, attemptId, back }: { adminKey: string; attemptId: 
           </label>
         ))}
       </section>
+      <section>
+        <h2>Evaluator</h2>
+        <label className="admin-field">Evaluator name (recorded in the audit trail)
+          <input value={evaluator} maxLength={120} onChange={e => setEvaluator(e.target.value)} autoComplete="name" />
+        </label>
+        {data.status === "evaluated" && (
+          <label className="admin-field">Reason for changing the evaluation (required)
+            <textarea value={reason} maxLength={1000} onChange={e => setReason(e.target.value)} />
+          </label>
+        )}
+      </section>
       {message && <p role="status">{message}</p>}
-      <button className="dark-btn" disabled={!complete || busy} onClick={() => void submit()}>
+      <button className="dark-btn" disabled={!complete || busy || !evaluator.trim() || (data.status === "evaluated" && !reason.trim())} onClick={() => void submit()}>
         {data.status === "evaluated" ? "Save re-evaluation" : "Save evaluation"}
       </button>
       {!complete && <p className="hint">Select an approach and all five criterion levels for every answered case.</p>}
+      <section aria-labelledby="marking-history">
+        <h2 id="marking-history">Marking history</h2>
+        {data.evaluatedBy && <p>Last evaluated by {data.evaluatedBy}{data.evaluatedAt && ` on ${new Date(data.evaluatedAt).toLocaleString()}`}.</p>}
+        {data.history.length === 0 ? <p>No evaluations recorded yet.</p> : (
+          <table className="admin-table">
+            <thead><tr><th>When</th><th>Evaluator</th><th>Action</th><th>Levels and marks by case</th><th>Reason</th></tr></thead>
+            <tbody>{[...data.history].reverse().map(h => (
+              <tr key={h.at}>
+                <td>{new Date(h.at).toLocaleString()}</td>
+                <td>{h.evaluator}<br /><small>key {h.keyFingerprint}</small></td>
+                <td>{h.action === "revised" ? "Revised" : "Evaluated"}</td>
+                <td>{h.revised.map(line => {
+                  const before = h.previous?.find(p => p.questionId === line.questionId);
+                  const changed = before && (before.approachIndex !== line.approachIndex || before.levels.join() !== line.levels.join());
+                  return <div key={line.questionId}>{line.questionId}: approach {line.approachIndex ?? "—"} · levels {line.levels.join("/") || "—"} · {line.marks}
+                    {changed && <small> (was approach {before.approachIndex ?? "—"} · levels {before.levels.join("/") || "—"} · {before.marks})</small>}</div>;
+                })}</td>
+                <td>{h.reason ?? "—"}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+        )}
+      </section>
     </>
   );
 }

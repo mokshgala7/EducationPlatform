@@ -65,7 +65,8 @@ export interface WrittenReview {
 export interface WrittenView {
   serverNow: number;
   student: { fullName: string; rollNumber: string; college: string };
-  selection: "manual" | "random";
+  /** Students start with an administrator-issued access code that fixes the question set. */
+  selection: "code";
   progression: {
     prototypeDirect?: boolean;
     simulated: boolean;

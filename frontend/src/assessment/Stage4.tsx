@@ -1,10 +1,11 @@
 import { AutofillButton } from "../AutofillButton";
+import { unansweredMessage } from "./AccessCode";
 import { useCallback, useEffect, useState, useRef, type ReactNode } from "react";
 import { Flag } from "lucide-react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { ipipAcknowledgement, stage4Sections, type Stage4Report, type Stage4ReviewView, type Stage4Score, type Stage4View } from "@bfsi/validation";
 import { InstitutionalHeader } from "../components";
-import { apiUrl, assessmentKey } from "../api";
+import { apiUrl, assessmentKey, studentHeaders } from "../api";
 import { Modal } from "./Exam";
 import "./exam.css";
 import { useProctoring, type Proctor } from "../proctoring/useProctoring";
@@ -27,8 +28,7 @@ async function request<T>(
   const response = await fetch(apiUrl("/stage4" + endpoint), {
     method,
     headers: {
-      "Idempotency-Key": token,
-      ...(body && { "Content-Type": "application/json" }),
+      ...studentHeaders(token, !!body),
       ...(internal && { "Stage4-Access-Key": internal }),
       ...(reviewKey && { "Stage4-Review-Key": reviewKey }),
     },
@@ -286,7 +286,11 @@ export default function Stage4() {
     : (
       <Stage4Frame>
         <h1>We will get back to you</h1>
-        <div className="submission-actions"><Link className="dark-btn" to="/stage-4/review">Developer review</Link></div>
+        <p>Your competency profile appears on the results page once your Stage 3 answers have been evaluated.</p>
+        <div className="submission-actions">
+          <Link className="dark-btn" to="/results">View your results</Link>
+          <Link className="back-to-home" to="/stage-4/review">Developer review</Link>
+        </div>
       </Stage4Frame>
     );
   if (!a) return (
@@ -316,7 +320,7 @@ export default function Stage4() {
         I consent to storing and using this assessment data for the purposes described above.
       </label>
       <ProctoringConsent proctor={proctor} />
-      <button className="dark-btn" disabled={!consent || busy || !proctor.ready} onClick={() => void send("/start", "POST", { consent })}>Start Stage 4</button>
+      <button className="dark-btn" disabled={!consent || busy || !proctor.ready} onClick={() => { proctor.enterFullscreen(); void send("/start", "POST", { consent }); }}>Start Stage 4</button>
     </Stage4Frame>
   );
 
@@ -391,7 +395,10 @@ export default function Stage4() {
             onClick={() => void update(a.index, undefined, !a.marked?.includes(question.id))}>
             <Flag size={16} aria-hidden="true" />Mark for review
           </button>
-          <AutofillButton disabled={disabled} onFill={() => send("/autofill", "POST", { revision: a.revision })} />
+          <AutofillButton disabled={disabled} onFill={mode => send("/autofill", "POST", { revision: a.revision, mode })} modes={[
+            { value: "sample", label: "Fill sample responses" }, { value: "high", label: "Fill highest-rated" },
+            { value: "low", label: "Fill lowest-rated" },
+          ]} />
         </div>
         <div className="stage4-actions section-navigation">
           <button disabled={disabled || a.index === 0} onClick={() => void update(a.index - 1)}>Previous</button>
@@ -403,10 +410,12 @@ export default function Stage4() {
         </>}
         {confirm && <Modal title="Submit this section?" close={() => setConfirm(false)}>
           <p>{count} answered · {questions.length - count} unanswered. You can no longer edit this section after submission.</p>
+          {count < questions.length && <p className="unanswered-warning" role="alert">{unansweredMessage(questions.length - count)}</p>}
           {feedback}
           <button className="dark-btn" disabled={disabled} onClick={async () => {
             if (await send("/submit", "POST", { revision: a.revision })) setConfirm(false);
-          }}>Confirm submission</button>
+          }}>{count < questions.length ? "Submit anyway" : "Confirm submission"}</button>
+          <button type="button" disabled={busy} onClick={() => setConfirm(false)}>Return to the assessment</button>
         </Modal>}
       </section>
     </Stage4Frame>

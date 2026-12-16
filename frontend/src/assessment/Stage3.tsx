@@ -1,4 +1,5 @@
 import { AutofillButton } from "../AutofillButton";
+import { AccessCodeEntry, unansweredMessage, type StartChoice } from "./AccessCode";
 import { useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Bookmark, ChevronUp } from "lucide-react";
@@ -93,7 +94,7 @@ export default function Stage3() {
     else next.delete("view");
     setParams(next);
   }
-  const [set, setSet] = useState<SetId>(),
+  const [choice, setChoice] = useState<StartChoice>(),
     [dialog, setDialog] = useState<
       "confirm" | "directions" | "questions" | "submit" | null
     >(null);
@@ -190,50 +191,32 @@ export default function Stage3() {
             </section>
           </div>
           <ProctoringConsent proctor={proctor} />
-          {v.selection === "manual" ? (
-            <fieldset className="set-picker">
-              <legend>Choose your question set</legend>
-              <div>
-                {(["A", "B", "C"] as const).map((s) => (
-                  <label key={s}>
-                    <input
-                      type="radio"
-                      name="stage3-set"
-                      checked={set === s}
-                      onChange={() => setSet(s)}
-                    />{" "}
-                    Set {s}
-                  </label>
-                ))}
-              </div>
-            </fieldset>
-          ) : (
-            <p>Your question set will be assigned when you start.</p>
-          )}
+          <AccessCodeEntry stage={3} disabled={exam.busy} onReady={setChoice} />
           <button
             className="dark-btn"
-            disabled={exam.busy || (v.selection === "manual" && !set) || !proctor.ready}
+            disabled={exam.busy || !choice || !proctor.ready}
             onClick={() => setDialog("confirm")}
           >
             Confirm &amp; Start Assessment
           </button>
           {dialog === "confirm" && (
             <Modal
-              title={set ? "Start Set " + set + "?" : "Start Stage 3?"}
+              title={"Start " + (choice?.label ?? "Stage 3") + "?"}
               close={() => {
                 if (!exam.busy) setDialog(null);
               }}
             >
               <p>
-                Your set is permanent and the 20-minute countdown starts
-                immediately.
+                Your assessment code assigns this question set, which cannot be
+                changed. The 20-minute countdown starts immediately.
               </p>
               {feedback}
               <button
                 className="dark-btn"
                 disabled={exam.busy}
                 onClick={async () => {
-                  await exam.start(set);
+                  proctor.enterFullscreen();
+                  await exam.start({ code: choice?.code, setId: choice?.setId });
                   setDialog(null);
                 }}
               >
@@ -291,7 +274,10 @@ export default function Stage3() {
           <strong>{title}</strong>
           <div className="top-links">
             Set {a.setId} ·{" "}
-            <AutofillButton disabled={disabled} onFill={exam.autofill} />
+            <AutofillButton disabled={disabled} onFill={exam.autofill} modes={[
+              { value: "sample", label: "Fill sample answers" }, { value: "incomplete", label: "Fill first case only" },
+              { value: "blank", label: "Clear all answers" },
+            ]} />
             <BackToHome beforeLeave={exam.flush} disabled={exam.busy} />
             <button onClick={() => setDialog("directions")}>Directions</button>
           </div>
@@ -510,10 +496,11 @@ export default function Stage3() {
             Submitting ends the assessment immediately. You won’t be able to
             edit your responses afterwards.
           </p>
-          <p>
-            Unanswered questions:{" "}
-            {a.questions.filter((item) => !all[item.id]?.words).length}.
-          </p>
+          {a.questions.some((item) => !all[item.id]?.words) && (
+            <p className="unanswered-warning" role="alert">
+              {unansweredMessage(a.questions.filter((item) => !all[item.id]?.words).length)}
+            </p>
+          )}
           {exam.error && <p role="alert">{exam.error}</p>}
           <button
             className="dark-btn"
@@ -522,7 +509,10 @@ export default function Stage3() {
               if (await exam.submitTest()) setDialog(null);
             }}
           >
-            {exam.busy ? "Submitting…" : "Submit Test"}
+            {exam.busy ? "Submitting…" : a.questions.some((item) => !all[item.id]?.words) ? "Submit anyway" : "Submit Test"}
+          </button>
+          <button type="button" className="back-to-home" disabled={exam.busy} onClick={() => setDialog(null)}>
+            Return to the assessment
           </button>
         </Modal>
       )}

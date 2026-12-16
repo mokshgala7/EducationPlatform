@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 import { randomUUID, createHash } from "node:crypto";
 import { type SetId, type Memory } from "@bfsi/validation";
 import { Student } from "../student";
+import { checkCode, claimCode, type AccessCode } from "../access/codes";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
@@ -156,11 +157,21 @@ export async function seed() {
     { upsert: true },
   );
 }
-export async function startAttempt(studentId: string, setId: SetId) {
+export interface StartOptions {
+  /** A checked Stage 2 access code; its question set is used. Required unless a tester chooses a set directly. */
+  code?: AccessCode;
+  deviceToken?: string;
+  /** Testers (server-controlled testing mode) see answers and may choose a set without a code. */
+  tester?: boolean;
+}
+export async function startAttempt(studentId: string, chosen: SetId | undefined, options: StartOptions = {}) {
   const cohort = cohortId(),
     query = { studentId, cohort };
+  // Refreshing or reconnecting resumes the existing attempt and never consumes another code use.
   const prior = await attempts().findOne(query);
   if (prior) return prior;
+  const setId = options.code?.setId ?? (options.tester ? chosen : undefined);
+  if (!setId) throw new ExamError(422, "Enter your assessment code.");
   const qs = await bankFor(bankVersion, setId);
   if (qs.length !== 50)
     throw new ExamError(503, "The assessment bank has not been prepared.");
@@ -168,6 +179,10 @@ export async function startAttempt(studentId: string, setId: SetId) {
   try {
     await mongoose.connection.transaction(async (session) => {
       if (await attempts().findOne(query, { session })) return;
+      if (options.code) {
+        const code = await checkCode(2, options.code._id, session);
+        await claimCode(code, studentId, options.deviceToken, id, session);
+      }
       const campaign = await cohorts().findOneAndUpdate(
         { _id: cohort, status: "open" },
         { $inc: { starts: 1 } },
@@ -229,7 +244,8 @@ export async function startAttempt(studentId: string, setId: SetId) {
         bankVersion,
         startedAt,
         expiresAt: startedAt + duration,
-        showAnswers: process.env.SHOW_PROTOTYPE_ANSWERS !== "false",
+        showAnswers: options.tester === true,
+        ...(options.code ? { accessCode: options.code._id } : {}),
         status: "in_progress",
         order: sequence(qs),
         options: Object.fromEntries(

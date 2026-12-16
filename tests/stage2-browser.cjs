@@ -71,58 +71,87 @@ async function main() {
       errors.push(e.message);
       console.error(e.message);
     });
+    // Students land directly on registration: no portal page, no Stage 1 heading and no discount content.
     await page.goto(url);
-    await page.getByRole("heading", { name: "BFSI Assessment Portal" }).waitFor();
-    assert.equal(await page.getByLabel("Full Name").count(), 0);
-    for (const [stage, path, gate] of [
-      [2, "/stage-2", "Complete Stage 1 screening"],
-      [3, "/stage3", "Submit Stage 2 to open Stage 3"],
-      [4, "/stage-4", "Submit Stage 3 to open Stage 4"],
+    await page.getByRole("heading", { name: "Student Registration" }).waitFor();
+    assert.equal(await page.getByText(/Stage 1/).count(), 0);
+    assert.equal(await page.getByText(/discount|₹/i).count(), 0);
+    assert.equal(await page.getByRole("heading", { name: "BFSI Assessment Portal" }).count(), 0);
+    for (const [path, gate] of [
+      ["/stage-2", "Complete registration before starting Stage 2"],
+      ["/stage3", "Submit Stage 2 to open Stage 3"],
+      ["/stage-4", "Submit Stage 3 to open Stage 4"],
     ]) {
-      await page.getByRole("navigation", { name: "Assessment stages" }).getByRole("link", { name: new RegExp("Stage " + stage) }).click();
-      await page.waitForURL(url + path);
+      await page.goto(url + path);
       await page.getByText(gate, { exact: false }).waitFor();
-      if (stage === 4) await page.getByRole("link", { name: "Open Stage 3" }).waitFor();
-      await page.getByRole("link", { name: "Kunal Sir's Educational Platform" }).click();
     }
-    await page.getByRole("navigation", { name: "Assessment stages" }).getByRole("link", { name: /Stage 1/ }).click();
-    await page.waitForURL(url + "/stage-1");
+    await page.goto(url + "/stage-1");
+    await page.waitForURL(url + "/");
     await page.getByLabel("Full Name").fill("Fictional Graduate");
+    await page.getByLabel("Date of Birth").fill("2004-06-15");
+    const expectedAge = String(Math.floor((Date.now() - Date.parse("2004-06-15")) / (365.2425 * 864e5)));
+    assert.equal(await page.locator("#age").inputValue(), expectedAge);
+    await page.getByLabel("Gender").selectOption("female");
+    await page.getByLabel("Email").fill("graduate." + randomUUID().slice(0, 8) + "@example.com");
+    await page.getByLabel("Mobile Number").fill("+91 98" + String(Date.now()).slice(-8));
+    await page.getByLabel("City").fill("Pune");
+    await page.getByLabel("State").fill("Maharashtra");
+    await page.getByLabel("College / University").fill("Fictional University");
     await page.getByLabel("Roll Number").fill("TEST-" + randomUUID());
+    await page.locator("#degree").selectOption("Other");
+    await page.getByLabel("Degree Name").fill("PGDM");
+    await page.getByLabel("Specialisation").fill("Banking");
+    await page.getByLabel("Graduation Year").fill("2026");
+    await page.getByLabel("Current Educational / Employment Status").selectOption("student");
     for (const i of [10, 12])
       await page.getByLabel("Class " + i + " marks").fill("75");
     const click = (text) =>
       page.getByRole("button", { name: text, exact: true }).click();
+    const stagePaths = { 1: "/", 2: "/stage-2", 3: "/stage3", 4: "/stage-4" };
     async function returnToStage(number) {
       await click("Back to Home");
-      await page.getByRole("heading", { name: "BFSI Assessment Portal" }).waitFor();
-      await page.getByRole("navigation", { name: "Assessment stages" })
-        .getByRole("link", { name: new RegExp("Stage " + number) }).click();
+      await page.getByRole("heading", { name: "Student Registration" }).waitFor();
+      if (number !== 1) await page.goto(url + stagePaths[number]);
     }
-    await returnToStage(1);
-    assert.equal(await page.getByLabel("Full Name").inputValue(), "Fictional Graduate");
-    assert.equal(await page.getByLabel("Class 10 marks").inputValue(), "75");
-    await page.getByRole("heading", { name: "Academic discount brackets" }).waitFor();
-    await page.getByText("90–100%", { exact: true }).waitFor();
-    assert.equal(await page.getByText(/₹/).count(), 0);
+    // There are no age limits; only an impossible future date is refused before anything is sent.
+    await page.getByLabel("Date of Birth").fill("2999-01-01");
+    await click("Register and continue");
+    await page.getByText("Enter a valid date of birth that is not in the future.").waitFor();
+    await page.getByLabel("Date of Birth").fill("2004-06-15");
     await page.getByLabel("Class 10 marks").fill("92.5");
     await page.getByLabel("Class 12 marks").fill("90");
     await page.getByLabel(/completed your undergraduate/).check();
     await page.locator("#undergraduateSelect").selectOption("4");
     await page.getByLabel("Undergraduate CGPA").fill("3.5");
-    assert.equal(await page.getByText(/₹/).count(), 0);
-    await click("Go to Stage 2");
+    await click("Register and continue");
+    await page.waitForURL(url + "/stage-2");
+    const registered = await Student.findOne({}).lean();
+    assert.equal(registered.registration.degreeOther, "PGDM");
+    assert.equal(String(registered.registration.age), expectedAge);
+    // Client-side navigation keeps the entered details (a full reload starts a new form).
     await returnToStage(1);
+    assert.equal(await page.getByLabel("Full Name").inputValue(), "Fictional Graduate");
     await page.getByRole("link", { name: "Developer review" }).click();
     await page.getByLabel("Developer review key").fill(reviewKeys[0]);
     await click("Open review");
-    await page.getByRole("cell", { name: "₹1,20,000", exact: true }).waitFor();
-    await page.getByRole("link", { name: "Back to enrollment" }).click();
-    await click("Go to Stage 2");
+    await page.getByRole("cell", { name: "Fictional Graduate", exact: true }).waitFor();
+    await page.getByRole("link", { name: "Back to registration" }).click();
+    await page.getByRole("heading", { name: "Student Registration" }).waitFor();
+    await click("Register and continue");
+    await page.waitForURL(url + "/stage-2");
     await page.getByRole("heading", { name: "Question blueprint" }).waitFor();
     assert.equal(await page.getByText(/1,500|1500/).count(), 0); // Revision 3: no Stage 2 total out of 1,500
-    for (const set of ["A", "B", "C"])
-      await page.getByLabel("SET " + set, { exact: true }).check();
+    // Access code: the set picker is gone; an administrator's code fixes the set.
+    assert.equal(await page.getByLabel("SET A", { exact: true }).count(), 0, "students cannot choose a set");
+    const codes = require("../backend/dist/access/codes");
+    await codes.initAccessCodes();
+    const stage2Code = codes.formatCode((await codes.generateCode(2, "C", "browser test"))._id);
+    await page.getByLabel("Enter Assessment Code").fill("ZZZZ-ZZZZ");
+    await click("Check code");
+    await page.getByText("This is not a valid Stage 2 assessment code.").waitFor();
+    await page.getByLabel("Enter Assessment Code").fill(stage2Code.toLowerCase());
+    await click("Check code");
+    await page.getByText(/Code accepted · Set C/).waitFor();
     await proctorConsent(2);
     await click("Confirm & Start Assessment");
     await click("Start assessment");
@@ -135,7 +164,7 @@ async function main() {
         fn(),
       ]);
       assert.equal(r.status(), 200);
-      await page.getByText("Prototype · Saved", { exact: true }).waitFor();
+      await page.getByText("Saved", { exact: true }).waitFor(); // students never see the testing label or answers
     }
     async function jump(index) {
       await click("Question " + ((await current()) + 1) + " of 50");
@@ -176,13 +205,13 @@ async function main() {
     const qs = await store.bankFor(doc.bankVersion, doc.setId);
     // The first jump over both milestones must stop at each display, even across refresh.
     await jump(49);
-    await page.getByText("Remember this number", { exact: true }).waitFor();
+    await page.locator(".memory-value.number").waitFor();
     await page.reload();
-    await page.getByText("Remember this number", { exact: true }).waitFor();
+    await page.locator(".memory-value.number").waitFor();
     await page.locator(".memory-cover").waitFor({ state: "hidden" });
     assert.equal(await current(), 5);
     await jump(49);
-    await page.getByText("Remember this word", { exact: true }).waitFor();
+    await page.locator(".memory-value.word").waitFor();
     await page.locator(".memory-cover").waitFor({ state: "hidden" });
     assert.equal(await current(), 15);
     const vindex = doc.order.findIndex((id) => id.endsWith("007"));
@@ -258,7 +287,7 @@ async function main() {
     await page.waitForFunction(
       () => document.querySelector(".typed input")?.value === "850",
     );
-    await page.getByText("Prototype · Saved", { exact: true }).waitFor();
+    await page.getByText("Saved", { exact: true }).waitFor(); // students never see the testing label or answers
     await jump(vindex);
     for (const width of [1366, 1024, 768, 390, 320]) {
       await page.setViewportSize({ width, height: 768 });
@@ -324,11 +353,11 @@ async function main() {
       const confirmation = page.getByRole("dialog", {
         name: "Submit your test?",
       });
-      await confirmation.getByText(/Unanswered questions/).waitFor();
-      await confirmation.getByRole("button", { name: "Close dialog" }).click();
+      await confirmation.getByText("You have 48 unanswered questions. Would you like to submit anyway?").waitFor();
+      await confirmation.getByRole("button", { name: "Return to the assessment" }).click();
       await page.getByRole("heading", { name: "Check Your Work" }).waitFor();
       await click("Submit Test");
-      await confirmation.getByRole("button", { name: "Submit Test" }).click();
+      await confirmation.getByRole("button", { name: "Submit anyway" }).click();
       await page.getByRole("heading", { name: "Stage 2 submitted" }).waitFor();
       const saved = await store.attempts().findOne({ _id: doc._id });
       assert.equal(saved.status, "submitted");
@@ -363,8 +392,10 @@ async function main() {
       await require("../backend/dist/stage3/bank").seedStage3();
       await page.getByRole("link", { name: "Go to Stage 3" }).click();
       await page.getByRole("heading", { name: "Marking scheme" }).waitFor();
-      for (const s of ["A", "C", "B"])
-        await page.getByLabel("Set " + s, { exact: true }).check();
+      const stage3Code = codes.formatCode((await codes.generateCode(3, "B", "browser test"))._id);
+      await page.getByLabel("Enter Assessment Code").fill(stage3Code);
+      await click("Check code");
+      await page.getByText(/Code accepted · Set B/).waitFor();
       await proctorConsent(3);
       await click("Confirm & Start Assessment");
       await click("Start assessment");
@@ -424,10 +455,10 @@ async function main() {
       const submitDialog = page.getByRole("dialog", {
         name: "Submit your Stage 3 test?",
       });
-      await submitDialog.getByText("Unanswered questions: 2.").waitFor();
-      await submitDialog.getByRole("button", { name: "Close dialog" }).click();
+      await submitDialog.getByText("You have 2 unanswered questions. Would you like to submit anyway?").waitFor();
+      await submitDialog.getByRole("button", { name: "Return to the assessment" }).click();
       await click("Submit Test");
-      await submitDialog.getByRole("button", { name: "Submit Test" }).click();
+      await submitDialog.getByRole("button", { name: "Submit anyway" }).click();
       await page
         .getByRole("heading", { name: "Stage 3 submitted" })
         .waitFor();
@@ -502,7 +533,8 @@ async function main() {
         const submitSection = async () => {
           await click("Check your work");
           await click("Submit section");
-          await click("Confirm submission");
+          await page.getByText(/You have \d+ unanswered questions?\. Would you like to submit anyway\?/).waitFor();
+          await click("Submit anyway");
         };
         await submitSection();
         await page.getByRole("heading", { name: /Section B/ }).waitFor();
@@ -572,7 +604,7 @@ async function main() {
     }
     assert.deepEqual(errors, []);
     console.log(
-      "PASS: Stage 1 gate, all set controls, memory overlays, timer, saved answers, elimination, review, keyboard resize, refreshed routes, five display widths, loaded diagrams and final report.",
+      "PASS: Direct registration, age, access codes, memory overlays, timer, saved answers, elimination, review, keyboard resize, refreshed routes, five display widths, loaded diagrams and final report.",
     );
   } catch (e) {
     if (page)

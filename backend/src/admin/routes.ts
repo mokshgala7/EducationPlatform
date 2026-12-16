@@ -6,6 +6,9 @@ import { ExamError } from "../assessment/store";
 import { dashboard, refreshFinalReport } from "../scoring/report";
 import { evaluationQueue, evaluationView, recordEvaluation } from "../stage3/evaluation";
 import { adminProctoring, deleteProctoring } from "../proctoring/store";
+import { generateCode, listCodes, revokeCode } from "../access/codes";
+import { keyFingerprint } from "../stage3/evaluation";
+import { pilotExport, studentRecord } from "./students";
 
 /** Administrator API: dashboard, final reports and Stage 3 manual evaluation. Protected by the review key. */
 export function adminRoutes() {
@@ -43,12 +46,39 @@ export function adminRoutes() {
     const attemptId = z.string().uuid().safeParse(req.params.attemptId);
     if (!attemptId.success) throw new ExamError(422, "Invalid attempt.");
     try {
-      await recordEvaluation({ ...req.body, attemptId: attemptId.data, method: "admin-interface-levels" });
+      await recordEvaluation({ ...req.body, attemptId: attemptId.data, method: "admin-interface-levels" }, req.get("Stage4-Review-Key") ?? "");
     } catch (error) {
-      if (error instanceof z.ZodError) throw new ExamError(422, "Select an approach and five criterion levels for every answered case.");
+      if (error instanceof z.ZodError) throw new ExamError(422, error.issues.some(i => i.path[0] === "evaluator")
+        ? "Enter the evaluator's name."
+        : "Select an approach and five criterion levels for every answered case.");
       throw error;
     }
     res.json(await evaluationView(attemptId.data));
+  });
+  // ---- Stage 2 and Stage 3 access codes
+  router.post("/codes", async (_req, res) => {
+    res.json(await listCodes());
+  });
+  router.post("/codes/generate", async (req, res) => {
+    const body = z.object({ stage: z.union([z.literal(2), z.literal(3)]), setId: z.enum(["A", "B", "C"]) }).strict().safeParse(req.body);
+    if (!body.success) throw new ExamError(422, "Choose Stage 2 or Stage 3 and Set A, B or C.");
+    await generateCode(body.data.stage, body.data.setId, keyFingerprint(req.get("Stage4-Review-Key") ?? ""));
+    res.json(await listCodes());
+  });
+  router.post("/codes/:code/revoke", async (req, res) => {
+    const code = z.string().min(4).max(20).regex(/^[A-Za-z0-9-]+$/).safeParse(req.params.code);
+    if (!code.success) throw new ExamError(422, "Invalid code.");
+    await revokeCode(code.data, keyFingerprint(req.get("Stage4-Review-Key") ?? ""));
+    res.json(await listCodes());
+  });
+  // ---- Student records and pilot export
+  router.post("/students/:studentId", async (req, res) => {
+    const studentId = id.safeParse(req.params.studentId);
+    if (!studentId.success) throw new ExamError(422, "Invalid student.");
+    res.json(await studentRecord(studentId.data));
+  });
+  router.post("/export", async (_req, res) => {
+    res.json(await pilotExport());
   });
   router.post("/proctoring/:studentId", async (req, res) => {
     const studentId = id.safeParse(req.params.studentId);

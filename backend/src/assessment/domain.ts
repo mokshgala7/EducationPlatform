@@ -43,7 +43,9 @@ export interface Attempt {
   cohort: string;
   setId: SetId;
   bankVersion: string;
+  /** True when the attempt was started in authorised testing mode (answers could be shown). */
   showAnswers: boolean;
+  accessCode?: string;
   order: string[];
   options: Record<string, string[]>;
   responses: Record<string, ResponseState>;
@@ -202,4 +204,28 @@ export function outcomes(a: Attempt, qs: Question[]) {
 }
 export function locked(a: Attempt, t: Memory) {
   return !a.memory[t].end || a.memory[t].visits.length < 20;
+}
+/**
+ * Testing aid: fills responses so a tester can submit an attempt with every answer correct, about half correct,
+ * a simple rotating pattern, or nothing answered. Locked memory-recall questions are filled too.
+ */
+export function autofillResponses(a: Attempt, qs: Question[], mode: "correct" | "partial" | "sample" | "blank") {
+  const responses: Attempt["responses"] = {};
+  for (const [index, id] of a.order.entries()) {
+    const q = qs.find(x => x.id === id)!;
+    if (mode === "blank") continue;
+    // The sample pattern keeps answers the tester already gave; the other modes replace every answer.
+    if (mode === "sample" && a.responses[id]?.answer.trim()) {
+      responses[id] = a.responses[id];
+      continue;
+    }
+    const key = q.memory ? a.memory[q.memory].value : keyFor(q, a);
+    const options = a.options[id];
+    const wrong = options.length ? options.find(o => o !== key)! : q.memory === "word" ? "sample" : "42";
+    const answer = mode === "correct" || (mode === "partial" && index % 2 === 0) ? key
+      : mode === "partial" ? wrong
+        : options.length ? options[index % options.length] : q.memory === "word" ? "sample" : "42";
+    responses[id] = { ...blankResponse(), answer };
+  }
+  return responses;
 }

@@ -26,6 +26,28 @@ export function apiUrl(path: string) {
   return base.replace(/\/$/, "") + path;
 }
 export const accessKey = "screening-stage2-key";
+const deviceKey = "bfsi-device-token";
+export const testerStorageKey = "bfsi-tester-key";
+/** A random per-browser token. Best effort only: clearing storage or using another browser creates a new one. */
+export function deviceToken() {
+  let token = localStorage.getItem(deviceKey);
+  if (!token) {
+    token = crypto.randomUUID();
+    localStorage.setItem(deviceKey, token);
+  }
+  return token;
+}
+/** Tester key for this tab, set from the administrator dashboard. Only honoured by the server in testing mode. */
+export const testerKey = () => sessionStorage.getItem(testerStorageKey) || "";
+export function studentHeaders(token: string, json = false): Record<string, string> {
+  const tester = testerKey();
+  return {
+    "Idempotency-Key": token,
+    "Device-Token": deviceToken(),
+    ...(tester ? { "Tester-Key": tester } : {}),
+    ...(json ? { "Content-Type": "application/json" } : {}),
+  };
+}
 const prototypeAccessKey = "screening-prototype-key";
 let prototypeSession: Promise<string | null> | undefined;
 
@@ -76,4 +98,18 @@ export async function submit(body: Submission, key: string): Promise<Result> {
   )
     throw new Error("Invalid response");
   return data;
+}
+/** Checks a Stage 2 or Stage 3 access code before the attempt starts. Nothing is consumed. */
+export async function checkAccessCode(stage: 2 | 3, code: string) {
+  const token = await assessmentKey();
+  if (!token) throw new Error("Complete registration first.");
+  const response = await fetch(apiUrl(stage === 2 ? "/stage2/exam/code" : "/stage3/code"), {
+    method: "POST",
+    headers: studentHeaders(token, true),
+    body: JSON.stringify({ code }),
+    signal: AbortSignal.timeout(15_000),
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok || !data) throw new Error(data?.message || "Could not check the code. Try again.");
+  return data as import("@bfsi/validation").CodeCheck;
 }

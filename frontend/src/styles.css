@@ -564,3 +564,18 @@ button:disabled {
 img, progress, meter, select { filter: grayscale(1); }
 .prototype-fill { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 .layout .prototype-fill { margin-bottom: 1rem; }
+
+/* Registration without the stage rail */
+.layout.single {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 980px;
+}
+.field .hint {
+  display: block;
+  margin-top: 4px;
+  color: #666;
+  font-size: 0.82rem;
+}
+.field select {
+  width: 100%;
+}

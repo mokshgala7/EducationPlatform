@@ -48,7 +48,7 @@ export function proctoringRoutes(directStageAccess = false) {
   router.post("/events", async (req, res) => {
     const body = proctoringEventBatch.safeParse(req.body);
     if (!body.success) throw new ExamError(422, "Invalid activity log.");
-    res.json({ counts: await recordEvents(res.locals.studentId, body.data.sentAt, body.data.events), serverNow: Date.now() });
+    res.json({ ...(await recordEvents(res.locals.studentId, body.data.sentAt, body.data.events)), serverNow: Date.now() });
   });
   return router;
 }

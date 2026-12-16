@@ -1,5 +1,6 @@
 import { initStage4, sweepStage4 } from "./stage4/store";
 import { initReports } from "./scoring/report";
+import { initAccessCodes } from "./access/codes";
 import { initProctoring, sweepProctoring } from "./proctoring/store";
 import {initStage3,sweepStage3} from "./stage3/store";
 import {initStorage,sweep} from "./assessment/store";
@@ -31,6 +32,7 @@ async function start() {
   await initStage4();
   await initReports();
   await initProctoring();
+  await initAccessCodes();
   let sweeping=false;
   async function reconcile(){
     if(sweeping)return;

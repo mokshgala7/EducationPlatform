@@ -88,6 +88,8 @@ async function main() {
         "Practical implementation", "Risk awareness"])
         await section.getByRole("radio", { name: new RegExp("^" + criterion + ".*: level " + (n === 3 ? 3 : 4) + ", ") }).check();
     }
+    assert.equal(await save.isDisabled(), true, "an evaluator name is required");
+    await page.getByLabel("Evaluator name (recorded in the audit trail)").fill("Browser Evaluator");
     assert.equal(await save.isDisabled(), false);
     assert.ok(await noOverflow());
     await save.click();
@@ -98,6 +100,18 @@ async function main() {
     const stored = await s3.written().findOne({});
     assert.deepEqual(stored.evaluation.lines.map((l) => l.levels.join("")), ["44444", "44444", "33333"]);
     assert.equal(stored.evaluation.method, "admin-interface-levels");
+    // Audit trail is shown; a revision needs a reason.
+    await page.getByRole("heading", { name: "Marking history" }).waitFor();
+    await page.getByRole("cell", { name: /Browser Evaluator/ }).waitFor();
+    await page.getByText("Last evaluated by Browser Evaluator", { exact: false }).waitFor();
+    const reason = page.getByLabel("Reason for changing the evaluation (required)");
+    await reason.waitFor();
+    const resave = page.getByRole("button", { name: "Save re-evaluation" });
+    assert.equal(await resave.isDisabled(), true, "a revision needs a reason");
+    await reason.fill("Moderation check");
+    await resave.click();
+    await page.getByRole("cell", { name: "Moderation check" }).waitFor();
+    await page.getByRole("cell", { name: "Revised" }).waitFor();
 
     // Dashboard now shows the generated report under one quadrant (or a safeguard status) and opens it.
     await click("Dashboard");
@@ -108,7 +122,11 @@ async function main() {
     if (placed >= 0) await quadrants.nth(placed).click();
     else await page.getByRole("button", { name: /Provisional|Not classified/ }).first().click();
     await click("Open report");
-    await page.getByRole("heading", { name: "Fictional Admin Student" }).waitFor();
+    await page.getByRole("heading", { name: "Fictional Admin Student" }).first().waitFor();
+    // Student record: registration details and per-stage progress.
+    await page.getByRole("heading", { name: "Assessment progress" }).waitFor();
+    await page.getByText("Fictional College", { exact: true }).waitFor();
+    await page.getByRole("cell", { name: "Evaluated by Browser Evaluator", exact: false }).waitFor();
     for (const heading of ["Professional categories (out of 10)", "Competency parameters (out of 10)", "Overall personality (reported separately)",
       "Personality traits (IPIP–HEXACO)", "Strengths", "Development areas", "Assessment confidence", "Evidence limitations"])
       await page.getByRole("heading", { name: heading }).waitFor();
@@ -118,8 +136,44 @@ async function main() {
     for (const v of text.match(/\b\d+\.\d+\b/g) ?? []) assert.match(v, /^\d+\.\d{2}$/);
     await page.setViewportSize({ width: 390, height: 844 });
     assert.ok(await noOverflow());
+    await page.setViewportSize({ width: 1366, height: 900 });
+
+    // Access codes: generate, list, open uses, revoke.
+    await click("Access codes");
+    await page.getByRole("heading", { name: "Access codes" }).waitFor();
+    await page.getByLabel("Stage").selectOption("3");
+    await page.getByLabel("Question set").selectOption("B");
+    await click("Generate code");
+    const row = page.getByRole("row", { name: /Stage 3 · Set B/ }).first();
+    await row.waitFor();
+    const generated = (await row.locator(".access-code-value").innerText()).trim();
+    assert.match(generated, /^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/);
+    await row.getByRole("button", { name: "0 attempts" }).click();
+    await page.getByText("No attempts yet.").waitFor();
+    // The fixtures' Stage 2 Set B code shows its linked student.
+    await page.getByRole("row", { name: /Stage 2 · Set B/ }).getByRole("button", { name: "1 attempt" }).click();
+    await page.getByText(/Fictional Admin Student · /).waitFor();
+    page.once("dialog", (d) => d.accept());
+    await row.getByRole("button", { name: "Revoke" }).click();
+    await page.getByRole("button", { name: /^Revoked · 1$/ }).waitFor();
+    await page.getByRole("button", { name: /^Revoked · 1$/ }).click();
+    await page.getByRole("cell", { name: generated }).waitFor();
+    // Boundary-review queue is reachable from the dashboard.
+    await click("Dashboard");
+    await page.getByRole("button", { name: /Boundary review \(any classification\)/ }).click();
+    await page.getByRole("heading", { name: "Boundary review" }).waitFor();
+    // Pilot export downloads a JSON file.
+    await click("Pilot export");
+    const [download] = await Promise.all([page.waitForEvent("download"), click("Download export (JSON)")]);
+    assert.match(download.suggestedFilename(), /^bfsi-pilot-export-\d{4}-\d{2}-\d{2}\.json$/);
+    const exported = JSON.parse(require("node:fs").readFileSync(await download.path(), "utf8"));
+    assert.equal(exported.students.length, 1);
+    assert.equal(JSON.stringify(exported).includes("Fictional Admin Student"), false);
+    // Tester tools: server testing mode is off here, so the tab cannot become a tester.
+    await click("Tester tools");
+    await page.getByText("Server testing mode: Off", { exact: false }).waitFor();
     assert.deepEqual(errors, []);
-    console.log("PASS: admin key gate, quadrant counts, Stage 3 level evaluation with automatic marks, report generation and display.");
+    console.log("PASS: admin key gate, quadrant counts, Stage 3 level evaluation with audit trail, report and student record, access codes, boundary queue, pilot export and tester tools.");
   } catch (e) {
     if (page) console.error((await page.locator("body").innerText()).slice(0, 800));
     throw e;

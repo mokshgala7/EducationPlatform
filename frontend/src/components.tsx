@@ -122,6 +122,9 @@ export function Field({
   numeric = false,
   required = true,
   placeholder,
+  type = "text",
+  autoComplete = "off",
+  max,
 }: {
   id: string;
   label: string;
@@ -132,6 +135,9 @@ export function Field({
   numeric?: boolean;
   required?: boolean;
   placeholder?: string;
+  type?: "text" | "email" | "tel" | "date";
+  autoComplete?: string;
+  max?: string;
 }) {
   return (
     <div className="field">
@@ -142,8 +148,10 @@ export function Field({
         <input
           id={id}
           required={required}
-          autoComplete="off"
-          inputMode={percentage || numeric ? "decimal" : "text"}
+          type={type}
+          max={max}
+          autoComplete={autoComplete}
+          inputMode={percentage || numeric ? "decimal" : type === "tel" ? "tel" : type === "email" ? "email" : "text"}
           value={value}
           placeholder={placeholder}
           onChange={(e) => change(e.target.value)}
@@ -174,6 +182,34 @@ export function Notice({ children }: { children: ReactNode }) {
     <div className="notice">
       <Info size={16} />
       <span>{children}</span>
+    </div>
+  );
+}
+export function SelectField({ id, label, value, change, error, options }: {
+  id: string;
+  label: string;
+  value: string;
+  change: (s: string) => void;
+  error?: string;
+  options: readonly (readonly [string, string])[];
+}) {
+  return (
+    <div className="field">
+      <label htmlFor={id}>
+        {label} <em>*</em>
+      </label>
+      <div className={"input-wrap " + (error ? "invalid" : "")}>
+        <select id={id} required value={value} onChange={(e) => change(e.target.value)}
+          aria-invalid={!!error} aria-describedby={error ? id + "-error" : undefined}>
+          <option value="">Select…</option>
+          {options.map(([v, text]) => <option key={v} value={v}>{text}</option>)}
+        </select>
+      </div>
+      {error && (
+        <small id={id + "-error"} className="error">
+          {error}
+        </small>
+      )}
     </div>
   );
 }

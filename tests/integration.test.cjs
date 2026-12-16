@@ -41,6 +41,9 @@ test(
         class12Percentage: 92,
         undergraduateCompleted: true, undergraduateCGPA:8, undergraduateCGPAScale:10,
         mbaCompleted: false,
+        dateOfBirth: "2004-06-15", gender: "male", email: "integration@example.com", mobile: "9876543210",
+        city: "Mumbai", state: "Maharashtra", institution: "Fictional College", degree: "BBA",
+        specialisation: "Finance", graduationYear: 2026, currentStatus: "student",
       };
     const post = (data, token = key) =>
       fetch(api + "/stage1/submit", {
@@ -79,8 +82,7 @@ test(
       assert.equal(authorized.status, 200);
       const [student] = (await authorized.json()).students;
       assert.equal(student.class10, 70);
-      assert.equal(student.discount.graduationPercentage, 80);
-      assert.equal(student.discount.finalFee, 140000);
+      assert.equal("discount" in student, false, "no Stage 1 discount calculation");
     }
     assert.equal((await fetch(api + "/students")).status, 404);
     const prototype = await new Promise((resolve) => {
@@ -89,11 +91,21 @@ test(
     t.after(() => new Promise((resolve) => prototype.close(resolve)));
     const previewApi = "http://127.0.0.1:" + prototype.address().port + "/api/v1";
     const guest = randomUUID();
-    const preview = (path, method = "GET", body) => fetch(previewApi + path, {
+    const testerKey = randomUUID();
+    const device = randomUUID();
+    const preview = (path, method = "GET", body, tester = true) => fetch(previewApi + path, {
       method,
-      headers: { "Idempotency-Key": guest, "Content-Type": "application/json" },
+      headers: { "Idempotency-Key": guest, "Device-Token": device, "Content-Type": "application/json",
+        ...(tester ? { "Tester-Key": testerKey } : {}) },
       body: body && JSON.stringify(body),
     });
+    // Testing aids are off unless TESTING_MODE=true AND the request carries a configured tester key.
+    delete process.env.TESTING_MODE;
+    process.env.TESTER_KEYS = testerKey;
+    assert.deepEqual(await (await preview("/prototype/settings")).json(),
+      { testingMode: false, tester: false, autofill: false, directStageAccess: true });
+    process.env.TESTING_MODE = "true";
+    t.after(() => { delete process.env.TESTING_MODE; delete process.env.TESTER_KEYS; });
     assert.equal((await preview("/stage4/session")).status, 403);
     const sessions = await Promise.all(Array.from({ length: 2 }, () =>
       preview("/prototype/session", "POST"),
@@ -112,8 +124,13 @@ test(
     assert.equal(stage4.status, 200);
     const started = (await stage4.json()).attempt;
     assert.equal(started.questions.length, 60);
-    assert.deepEqual(await (await preview("/prototype/settings")).json(), { autofill: true });
-    assert.deepEqual(await (await fetch(api + "/prototype/settings")).json(), { autofill: false });
+    assert.deepEqual(await (await preview("/prototype/settings")).json(),
+      { testingMode: true, tester: true, autofill: true, directStageAccess: true });
+    assert.deepEqual(await (await preview("/prototype/settings", "GET", undefined, false)).json(),
+      { testingMode: true, tester: false, autofill: false, directStageAccess: true });
+    assert.equal((await fetch(previewApi + "/prototype/settings", { headers: { "Tester-Key": "wrong" } }).then(r => r.json())).tester, false);
+    assert.equal((await preview("/stage4/autofill", "POST", { revision: started.revision }, false)).status, 403,
+      "students without a tester key cannot autofill");
     const manual = started.questions[0].options[1].id;
     const edited = await (await preview("/stage4/session", "PATCH", {
       revision: started.revision, index: 0, optionId: manual, activeMs: null,
@@ -127,7 +144,12 @@ test(
 
     if (require("node:fs").existsSync("backend/private/bank.json")) {
       await require("../backend/dist/assessment/store").seed();
+      assert.equal((await preview("/stage2/exam/start", "POST", { setId: "A" }, false)).status, 403, "only testers may skip the code");
       const exam = (await (await preview("/stage2/exam/start", "POST", { setId: "A" })).json()).attempt;
+      assert.ok(exam.questions.some(q => q.hint), "testers see answers");
+      const student = (await (await preview("/stage2/exam/session", "GET", undefined, false)).json()).attempt;
+      assert.equal(student.showAnswers, false);
+      assert.equal(student.questions.some(q => q.hint), false, "answers are never sent without a tester key");
       const path = "/stage2/exam/" + exam.id;
       const answer = exam.questions[0].options[1]?.id ?? "123";
       const response = { answer, eliminated: [], marked: true };
@@ -141,6 +163,9 @@ test(
     if (require("node:fs").existsSync("backend/private/stage3.json")) {
       await require("../backend/dist/stage3/bank").seedStage3();
       const written = (await (await preview("/stage3/start", "POST", { setId: "A" })).json()).attempt;
+      assert.ok(written.questions[0].reference, "testers see expected Stage 3 answers");
+      const plain = (await (await preview("/stage3/session", "GET", undefined, false)).json()).attempt;
+      assert.equal(plain.questions.some(q => q.reference), false, "expected answers are never sent without a tester key");
       const path = "/stage3/" + written.id;
       const saved = (await (await preview(path, "PATCH", {
         action: "save", revision: written.revision, id: written.questions[0].id, text: "My answer", marked: true,

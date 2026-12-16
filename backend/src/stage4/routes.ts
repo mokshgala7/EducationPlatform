@@ -10,7 +10,29 @@ import { attempts, cohortId, ExamError } from "../assessment/store";
 import { finishWritten, written } from "../stage3/store";
 import { advanceStage4, stage4Attempts, stage4View, startStage4 } from "./store";
 import { stage4Report } from "./scoring";
-import { stage4BankAvailable } from "./bank";
+import { stage4BankAvailable, type BankQuestion } from "./bank";
+import { isTester } from "../testing";
+
+/**
+ * Testing aid. "sample" gives valid mid-range Likert responses (personality items have no correct answers) and
+ * rotates the scenario options; "high" and "low" choose the highest- or lowest-rated scenario and behaviour options.
+ * Response-quality items receive consistent answers so the confidence checks can be exercised.
+ */
+function sampleOption(q: BankQuestion, index: number, mode: "sample" | "high" | "low", chosen: Record<string, string>) {
+  const scored = q.options.filter(o => o.score !== null);
+  if (q.pair && chosen[q.pair.id]) {
+    const v = Number(chosen[q.pair.id]);
+    const id = String(q.pair.opposite ? 6 - v : v);
+    if (q.options.some(o => o.id === id)) return id;
+  }
+  if (q.expected !== undefined && q.options.some(o => o.id === String(q.expected))) return String(q.expected);
+  if (q.trait) return mode === "sample" ? String(2 + (index % 3)) : mode === "high" ? (q.reverse ? "2" : "4") : (q.reverse ? "4" : "2");
+  if (mode !== "sample" && scored.length) {
+    const sorted = [...scored].sort((x, y) => x.score! - y.score!);
+    return (mode === "high" ? sorted.at(-1)! : sorted[0]).id;
+  }
+  return q.options[index % q.options.length].id;
+}
 
 const digest = (value: string) => createHash("sha256").update(value).digest();
 const matches = (value?: string, expected?: string) =>
@@ -102,7 +124,10 @@ export function stage4Routes(directStageAccess = false) {
     if (!saved) throw new ExamError(409, "Stage 4 changed. Reload the assessment to continue.");
     res.json(stage4View(candidate, await advanceStage4(saved), internal));
   });
-  if (directStageAccess) router.post("/autofill", async (req, res) => {
+  router.post("/autofill", async (req, res) => {
+    if (!isTester(req)) throw new ExamError(403, "Autofill is available only in authorised testing mode.");
+    const mode = z.enum(["sample", "high", "low"]).default("sample").safeParse(req.body?.mode);
+    if (!mode.success) throw new ExamError(422, "Invalid autofill mode.");
     const { record, candidate, internal } = res.locals;
     if (!record) throw new ExamError(404, "Stage 4 attempt unavailable.");
     const a = await advanceStage4(record);
@@ -112,8 +137,12 @@ export function stage4Routes(directStageAccess = false) {
     }
     if (req.body?.revision !== a.revision) throw new ExamError(409, "Stage 4 changed. Reload the assessment to continue.");
     const answers = { ...a.answers };
+    const chosen = Object.fromEntries(Object.entries(answers).map(([id, v]) => [id, v.optionId]));
     for (const [index, question] of a.bank.slice(a.section).flat().entries()) {
-      answers[question.id] ??= { optionId: question.options[index % question.options.length].id, activeMs: null };
+      if (mode.data === "sample" && answers[question.id]) continue; // keep the tester's own answers
+      const optionId = sampleOption(question, index, mode.data, chosen);
+      answers[question.id] = { optionId, activeMs: null };
+      chosen[question.id] = optionId;
     }
     const saved = await stage4Attempts().findOneAndUpdate(
       { _id: a._id, revision: a.revision, submittedAt: { $exists: false }, expiresAt: { $gt: Date.now() } },

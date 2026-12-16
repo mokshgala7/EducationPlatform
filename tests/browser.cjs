@@ -11,24 +11,14 @@ async function main() {
     const base = process.env.TEST_FRONTEND_URL || "http://127.0.0.1:5173";
     const pageErrors = [];
     page.on("pageerror", (err) => pageErrors.push(err.message));
+    // Registration is the first page: no portal, Stage 1 heading or discount content.
     await page.goto(base + "/");
-    await page.getByRole("heading", { name: "BFSI Assessment Portal" }).waitFor();
-    assert.equal(await page.getByLabel("Full Name").count(), 0);
-    for (const [stage, path, gate] of [
-      [2, "/stage-2", "Complete Stage 1 screening"],
-      [3, "/stage3", "Submit Stage 2 to open Stage 3"],
-      [4, "/stage-4", "Submit Stage 3 to open Stage 4"],
-    ]) {
-      await page.getByRole("navigation", { name: "Assessment stages" }).getByRole("link", { name: new RegExp("Stage " + stage) }).click();
-      await page.waitForURL(base + path);
-      await page.getByText(gate, { exact: false }).waitFor();
-      await page.getByRole("link", { name: "Kunal Sir's Educational Platform" }).click();
-    }
-    await page.getByRole("navigation", { name: "Assessment stages" }).getByRole("link", { name: /Stage 1/ }).click();
-    await page.waitForURL(base + "/stage-1");
+    await page.getByRole("heading", { name: "Student Registration" }).waitFor();
+    assert.equal(await page.getByText(/Stage 1|discount|₹/i).count(), 0);
+    await page.goto(base + "/stage-1");
+    await page.waitForURL(base + "/");
     const name = page.getByLabel("Full Name");
     await name.waitFor();
-    await page.getByRole("heading", { name: "Academic discount brackets" }).waitFor();
     const buttonColors = await page.locator("button.primary").evaluate(el => {
       const style = getComputedStyle(el);
       return [style.color, style.backgroundColor];
@@ -45,10 +35,23 @@ async function main() {
       await name.evaluate((el) => el === document.activeElement),
       true,
     );
-    const submit = page.getByRole("button", { name: "Go to Stage 2" });
+    const submit = page.getByRole("button", { name: "Register and continue" });
     await submit.click();
     assert.ok(await page.getByText("Enter your full name.").isVisible());
+    assert.ok(await page.getByText("Enter your date of birth.").isVisible());
     await name.fill("Demo O’Brien");
+    await page.getByLabel("Date of Birth").fill("2003-01-31");
+    assert.match(await page.locator("#age").inputValue(), /^2\d$/);
+    await page.getByLabel("Gender").selectOption("male");
+    await page.getByLabel("Email").fill("demo." + randomUUID().slice(0, 8) + "@example.com");
+    await page.getByLabel("Mobile Number").fill("+91 97" + String(Date.now()).slice(-8));
+    await page.getByLabel("City").fill("Mumbai");
+    await page.getByLabel("State").fill("Maharashtra");
+    await page.getByLabel("College / University").fill("Fictional College");
+    await page.locator("#degree").selectOption("MBA");
+    await page.getByLabel("Specialisation").fill("Finance");
+    await page.getByLabel("Graduation Year").fill("2025");
+    await page.getByLabel("Current Educational / Employment Status").selectOption("graduate_seeking");
     await page.getByLabel("Roll Number").fill("00DEMO-" + randomUUID());
     for (const n of [10, 12])
       await page.getByLabel("Class " + n + " marks").fill("78.25");
@@ -102,6 +105,8 @@ async function main() {
     assert.ok(!("mbaCGPA" in body));
     assert.ok(!("mbaCGPAScale" in body));
     assert.equal(body.undergraduateCGPAScale, 12);
+    assert.equal(body.degree, "MBA");
+    assert.ok(!("age" in body), "age is derived on the server");
     await page.waitForURL("**/stage-2/instructions");
     await page.reload();
     await page
@@ -109,7 +114,7 @@ async function main() {
       .waitFor();
     assert.deepEqual(pageErrors, []);
     console.log(
-      "PASS: keyboard focus and toggling, inline validation, four viewport widths, mobile stacking, hidden fields, failure retention, real submission, result and refreshed Stage 2 instructions.",
+      "PASS: direct registration page, new registration fields and age, keyboard focus and toggling, inline validation, four viewport widths, mobile stacking, hidden fields, failure retention, real submission, result and refreshed Stage 2 instructions.",
     );
   } finally {
     await browser.close();

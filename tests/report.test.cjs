@@ -127,13 +127,28 @@ test("Automatic final report after Stage 3 evaluation, admin evaluation interfac
   assert.equal(JSON.stringify(report).includes("1500"), false);
 
   // Re-evaluation: history preserved, a new report version is generated and the earlier version is kept.
+  const revise = (extra) => admin("/stage3/" + written1 + "/evaluate", {
+    lines: view.cases.map((c) => ({ questionId: c.id, approachIndex: c.approaches.find((a) => a.tier === "T2")?.index ?? 0, levels: [2, 2, 2, 2, 2] })),
+    ...extra,
+  });
+  assert.equal((await revise({ evaluator: "Second evaluator" })).http, 422, "changing an evaluation needs a reason");
+  assert.equal((await revise({ reason: "Recheck" })).http, 422, "an evaluator name is required");
   const lower = await admin("/stage3/" + written1 + "/evaluate", {
+    evaluator: "Second evaluator", reason: "Moderation: the risk analysis was weaker than first marked.",
     lines: view.cases.map((c) => ({ questionId: c.id, approachIndex: c.approaches.find((a) => a.tier === "T2")?.index ?? 0, levels: [2, 2, 2, 2, 2] })),
   });
   assert.equal(lower.http, 200);
   const storedWritten = await s3.written().findOne({ _id: written1 });
   assert.equal(storedWritten.evaluationHistory.length, 1);
   assert.equal(storedWritten.evaluationHistory[0].lines[0].levels.join(), "4,4,4,4,4");
+  // Audit trail: who marked, when, with which key, the previous and revised levels and the reason.
+  assert.equal(lower.history.length, 2);
+  assert.deepEqual(lower.history.map((h) => [h.evaluator, h.action]), [["Test evaluator", "evaluated"], ["Second evaluator", "revised"]]);
+  assert.equal(lower.history[1].reason, "Moderation: the risk analysis was weaker than first marked.");
+  assert.equal(lower.history[1].previous[0].levels.join(), "4,4,4,4,4");
+  assert.equal(lower.history[1].revised[0].levels.join(), "2,2,2,2,2");
+  assert.match(lower.history[1].keyFingerprint, /^[0-9a-f]{12}$/);
+  assert.equal(lower.evaluatedBy, "Second evaluator");
   assert.equal(await finalReports().countDocuments({ studentId: one.studentId }), 2);
   const second = await admin("/reports/" + one.studentId);
   assert.ok(Q.of(second.sources.stage3.score10.exact).lt(10));
@@ -149,6 +164,7 @@ test("Automatic final report after Stage 3 evaluation, admin evaluation interfac
   await stage4(two, false);
   const view2 = await admin("/stage3/" + written2);
   await admin("/stage3/" + written2 + "/evaluate", {
+    evaluator: "Test evaluator",
     lines: view2.cases.map((c) => ({ questionId: c.id, approachIndex: 0, levels: [1, 1, 1, 1, 1] })),
   });
   const report2 = await admin("/reports/" + two.studentId);
