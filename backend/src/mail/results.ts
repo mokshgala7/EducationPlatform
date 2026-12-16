@@ -60,33 +60,57 @@ function highlights(rows: Row[]) {
   const low = scored.slice(-3).reverse().filter(r => !top.includes(r));
   return { top, low };
 }
-export function message(name: string, rows: Row[]) {
+/** Personality Development Course notice, shown when Overall personality is below 7.00. */
+export interface CourseNotice { required: boolean; focusAreas: string[] }
+
+/** A horizontal bar chart built from table cells, which every email client (including Gmail) displays. */
+function barChart(rows: Row[]) {
+  return rows.map(r => {
+    const value = Math.max(0, Math.min(10, Number(r.score)));
+    const pct = Math.round(value * 10);
+    return `<tr>
+<td width="38%" style="padding:5px 10px 5px 0;font-size:14px;width:38%;vertical-align:middle">${escape(r.name)}</td>
+<td width="50%" style="padding:5px 0;width:50%;vertical-align:middle"><table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="width:100%;border-collapse:collapse;table-layout:fixed;background:#e9efe9;border-radius:3px"><tr>
+${pct > 0 ? `<td width="${pct}%" style="background:#1e6b3a;height:14px;line-height:14px;font-size:0;border-radius:3px">&nbsp;</td>` : ""}
+${pct < 100 ? `<td width="${100 - pct}%" style="height:14px;line-height:14px;font-size:0">&nbsp;</td>` : ""}
+</tr></table></td>
+<td width="12%" style="padding:5px 0 5px 10px;width:12%;font-size:14px;text-align:right;white-space:nowrap;vertical-align:middle"><strong>${escape(r.score!)}</strong></td>
+</tr>`;
+  }).join("");
+}
+
+export function message(name: string, all: Row[], course: CourseNotice = { required: false, focusAreas: [] }) {
   const link = siteUrl() + "/results";
+  // Only scored competencies are listed; nothing about evidence or missing scores is mentioned.
+  const rows = all.filter(r => r.score !== null);
   const { top, low } = highlights(rows);
   const list = (items: Row[]) => items.map(r => `${r.name} (${r.score})`).join(", ");
   const htmlList = (items: Row[]) => items.map(r => `<li>${escape(r.name)} &mdash; ${escape(r.score!)} / 10</li>`).join("");
-  const lines = rows.map(r => `${r.name}: ${r.score ?? "Not enough evidence"}${r.limitedEvidence && r.score ? " (limited evidence)" : ""}`);
+  const focus = course.focusAreas.length ? ` The course will focus on: ${course.focusAreas.join(", ")}.` : "";
+  const courseText = "Personality Development Course: your Overall personality score is below 7, so you are required to complete our Personality Development Course. We will contact you with the details." + focus;
   const text = [
     `Dear ${name},`, "",
     "Your BeyondSure educational assessment has been evaluated. Your competency scores (out of 10) are:", "",
-    ...lines, "",
+    ...rows.map(r => `${r.name}: ${r.score} / 10`), "",
     ...(top.length ? [`Your strongest areas: ${list(top)}.`] : []),
-    ...(low.length ? [`Areas to develop: ${list(low)}.`, ""] : [""]),
-    `You can also view them on the results page: ${link} (open it on the device you used for the assessment).`, "",
+    ...(low.length ? [`Areas to develop: ${list(low)}.`] : []), "",
+    ...(course.required ? [courseText, ""] : []),
+    `You can also view your results on the results page: ${link} (open it on the device you used for the assessment).`, "",
     "These scores describe how your answers matched each competency. They are not an admission or employment decision.", "",
     "BeyondSure Assessments",
   ].join("\n");
-  const cells = rows.map(r => `<tr><td style="padding:6px 10px;border-bottom:1px solid #e5e5e5">${escape(r.name)}</td>` +
-    `<td style="padding:6px 10px;border-bottom:1px solid #e5e5e5;text-align:right;white-space:nowrap"><strong>${r.score ? escape(r.score) + " / 10" : "Not enough evidence"}</strong>` +
-    `${r.limitedEvidence && r.score ? '<br><span style="color:#777;font-size:12px">limited evidence</span>' : ""}</td></tr>`).join("");
-  const html = `<div style="font-family:'Times New Roman',Times,serif;color:#111;max-width:600px;margin:0 auto">
+  const html = `<div style="font-family:'Times New Roman',Times,serif;color:#111;max-width:620px;margin:0 auto">
 <h2 style="color:#1e6b3a;margin:0 0 12px">Your assessment results</h2>
 <p>Dear ${escape(name)},</p>
-<p>Your BeyondSure educational assessment has been evaluated. Your competency scores are below, each out of 10.</p>
-<table style="border-collapse:collapse;width:100%;font-size:15px">${cells}</table>
-${top.length ? `<h3 style="margin:20px 0 6px">Your strongest areas</h3><ul style="margin:0;padding-left:20px">${htmlList(top)}</ul>` : ""}
+<p>Your BeyondSure educational assessment has been evaluated. Your competency scores are shown below, each out of 10.</p>
+${course.required ? `<div style="border:1px solid #d9a441;background:#fdf6e7;border-radius:6px;padding:12px 14px;margin:14px 0">
+<strong>Personality Development Course</strong><br>
+Your Overall personality score is below 7, so you are required to complete our Personality Development Course. We will contact you with the details.${course.focusAreas.length ? `<br>The course will focus on: ${escape(course.focusAreas.join(", "))}.` : ""}
+</div>` : ""}
+<table role="presentation" cellpadding="0" cellspacing="0" width="100%" style="width:100%;border-collapse:collapse;table-layout:fixed;margin-top:6px">${barChart(rows)}</table>
+${top.length ? `<h3 style="margin:22px 0 6px">Your strongest areas</h3><ul style="margin:0;padding-left:20px">${htmlList(top)}</ul>` : ""}
 ${low.length ? `<h3 style="margin:16px 0 6px">Areas to develop</h3><ul style="margin:0;padding-left:20px">${htmlList(low)}</ul>` : ""}
-<p style="margin-top:18px">You can also view them on the <a href="${link}" style="color:#1e6b3a">results page</a>. Open it on the device you used for the assessment.</p>
+<p style="margin-top:18px">You can also view your results on the <a href="${link}" style="color:#1e6b3a">results page</a>. Open it on the device you used for the assessment.</p>
 <p style="color:#666;font-size:13px">These scores describe how your answers matched each competency. They are not an admission or employment decision.</p>
 <p>BeyondSure Assessments</p></div>`;
   return { text, html };
@@ -134,7 +158,8 @@ export async function sendResultsEmail(studentId: string, force = false): Promis
     if ((error as { code?: number }).code === 11000) return statusOf(await emails().findOne({ _id: studentId })); // already claimed or sent
     throw error;
   }
-  const { text, html } = message(student?.fullName ?? "Student", rows);
+  const pdc = report.personalityDevelopmentCourse;
+  const { text, html } = message(student?.fullName ?? "Student", rows, { required: pdc.recommended === true, focusAreas: pdc.recommended ? [...new Set(pdc.focusAreas.map(f => f.replace(/\s*\(.*\)\s*$/, "")))] : [] });
   try {
     await transport().sendMail({
       from: { name: process.env.MAIL_FROM_NAME?.trim() || "BeyondSure Assessments", address: user() || "no-reply@localhost" },

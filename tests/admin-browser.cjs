@@ -78,7 +78,7 @@ async function main() {
     await click("Change password");
     await page.getByRole("heading", { name: "Dashboard" }).waitFor();
     const navNames = await page.getByRole("navigation", { name: "Admin portal" }).locator("a, button").allInnerTexts();
-    assert.deepEqual(navNames, ["Dashboard", "Candidates", "Assessment Codes", "Assessment", "Stage 3 Evaluation", "Classification", "Retry Approvals",
+    assert.deepEqual(navNames, ["Dashboard", "Candidates", "Assessment Codes", "Assessment", "Stage 3 Evaluation", "Classification", "Personality Course", "Retry Approvals",
       "Proctoring", "Activity Logs", "Reports & Analytics", "Administrator Management", "Settings", "Logout"]);
     const active = page.locator(".bs-nav a.active");
     assert.equal(await active.evaluate((el) => getComputedStyle(el).backgroundColor), "rgb(29, 107, 58)", "BeyondSure green");
@@ -177,6 +177,9 @@ async function main() {
     await page.getByRole("cell", { name: "Fictional Admin Student" }).waitFor();
 
     // ---- Access codes: generate, list, open uses, revoke.
+    await nav("Personality Course");
+    await page.getByRole("heading", { name: "Personality Development Course" }).waitFor();
+    await page.getByText(/Overall personality score is below 7.00/).waitFor();
     await nav("Assessment Codes");
     await page.getByRole("heading", { name: "Access codes" }).waitFor();
     await page.getByLabel("Stage").selectOption("3");

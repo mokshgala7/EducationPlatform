@@ -5,7 +5,7 @@ import {
   adminRoleLabels, adminRoles, statusLabels,
   type AdminRole, type AdminSessionView, type AdminUserRow, type AuditEntry, type CandidateDetail, type CandidatePage,
   type CandidateRow, type CandidateStatus, type DashboardStatus, type FinalReport, type PortalDashboard, type Quadrant,
-  type RetryRequestView, type StageState, type ResultEmailStatus,
+  type RetryRequestView, type StageState, type ResultEmailStatus, type CourseStatus, type CourseStudent,
 } from "@bfsi/validation";
 import { apiUrl } from "../api";
 import { Radar } from "../assessment/Results";
@@ -137,7 +137,7 @@ function ChangePassword({ token, onChanged }: { token: string; onChanged: (admin
 // ------------------------------------------------------------------ Layout
 const nav = [
   ["", "Dashboard", "view"], ["candidates", "Candidates", "view"], ["codes", "Assessment Codes", "codes"], ["assessment", "Assessment", "questions"],
-  ["evaluation", "Stage 3 Evaluation", "evaluate"], ["classification", "Classification", "view"],
+  ["evaluation", "Stage 3 Evaluation", "evaluate"], ["classification", "Classification", "view"], ["course", "Personality Course", "view"],
   ["retries", "Retry Approvals", "view"], ["proctoring", "Proctoring", "view"], ["activity", "Activity Logs", "view"],
   ["reports", "Reports & Analytics", "view"], ["admins", "Administrator Management", "manage_admins"], ["settings", "Settings", null],
 ] as const;
@@ -189,6 +189,7 @@ function Shell({ token, admin, setAdmin, signOut }: { token: string; admin: Admi
             <Route path="evaluation" element={can("evaluate") ? <EvaluationQueue ctx={ctx} /> : <Denied />} />
             <Route path="evaluation/:attemptId" element={can("evaluate") ? <EvaluationPage ctx={ctx} /> : <Denied />} />
             <Route path="classification" element={<ClassificationPage ctx={ctx} />} />
+            <Route path="course" element={<CoursePage ctx={ctx} />} />
             <Route path="retries" element={<RetriesPage ctx={ctx} />} />
             <Route path="proctoring" element={<ProctoringPage ctx={ctx} />} />
             <Route path="activity" element={<ActivityPage ctx={ctx} />} />
@@ -717,6 +718,58 @@ function RetryTable({ rows, decide }: { rows: RetryRequestView[]; decide?: (id: 
     </div>
   );
 }
+const courseLabels: Record<CourseStatus, string> = { not_started: "Not started", enrolled: "Enrolled", completed: "Completed" };
+function CoursePage({ ctx }: { ctx: Ctx }) {
+  const load = useCallback(() => adminRequest<CourseStudent[]>("/course", ctx.token), [ctx.token]);
+  const { data, error, setData } = useAdminData(load);
+  const [filter, setFilter] = useState<CourseStatus | "all">("all");
+  const [message, setMessage] = useState("");
+  const count = (st: CourseStatus) => data?.filter(d => d.status === st).length ?? 0;
+  async function update(row: CourseStudent, status: CourseStatus) {
+    setMessage("");
+    try {
+      setData(await adminRequest<CourseStudent[]>(`/course/${encodeURIComponent(row.studentId)}/status`, ctx.token, { status }));
+      setMessage(`${row.fullName}: ${courseLabels[status]}.`);
+    } catch (e) { setMessage(e instanceof Error ? e.message : "Could not save the status."); }
+  }
+  const rows = (data ?? []).filter(d => filter === "all" || d.status === filter);
+  return (
+    <>
+      <PageHead title="Personality Development Course" />
+      <p className="bs-hint">Candidates whose Overall personality score is below 7.00 must complete the Personality Development Course. They are listed here automatically once their final report is generated, and their results email tells them about the course. Track each candidate's progress below.</p>
+      {data && <div className="bs-metrics course-metrics">
+        {([["all", "Required", data.length], ["not_started", "Not started", count("not_started")], ["enrolled", "Enrolled", count("enrolled")], ["completed", "Completed", count("completed")]] as const).map(([id, label, n]) =>
+          <button key={id} type="button" className="bs-metric" aria-pressed={filter === id} onClick={() => setFilter(id)}><span>{label}</span><strong>{n}</strong></button>)}
+      </div>}
+      {message && <p role="status">{message}</p>}
+      {!data ? <Loading error={error} /> : !rows.length ? <p className="bs-empty">{data.length ? "No candidates with this status." : "No candidate needs the course yet."}</p> : (
+        <div className="bs-table-wrap">
+          <table className="bs-table">
+            <thead><tr><th>Student ID</th><th>Candidate</th><th>Overall personality</th><th>Focus areas</th><th>Results email</th><th>Course status</th><th>View</th></tr></thead>
+            <tbody>{rows.map(row => (
+              <tr key={row.studentId}>
+                <td className="mono">{row.displayId}</td>
+                <td>{row.fullName}<small>{row.email ?? "No email"}</small></td>
+                <td><strong>{row.overallPersonality ?? "—"}</strong> / 10</td>
+                <td>{row.focusAreas.length ? row.focusAreas.join(", ") : "—"}</td>
+                <td>{row.emailed ? "Sent" : "Not sent"}</td>
+                <td>
+                  <select aria-label={`Course status for ${row.fullName}`} value={row.status} disabled={!ctx.can("evaluate")}
+                    onChange={e => update(row, e.target.value as CourseStatus)}>
+                    {(Object.keys(courseLabels) as CourseStatus[]).map(st => <option key={st} value={st}>{courseLabels[st]}</option>)}
+                  </select>
+                  {row.updatedAt && <small>{new Date(row.updatedAt).toLocaleDateString()} · {row.updatedBy}</small>}
+                </td>
+                <td><button type="button" className="bs-btn small" onClick={() => ctx.openCandidate(row.studentId)}>View</button></td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </div>
+      )}
+    </>
+  );
+}
+
 function RetriesPage({ ctx }: { ctx: Ctx }) {
   const [status, setStatus] = useState<"pending" | "all">("pending");
   const load = useCallback(() => adminRequest<RetryRequestView[]>("/retries", ctx.token, status === "all" ? {} : { status }), [ctx.token, status]);

@@ -111,7 +111,9 @@ test("Results are emailed once after Stage 3 evaluation, with parameter scores o
   assert.match(body, /Subject: Your BeyondSure assessment results/);
   assert.match(body, /Fictional Mail Student/);
   const report = await admin("/reports/" + student.studentId);
-  for (const p of [...report.parameters, report.overallPersonality]) assert.ok(body.includes(p.name), "email lists " + p.name);
+  for (const p of [...report.parameters, report.overallPersonality].filter((x) => x.score)) assert.ok(body.includes(p.name), "email lists " + p.name);
+  assert.equal(/evidence/i.test(body), false, "no evidence wording in the email");
+  assert.equal(body.includes("Personality Development Course"), report.personalityDevelopmentCourse.recommended === true);
   for (const hidden of ["Go-Getter", "Strategic Thinker", "Adaptive Learner", "Team Builder", "/ 50", "classification", "Must Want", "Eliminated", "quadrant"])
     assert.equal(body.toLowerCase().includes(hidden.toLowerCase()), false, "email must not include " + hidden);
 
@@ -135,6 +137,34 @@ test("Results are emailed once after Stage 3 evaluation, with parameter scores o
   detail = await admin("/candidates/" + student.studentId);
   assert.equal(detail.resultEmail.sends, 3);
   assert.ok(detail.activity.some((a) => a.action === "results.emailed"));
+
+  // A weaker candidate: if Overall personality is below 7 the email requires the course and the admin course list shows them.
+  const weak = await stage1("Fictional Course Student");
+  await stage2(weak.key, "A", false);
+  const ww = await stage3(weak.key, "C");
+  await stage4(weak, false);
+  const wv = await admin("/stage3/" + ww);
+  await admin("/stage3/" + ww + "/evaluate", { evaluator: "Mail evaluator",
+    lines: wv.cases.map((c) => ({ questionId: c.id, approachIndex: c.approaches.find((a) => a.tier === "T1").index, levels: [1, 1, 1, 1, 1] })) });
+  const before = smtp.messages.length;
+  await waitFor(() => smtp.messages.length === before + 1);
+  const weakReport = await admin("/reports/" + weak.studentId);
+  const weakBody = decode(smtp.messages.at(-1).body);
+  const required = weakReport.personalityDevelopmentCourse.recommended === true;
+  assert.equal(weakBody.includes("Personality Development Course"), required);
+  const course = await admin("/course");
+  assert.equal(course.some((c) => c.studentId === weak.studentId), required);
+  assert.equal(course.some((c) => c.studentId === student.studentId), report.personalityDevelopmentCourse.recommended === true);
+  if (required) {
+    assert.match(weakBody, /required to complete our Personality Development Course/);
+    assert.equal(/component of overall personality/.test(weakBody), false, "internal notes are stripped");
+    const updated = await admin("/course/" + weak.studentId + "/status", { status: "enrolled" });
+    assert.equal(updated.find((c) => c.studentId === weak.studentId).status, "enrolled");
+    assert.equal((await admin("/course/" + weak.studentId + "/status", { status: "bogus" })).http, 422);
+  } else {
+    assert.equal((await admin("/course/" + weak.studentId + "/status", { status: "enrolled" })).http, 409);
+  }
+  console.log("course required for weak candidate:", required);
 
   // A student whose report is not ready cannot be emailed.
   const other = await stage1("Fictional Pending Student");

@@ -6,6 +6,8 @@ import { adminPermissions, adminRoles, type AdminSessionView, type AdminUserRow,
 import { ExamError } from "../assessment/store";
 import { dashboard, refreshFinalReport } from "../scoring/report";
 import { sendResultsEmail } from "../mail/results";
+import { courseStudents, setCourseStatus } from "./course";
+import { courseStatuses } from "@bfsi/validation";
 import { evaluationQueue, evaluationView, recordEvaluation } from "../stage3/evaluation";
 import { adminProctoring, deleteProctoring } from "../proctoring/store";
 import { generateCode, listCodes, revokeCode } from "../access/codes";
@@ -120,6 +122,16 @@ export function adminRoutes() {
       ? "The final report is generated after Stage 3 is evaluated."
       : "The final report is generated after all four stages are complete.");
     res.json(state.report);
+  });
+  // ---- Personality Development Course
+  router.post("/course", allow("view"), async (_req, res) => {
+    res.json(await courseStudents());
+  });
+  router.post("/course/:studentId/status", allow("evaluate"), async (req, res) => {
+    const body = z.object({ status: z.enum(courseStatuses), note: z.string().max(300).optional() }).strict().safeParse(req.body ?? {});
+    if (!body.success) throw new ExamError(422, "Choose a valid course status.");
+    await setCourseStatus(await studentParam(String(req.params.studentId)), body.data.status, body.data.note, actorOf(res));
+    res.json(await courseStudents());
   });
   // ---- Results email: resend to the student's registered address.
   router.post("/candidates/:studentId/email-results", allow("evaluate"), async (req, res) => {

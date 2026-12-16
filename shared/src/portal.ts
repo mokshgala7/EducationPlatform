@@ -118,6 +118,23 @@ export interface AuditEntry {
   outcome: "success" | "failure";
   details: string | null;
 }
+/** Personality Development Course tracking (Overall personality below 7.00). */
+export const courseStatuses = ["not_started", "enrolled", "completed"] as const;
+export type CourseStatus = (typeof courseStatuses)[number];
+export interface CourseStudent {
+  studentId: string;
+  displayId: string;
+  fullName: string;
+  email: string | null;
+  overallPersonality: string | null;
+  focusAreas: string[];
+  reportedAt: number;
+  status: CourseStatus;
+  note?: string;
+  updatedAt?: number;
+  updatedBy?: string;
+  emailed: boolean;
+}
 /** Whether the student's results email went out. */
 export interface ResultEmailStatus {
   status: "not_ready" | "sending" | "sent" | "failed" | "no_email" | "not_configured";
