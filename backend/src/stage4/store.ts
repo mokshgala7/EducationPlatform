@@ -1,3 +1,4 @@
+import { loadStage4Edits } from "./edits";
 import mongoose, { type ClientSession } from "mongoose";
 import { Student } from "../student";
 import { written } from "../stage3/store";
@@ -28,6 +29,7 @@ export interface Stage4Attempt {
 }
 export const stage4Attempts = () => mongoose.connection.db!.collection<Stage4Attempt>("stage4Attempts");
 export async function initStage4() {
+  await loadStage4Edits();
   await stage4Attempts().createIndex({ submittedAt: 1, expiresAt: 1 });
   await stage4Attempts().createIndex({ studentId: 1 });
 }

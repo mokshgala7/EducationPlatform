@@ -8,8 +8,9 @@ import {
   type CaseQuestion,
   type WrittenResponse,
 } from "@bfsi/validation";
-import { BackToHome, InstitutionalHeader } from "../components";
+import { InstitutionalHeader } from "../components";
 import { Modal } from "./Exam";
+import { RichAnswer } from "./RichAnswer";
 import { SubmissionConfirmation } from "./Submitted";
 import { useWritten } from "./useWritten";
 import "./exam.css";
@@ -107,7 +108,7 @@ export default function Stage3() {
   if (exam.denied)
     return (
       <div className="exam">
-        <InstitutionalHeader home />
+        <InstitutionalHeader />
         <main className="exam-document">
           <h1>{title}</h1>
           <p>Submit Stage 2 to open Stage 3.</p>
@@ -120,7 +121,6 @@ export default function Stage3() {
   if (!v)
     return (
       <main className="exam exam-document">
-        <BackToHome />
         {feedback || "Checking Stage 3 access…"}
       </main>
     );
@@ -131,7 +131,7 @@ export default function Stage3() {
   if (!a)
     return (
       <div className="exam">
-        <InstitutionalHeader home />
+        <InstitutionalHeader />
         {feedback}
         <main className="exam-document">
           <h1>{title}</h1>
@@ -152,24 +152,6 @@ export default function Stage3() {
             <section>
               <h2>Marking scheme</h2>
               <p>3 case studies · 20 minutes · evaluated manually and reported out of 10</p>
-              <table>
-                <thead>
-                  <tr>
-                    <th>Question</th>
-                    <th>Difficulty</th>
-                    <th>Weight</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {[["Easy", "20%"], ["Medium", "33.33%"], ["Difficult", "46.67%"]].map(([level, weight], i) => (
-                    <tr key={level}>
-                      <td>{i + 1}</td>
-                      <td>{level}</td>
-                      <td>{weight}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
               <p>Each answer is judged on solution selection (30%), understanding of the concepts (20%), reasoning (20%), practical implementation (20%) and risk awareness (10%).</p>
             </section>
           </div>
@@ -267,7 +249,6 @@ export default function Stage3() {
               { value: "blank", label: "Clear all answers" },
             ]} />
             <RandomFillButton disabled={disabled} onFill={() => exam.autofill("random")} />
-            <BackToHome beforeLeave={exam.flush} disabled={exam.busy} />
             <button onClick={() => setDialog("directions")}>Directions</button>
           </div>
         </div>
@@ -311,7 +292,7 @@ export default function Stage3() {
               (item) => (all[item.id]?.words ?? 0) < minimumWords,
             ) && (
               <p className="exam-note">
-                One or more responses are below 100 words. You can still finish
+                One or more responses are below {minimumWords} words. You can still finish
                 the assessment.
               </p>
             )}
@@ -406,7 +387,7 @@ export default function Stage3() {
               <button
                 disabled={disabled}
                 aria-pressed={r.marked}
-                onClick={() => exam.edit(r.text, !r.marked, true)}
+                onClick={() => exam.edit(r.text, !r.marked, true, r.html)}
               >
                 <Bookmark size={16} fill={r.marked ? "currentColor" : "none"} />
                 Mark for Review
@@ -414,21 +395,14 @@ export default function Stage3() {
             </header>
             <h2>{q.title}</h2>
             <p>{q.question}</p>
-            <label className="typed">
-              Your written response
-              <textarea
-                disabled={disabled}
-                value={r.text}
-                onChange={(e) => exam.edit(e.target.value, r.marked)}
-                onBlur={() => void exam.flush()}
-                autoComplete="off"
-                spellCheck={false}
-                aria-describedby="written-count"
-              />
-            </label>
+            <div className="typed">
+              <span id="written-label">Your written response</span>
+              <RichAnswer response={r} disabled={disabled} label="Your written response" describedBy="written-count"
+                onChange={(text, html) => exam.edit(text, r.marked, false, html)} onBlur={() => void exam.flush()} />
+            </div>
             <p id="written-count" className="written-count">
               {r.words} words /{" "}
-              {r.words >= minimumWords ? "Minimum met" : "Minimum 100"}
+              {r.words >= minimumWords ? "Minimum met" : `Minimum ${minimumWords}`}
               {r.words > 0 && r.words < minimumWords
                 ? " · Below expected length"
                 : ""}

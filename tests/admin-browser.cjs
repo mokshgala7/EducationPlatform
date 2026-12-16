@@ -78,7 +78,7 @@ async function main() {
     await click("Change password");
     await page.getByRole("heading", { name: "Dashboard" }).waitFor();
     const navNames = await page.getByRole("navigation", { name: "Admin portal" }).locator("a, button").allInnerTexts();
-    assert.deepEqual(navNames, ["Dashboard", "Candidates", "Assessment Codes", "Stage 3 Evaluation", "Classification", "Retry Approvals",
+    assert.deepEqual(navNames, ["Dashboard", "Candidates", "Assessment Codes", "Assessment", "Stage 3 Evaluation", "Classification", "Retry Approvals",
       "Proctoring", "Activity Logs", "Reports & Analytics", "Administrator Management", "Settings", "Logout"]);
     const active = page.locator(".bs-nav a.active");
     assert.equal(await active.evaluate((el) => getComputedStyle(el).backgroundColor), "rgb(29, 107, 58)", "BeyondSure green");

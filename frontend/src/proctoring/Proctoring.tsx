@@ -65,9 +65,7 @@ function ActivityCounts({ proctor }: { proctor: Proctor }) {
   // Short visible labels keep the header compact; the full names are in the tooltip and for screen readers.
   const items: [string, string, number][] = [
     ["Tab switches", "Tab switches", t.tabSwitches],
-    ["Blur", "Window blur (another window or app focused)", t.windowBlurs],
     ["Full-screen exits", "Full-screen exits", t.fullscreenExits],
-    ["Camera", "Camera interruptions", t.cameraInterruptions],
   ];
   return (
     <dl className="proctoring-counts" aria-label="Activity logged in Stages 2, 3 and 4" title="Logged across Stages 2, 3 and 4">

@@ -22,6 +22,7 @@ import {
   InstitutionalHeader,
   entryPath,
   SelectField,
+  StageGuard,
 } from "./components";
 import Results from "./assessment/Results";
 
@@ -357,15 +358,16 @@ export default function App() {
     <BrowserRouter>
       <ScrollTop />
       <Routes>
-        <Route path="/" element={<Home />} />
-        <Route path={entryPath} element={<AssessmentStart />} />
+        <Route path="/" element={<StageGuard stage="landing"><Home /></StageGuard>} />
+        <Route path={entryPath} element={<StageGuard stage="landing"><AssessmentStart /></StageGuard>} />
         <Route path="/stage-1" element={
-          <><InstitutionalHeader /><Stage1 draft={stage1} setDraft={setStage1} /></>
+          <StageGuard stage={1}><InstitutionalHeader /><Stage1 draft={stage1} setDraft={setStage1} /></StageGuard>
         } />
-        <Route path="/results" element={<Results />} />
-        <Route path="/stage-2/*" element={<Exam />} /><Route path="/stage3" element={<Stage3 />} />
+        <Route path="/results" element={<StageGuard stage="done"><Results /></StageGuard>} />
+        <Route path="/stage-2/*" element={<StageGuard stage={2}><Exam /></StageGuard>} />
+        <Route path="/stage3" element={<StageGuard stage={3}><Stage3 /></StageGuard>} />
         <Route path="/stage-3" element={<Navigate to="/stage3" replace />} />
-        <Route path="/stage-4/*" element={<Stage4 />} />
+        <Route path="/stage-4/*" element={<StageGuard stage={4}><Stage4 /></StageGuard>} />
         <Route path="/beyond-sure-admin-portal/*" element={<Portal />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

@@ -1,3 +1,4 @@
+import { sanitizeAnswerHtml } from "@bfsi/validation";
 import mongoose from "mongoose";
 import { z } from "zod";
 import {
@@ -189,6 +190,7 @@ export async function evaluationView(attemptId: string): Promise<EvaluationAttem
       return {
         id, title: q.title, difficulty: q.difficulty, marks: q.marks, question: q.question, concepts: q.concepts,
         response, words: countWords(response),
+        ...(a.responses[id]?.html ? { responseHtml: sanitizeAnswerHtml(a.responses[id]!.html!) } : {}),
         reference: { expected: q.expected, model: q.model, elements: q.elements, explanation: q.explanation },
         approaches: c.approaches.map(ap => ({
           index: ap.index, approach: ap.approach, tier: ap.tier,

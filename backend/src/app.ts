@@ -4,6 +4,7 @@ import {stage3Routes} from "./stage3/routes";
 import { diagramRoute, examRoutes } from "./assessment/routes";
 import { adminAuthRoutes, adminRoutes } from "./admin/routes";
 import { studentRetryRoutes, initRetries } from "./retries";
+import { progressRoutes } from "./progress";
 import { initAdminAuth } from "./admin/auth";
 import { initAudit } from "./admin/audit";
 import { proctoringRoutes } from "./proctoring/routes";
@@ -50,6 +51,7 @@ export function createApp(
   app.get("/api/v1/stage2/visual/:attemptId/:alias{/:option}", rateLimit({ windowMs: 60_000, limit: 600 }), diagramRoute);
   app.use("/api/v1/stage2/exam", examRoutes(directStageAccess));
   app.use("/api/v1/results", resultRoutes(directStageAccess));
+  app.use("/api/v1/progress", progressRoutes(directStageAccess));
   app.get("/api/v1/stage1/requirements", (_req, res) => {
     res.set("Cache-Control", "no-store").json({ requirements: [], conversions });
   });

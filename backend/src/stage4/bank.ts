@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import { z } from "zod";
 import { stage4Sections, type Stage4Question } from "@bfsi/validation";
 import { ExamError } from "../assessment/store";
+import { applyStage4Edits } from "./edits";
 
 export const traitCodes = { H: "Honesty–Humility", E: "Emotionality", X: "Extraversion",
   A: "Agreeableness", C: "Conscientiousness", O: "Openness to Experience" } as const;
@@ -171,10 +172,15 @@ function shuffle<T>(items: readonly T[]): T[] {
   }
   return result;
 }
+/** The bank in its original order with administrator edits applied (used by the admin question editor). */
+export function stage4BankForEditing(internal = stage4BankAvailable()): Stage4Bank {
+  const bank = internal ? parseStage4Bank(JSON.parse(readFileSync(stage4BankPath(), "utf8"))) : demoBank();
+  return { ...bank, sections: bank.sections.map(section => section.map(applyStage4Edits)) };
+}
 /** Loads the active bank. Section A keeps its fixed order; B–D items are shuffled and SJT options are shuffled. */
 export function stage4Bank(internal = stage4BankAvailable()): Stage4Bank {
   try {
-    const bank = internal ? parseStage4Bank(JSON.parse(readFileSync(stage4BankPath(), "utf8"))) : demoBank();
+    const bank = stage4BankForEditing(internal);
     return {
       ...bank,
       sections: stage4Sections.map((_, i) =>

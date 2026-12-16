@@ -13,7 +13,7 @@ const text = z.string().min(1);
 const schema = z.object({
   bankVersion: z.literal(bankVersion),
   durationSeconds: z.literal(STAGE_3_DURATION_SECONDS),
-  minimumWords: z.literal(minimumWords),
+  minimumWords: z.number().int().positive(), // the live minimum is the shared constant
   maximumMarks: z.literal(1500),
   rubric: z
     .array(
@@ -87,11 +87,8 @@ export async function seedStage3() {
       })),
     };
     const _id = bankVersion + ":" + q.id;
+    // Inserted once; afterwards administrators may edit the stored questions from the admin portal.
     await cases().updateOne({ _id }, { $setOnInsert: value }, { upsert: true });
-    const existing = await cases().findOne({ _id });
-    for (const k of Object.keys(value) as (keyof typeof value)[])
-      if (JSON.stringify(existing?.[k]) !== JSON.stringify(value[k]))
-        throw Error("Stage 3 bank version already has different content");
   }
 }
 export function visibleCase(q: BankQuestion, show: boolean): CaseQuestion {

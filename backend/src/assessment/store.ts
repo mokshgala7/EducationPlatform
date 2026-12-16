@@ -90,14 +90,10 @@ export async function seed() {
       },
     })),
   );
+  // Inserted once; afterwards administrators may edit wording and answer keys from the admin portal,
+  // so the stored questions are the source of truth. Their structure is still checked.
   const stored = await questions().find({ version: bankVersion }).toArray();
   validateBank(stored);
-  for (const q of bank) {
-    const saved = stored.find((s) => s.id === q.id)!;
-    for (const key of Object.keys(q) as (keyof Question)[])
-      if (JSON.stringify(saved[key]) !== JSON.stringify(q[key]))
-        throw Error("Existing bank content differs. Increment bank version.");
-  }
   const numbers = new Set<string>();
   let i = 0;
   while (numbers.size < 100) {

@@ -1,3 +1,4 @@
+import { sanitizeAnswerHtml } from "@bfsi/validation";
 import { pick, randomFillEnabled } from "../testing";
 const randomSentences = [
   "I would first identify the customer's objective and the facts that are supported by records.",
@@ -49,6 +50,7 @@ const action = z.discriminatedUnion("action", [
       id: z.string().regex(/^c[1-3]$/),
       revision: z.number().int().nonnegative(),
       text: z.string(),
+      html: z.string().max(200_000).optional(),
       marked: z.boolean(),
       saveId: z.string().uuid().optional(),
     })
@@ -232,6 +234,7 @@ export function stage3Routes(directStageAccess = false) {
         : {
             ["responses." + c.id]: {
               text: c.text,
+              ...(c.html !== undefined ? { html: sanitizeAnswerHtml(c.html) } : {}),
               marked: c.marked,
               words: countWords(c.text),
               ...(c.saveId ? { saveId: c.saveId } : {}),

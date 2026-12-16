@@ -273,3 +273,18 @@
   .bs-dl > div { grid-template-columns: 1fr; gap: 2px; }
 }
 .bs-card h1 { font-size: 20px; margin-bottom: 14px; }
+
+/* Assessment question editor */
+.bs-questions { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.bs-question-row { display: grid; grid-template-columns: 56px minmax(0, 1fr) auto; gap: 14px; align-items: start; padding: 12px 14px; border: 1px solid var(--bs-border); border-radius: 6px; background: #fff; }
+.bs-question-row p { margin: 0 0 4px; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.bs-question-row small { color: #666; font-size: 14px; }
+.bs-question-form { display: grid; gap: 14px; padding: 18px 20px; border: 1px solid var(--bs-green); border-radius: 8px; background: var(--bs-surface); }
+.bs-question-form h2 { font-size: 18px; margin: 0; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.bs-field { display: grid; gap: 6px; font-weight: 700; font-size: 15px; border: 0; padding: 0; margin: 0; min-width: 0; }
+.bs-field legend { padding: 0; margin-bottom: 6px; }
+.bs-field textarea, .bs-field input, .bs-field select { font: inherit; font-weight: 400; font-size: 16px; padding: 8px 10px; border: 1px solid #bdbdbd; border-radius: 5px; background: #fff; width: 100%; box-sizing: border-box; }
+.bs-field textarea { resize: vertical; line-height: 1.45; }
+.bs-option-edit { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 8px; align-items: center; font-weight: 400; margin-bottom: 6px; }
+.bs-form-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+@media (max-width: 640px) { .bs-question-row { grid-template-columns: minmax(0, 1fr); } }

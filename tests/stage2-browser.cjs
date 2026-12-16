@@ -88,13 +88,10 @@ async function main() {
     assert.equal(await page.getByText(/Stage 1/).count(), 0);
     assert.equal(await page.getByText(/discount|₹/i).count(), 0);
     assert.equal(await page.getByRole("heading", { name: "BFSI Assessment Portal" }).count(), 0);
-    for (const [path, gate] of [
-      ["/stage-2", "Complete registration before starting Stage 2"],
-      ["/stage3", "Submit Stage 2 to open Stage 3"],
-      ["/stage-4", "Submit Stage 3 to open Stage 4"],
-    ]) {
+    // Before registering, every later stage sends the student back to the entry page.
+    for (const path of ["/stage-2", "/stage3", "/stage-4", "/results"]) {
       await page.goto(url + path);
-      await page.getByText(gate, { exact: false }).waitFor();
+      await page.waitForURL(url + "/assessment-start-educational-assesment");
     }
     await page.goto(url + "/stage-1");
     await page.getByRole("heading", { name: "Student Registration" }).waitFor();
@@ -119,12 +116,12 @@ async function main() {
     const click = (text) =>
       page.getByRole("button", { name: text, exact: true }).click();
     const stagePaths = { 1: "/stage-1", 2: "/stage-2", 3: "/stage3", 4: "/stage-4" };
-    // "Back to Home" leads to the assessment entry page; Stage 1 reopens from there without a reload.
+    // There is no "Back to Home" during the stages; a student who opens another page is sent back to their stage.
     async function returnToStage(number) {
-      await click("Back to Home");
-      await page.getByRole("heading", { name: "Educational Assessment" }).waitFor();
-      if (number === 1) await page.getByRole("link", { name: "Start Stage 1" }).click();
-      else await page.goto(url + stagePaths[number]);
+      assert.equal(await page.getByRole("button", { name: "Back to Home" }).count(), 0, "no way back to the home page");
+      await page.goto(url + "/assessment-start-educational-assesment");
+      if (number !== 1) await page.waitForURL(url + stagePaths[number]);
+      else await page.getByRole("link", { name: "Start Stage 1" }).click();
     }
     // There are no age limits; only an impossible future date is refused before anything is sent.
     await page.getByLabel("Date of Birth").fill("2999-01-01");
@@ -141,12 +138,12 @@ async function main() {
     const registered = await Student.findOne({}).lean();
     assert.equal(registered.registration.degreeOther, "PGDM");
     assert.equal(String(registered.registration.age), expectedAge);
-    // Client-side navigation keeps the entered details (a full reload starts a new form).
-    await returnToStage(1);
-    assert.equal(await page.getByLabel("Full Name").inputValue(), "Fictional Graduate");
+    // Once registered, Stage 1, the entry page and the homepage all send the student on to Stage 2.
+    for (const path of ["/stage-1", "/assessment-start-educational-assesment", "/"]) {
+      await page.goto(url + path);
+      await page.waitForURL(url + "/stage-2");
+    }
     assert.equal(await page.getByRole("link", { name: /Developer review/ }).count(), 0, "no developer review link");
-    await click("Register and continue");
-    await page.waitForURL(url + "/stage-2");
     await page.getByRole("heading", { name: "Question blueprint" }).waitFor();
     assert.equal(await page.getByText(/1,500|1500/).count(), 0); // Revision 3: no Stage 2 total out of 1,500
     // Access code: the set picker is gone; an administrator's code fixes the set.
@@ -244,7 +241,8 @@ async function main() {
     assert.equal(await opt.nth(1).getAttribute("aria-pressed"), "true");
     assert.equal(await current(), vindex);
     assert.equal((await store.attempts().findOne({ _id: doc._id })).expiresAt, doc.expiresAt);
-    await click("Toggle answer elimination");
+    // Answer elimination is on by default.
+    assert.equal(await page.getByRole("button", { name: "Toggle answer elimination" }).getAttribute("aria-pressed"), "true");
     await patch(() => click("Eliminate B"));
     assert.ok(await opt.nth(1).isDisabled());
     await patch(() => click("Restore B"));
@@ -426,22 +424,25 @@ async function main() {
       const answer = "  Preserve cash and compare costs.\n";
       const beforeSwitch = await stage3.written().findOne({});
       await textarea.fill(answer);
+      // Formatting buttons sit above the answer box.
+      for (const name of ["Bold", "Italic", "Underline", "Bulleted list"])
+        await page.getByRole("toolbar", { name: "Formatting" }).getByRole("button", { name }).waitFor();
       await returnToStage(3);
       await textarea.waitFor();
-      assert.equal(await textarea.inputValue(), answer);
+      assert.equal((await textarea.innerText()).trim(), answer.trim());
       assert.equal((await stage3.written().findOne({ _id: beforeSwitch._id })).expiresAt, beforeSwitch.expiresAt);
-      await page.getByText(/5 words \/ Minimum 100/).waitFor();
+      await page.getByText(/5 words \/ Minimum 75/).waitFor();
       await click("Mark for Review");
       await page.reload();
       await textarea.waitFor();
       await page.waitForFunction(
-        (value) => document.querySelector("textarea")?.value === value,
-        answer,
+        (value) => document.querySelector(".rich-input")?.innerText.trim() === value,
+        answer.trim(),
       );
       await page
         .getByRole("button", { name: "Mark for Review", pressed: true })
         .waitFor();
-      assert.equal(await textarea.inputValue(), answer);
+      assert.equal((await textarea.innerText()).trim(), answer.trim());
       assert.equal(
         await page
           .getByRole("button", { name: "Mark for Review" })
@@ -473,7 +474,7 @@ async function main() {
       assert.equal(await page.getByRole("heading", { name: "Evaluation Pending" }).count(), 0);
       assert.equal(await page.getByRole("button", { name: /Developer review/ }).count(), 0, "no developer review");
       const submitted = await stage3.written().findOne({ _id: saved._id });
-      assert.equal(submitted.responses.B1.text, answer);
+      assert.equal(submitted.responses.B1.text.trim(), answer.trim());
       assert.ok(submitted.submittedAt < submitted.expiresAt);
       console.log(
         "PASS: Stage 3 case material, writing, reload, review, early submission and pending evaluation.",
@@ -565,15 +566,15 @@ async function main() {
           assert.equal(field in publicView.attempt, false);
         await page.getByRole("heading", { name: "We will get back to you" }).waitFor();
         assert.equal(await page.getByRole("heading", { name: "Personality profile" }).count(), 0);
-        const [session] = await Promise.all([
-          page.waitForResponse(r => r.url().endsWith("/stage4/session")),
-          page.reload(),
-        ]);
-        assert.deepEqual((await session.json()).attempt, publicView.attempt);
         assert.equal(await page.getByRole("link", { name: /Developer review/ }).count(), 0, "no developer review");
         assert.equal(await page.getByRole("heading", { name: "Overall situational judgement score" }).count(), 0);
         await page.getByRole("button", { name: /Request another attempt/ }).waitFor();
-        await page.getByRole("heading", { name: "We will get back to you" }).waitFor();
+        // With every stage finished, reopening Stage 4 (or any earlier stage) leads to the results page.
+        await page.reload();
+        await page.waitForURL(url + "/results");
+        await page.getByRole("heading", { name: "Your Competency Profile" }).waitFor();
+        await page.goto(url + "/stage-2");
+        await page.waitForURL(url + "/results");
         console.log("PASS: Stage 4 consent, answer-key isolation, refresh, section expiry, timed progression, incomplete profile and no student-facing scores.");
       }
     }

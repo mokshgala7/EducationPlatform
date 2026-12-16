@@ -9,7 +9,7 @@ import {
   type ExamView,
   type SetId,
 } from "@bfsi/validation";
-import { BackToHome, InstitutionalHeader } from "../components";
+import { InstitutionalHeader } from "../components";
 import { useExam } from "./useExam";
 import { SubmissionConfirmation } from "./Submitted";
 import { Diagram, diagramSrc, hasOptionDiagrams } from "./Report";
@@ -85,7 +85,7 @@ function MemoryDisplay({ type, value }: { type: string; value?: string }) {
 function Rules() {
   return (
     <ul className="rules">
-      <li>Choose one set of 50 questions. Easy, medium and difficult questions carry different weights in your competency scores.</li>
+      <li>You will answer 50 questions.</li>
       <li>
         The server randomises your questions. You have 35 minutes, including two
         three-second memory displays. The timer cannot be paused or restarted.
@@ -125,7 +125,7 @@ function Intro({
   const [codeError, setCodeError] = useState("");
   return (
     <>
-      <InstitutionalHeader home />
+      <InstitutionalHeader />
       <main className="exam-document">
         <p className="eyebrow">Stage 2 · Assessment instructions</p>
         <h1>Aptitude and Behavioural Assessment</h1>
@@ -219,7 +219,7 @@ export default function Exam() {
   const [hidden, setHidden] = useState(
       () => sessionStorage.getItem("exam-hide-time") === "yes",
     ),
-    [elimination, setElimination] = useState(false);
+    [elimination, setElimination] = useState(true);
   const [split, setSplit] = useState(
     () => Number(sessionStorage.getItem("exam-split")) || 50,
   );
@@ -252,7 +252,7 @@ export default function Exam() {
   const proctor = useProctoring({ stage: 2, attemptId: a?.id, active: view?.stage === "exam", deadline });
   if (exam.denied) return (
     <div className="exam">
-      <InstitutionalHeader home />
+      <InstitutionalHeader />
       <main className="exam-document">
         <h1>Stage 2: Aptitude Assessment</h1>
         <p>Complete registration before starting Stage 2.</p>
@@ -268,7 +268,6 @@ export default function Exam() {
   if (!view)
     return (
       <main className="exam exam-document">
-        <BackToHome />
         {feedback || "Checking assessment access…"}
       </main>
     );
@@ -360,7 +359,6 @@ export default function Exam() {
               { value: "sample", label: "Fill sample pattern" }, { value: "blank", label: "Clear all answers" },
             ]} />
             <RandomFillButton disabled={disabled} onFill={() => exam.autofill("random")} />
-            <BackToHome beforeLeave={exam.flush} disabled={busy} />
             <button onClick={() => setModal("directions")}>Directions</button>
           </div>
         </div>

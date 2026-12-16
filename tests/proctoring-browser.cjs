@@ -133,7 +133,8 @@ async function main() {
     assert.ok(box.height <= 64 && box.width <= 330, "the preview stays small: " + JSON.stringify(box));
     // Running totals for Stages 2–4 are on screen from the start.
     const tally = monitor.getByRole("definition");
-    assert.deepEqual(await tally.allInnerTexts(), ["0", "0", "0", "0"]);
+    // Only tab switches and full-screen exits are shown (window blur and camera counts are not).
+    assert.deepEqual(await tally.allInnerTexts(), ["0", "0"]);
     assert.ok(box.y >= header.y && box.y + box.height <= header.y + header.height, "the preview sits inside the stage header");
     assert.ok(header.height <= 100, "the header keeps its height: " + header.height);
     await shot(page, "proctoring-exam.png");
@@ -166,7 +167,7 @@ async function main() {
     await until(async () => (await counts()).tabSwitches === 1 && (await counts()).awayMs >= 1000, "away event stored with duration");
     await click("Return to the assessment");
     await warning.waitFor({ state: "hidden" });
-    await until(async () => (await tally.allInnerTexts()).join() === "1,0,1,0" || (await tally.allInnerTexts()).join() === "1,0,0,0",
+    await until(async () => (await tally.allInnerTexts()).join() === "1,1" || (await tally.allInnerTexts()).join() === "1,0",
       "on-screen count shows the tab switch");
 
     // ---- full-screen exit: counted, warned, and the student can return to full screen
@@ -174,11 +175,11 @@ async function main() {
       await monitor.getByRole("button", { name: "Enter full screen" }).click();
       await until(() => page.evaluate(() => !!document.fullscreenElement), "re-entered full screen");
     }
-    const exitsBefore = Number((await tally.allInnerTexts())[2]);
+    const exitsBefore = Number((await tally.allInnerTexts())[1]);
     await page.evaluate(() => document.exitFullscreen());
     const fsWarning = page.getByRole("dialog", { name: "You left the assessment" });
     await fsWarning.getByRole("heading", { name: "You left full screen" }).waitFor();
-    await until(async () => Number((await tally.allInnerTexts())[2]) === exitsBefore + 1, "full-screen exit shown on screen");
+    await until(async () => Number((await tally.allInnerTexts())[1]) === exitsBefore + 1, "full-screen exit shown on screen");
     await fsWarning.getByRole("button", { name: "Return to full screen" }).click();
     await until(() => page.evaluate(() => !!document.fullscreenElement), "back in full screen");
     await until(async () => (await proctoring.proctoringEvents().findOne({ studentId: student.studentId, kind: "fullscreen", endedAt: { $exists: true } }))?.durationMs >= 0, "full-screen exit stored with duration");
@@ -196,7 +197,6 @@ async function main() {
     await warning.getByText(/time away number 2 in Stage 2/).waitFor();
     await click("Return to the assessment");
     await until(async () => (await proctoring.proctoringEvents().findOne({ studentId: student.studentId, kind: "away", cause: "window_blur" }))?.durationMs >= 400, "window focus loss logged");
-    await until(async () => (await tally.allInnerTexts())[1] === "1", "window blur shown on screen");
 
     // ---- camera disconnection and reconnection
     await page.evaluate(() => window.__streams.forEach((s) => s.getVideoTracks().forEach((t) => t.stop())));
@@ -204,7 +204,6 @@ async function main() {
     await monitor.getByText("Camera off", { exact: true }).waitFor();
     await monitor.getByRole("button", { name: "Reconnect camera" }).waitFor();
     await until(async () => (await counts()).cameraInterruptions === 1, "camera interruption logged");
-    await until(async () => (await tally.allInnerTexts())[3] === "1", "camera interruption shown on screen");
     await monitor.getByRole("button", { name: "Reconnect camera" }).click();
     await monitor.getByText("Camera on", { exact: true }).waitFor();
     await until(async () => (await proctoring.proctoringEvents().findOne({ studentId: student.studentId, kind: "camera" }))?.durationMs > 0, "camera-off duration recorded");
@@ -253,12 +252,12 @@ async function main() {
     await details.waitFor();
     const stageRow = details.getByRole("row", { name: /^Stage 2/ });
     await stageRow.waitFor();
-    // Tab switches 1, window blur 1, full-screen exits 1 in Stage 2.
-    assert.deepEqual((await stageRow.getByRole("cell").allInnerTexts()).slice(1, 4), ["1", "1", "1"]);
-    await details.getByRole("row", { name: /^Total 1 1 1/ }).waitFor();
+    // Tab switches 1 and full-screen exits 1 in Stage 2 (window blur and camera columns are not shown).
+    assert.deepEqual((await stageRow.getByRole("cell").allInnerTexts()).slice(1, 3), ["1", "1"]);
+    await details.getByRole("row", { name: /^Total 1 1/ }).waitFor();
     await details.getByRole("cell", { name: "Left full screen" }).waitFor();
     await details.getByRole("cell", { name: "Left the assessment window" }).first().waitFor();
-    await details.getByRole("cell", { name: "Camera interruption" }).waitFor();
+    assert.equal(await details.getByRole("cell", { name: "Camera interruption" }).count(), 0, "camera interruptions are not listed");
     await details.getByRole("cell", { name: "Page reloaded or reconnected" }).waitFor();
     await details.getByRole("cell", { name: "Camera notice accepted" }).waitFor();
     await details.getByRole("cell", { name: "tab switched or browser minimised" }).waitFor();

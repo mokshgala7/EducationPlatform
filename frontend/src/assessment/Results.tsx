@@ -97,7 +97,7 @@ export default function Results() {
   const parameters = data?.parameters ?? [];
   return (
     <div className="exam">
-      <InstitutionalHeader home />
+      <InstitutionalHeader />
       <main className="exam-document results-page">
         <h1>Your Competency Profile</h1>
         {error && <p role="alert">{error}</p>}

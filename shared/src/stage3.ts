@@ -2,12 +2,36 @@ import type { ScoreValue } from "./competency";
 import type { SetId } from "./assessment";
 export const STAGE_2_DURATION_SECONDS = 35 * 60;
 export const STAGE_3_DURATION_SECONDS = 20 * 60;
-export const minimumWords = 100;
+export const minimumWords = 75;
 export function countWords(text: string) {
   return text
     .trim()
     .split(/\s+/u)
     .filter((word) => /[\p{L}\p{N}]/u.test(word)).length;
+}
+const formattingTags = new Set(["b", "strong", "i", "em", "u", "ul", "ol", "li", "br", "p", "div"]);
+/**
+ * Keeps only basic formatting in a Stage 3 answer (bold, italic, underline, lists, paragraphs and line breaks).
+ * Every tag is rebuilt without attributes and all other markup is shown as plain text, so the result is safe to
+ * display. Used by the browser before saving and again by the server before storing.
+ */
+export function sanitizeAnswerHtml(input: string) {
+  let out = "";
+  for (const m of input.matchAll(/<!--[\s\S]*?-->|<(\/?)([a-zA-Z][a-zA-Z0-9]*)\b[^>]*>|[^<]+|</g)) {
+    if (m[0].startsWith("<!--")) continue;
+    if (m[2]) {
+      const tag = m[2].toLowerCase();
+      if (formattingTags.has(tag)) out += tag === "br" ? "<br>" : `<${m[1]}${tag}>`;
+      continue;
+    }
+    out += m[0] === "<" ? "&lt;"
+      : m[0].replace(/&(?!(?:amp|lt|gt|quot|#39|#x27|nbsp);)/g, "&amp;").replace(/>/g, "&gt;");
+  }
+  return out;
+}
+/** Plain text shown as formatted text (for answers saved before formatting existed). */
+export function textToAnswerHtml(text: string) {
+  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\n/g, "<br>");
 }
 export interface ReferenceAnswer {
   expected: string;
@@ -27,6 +51,8 @@ export interface CaseQuestion {
 export interface WrittenResponse {
   saveId?: string;
   text: string;
+  /** The same answer with formatting (filtered by sanitizeAnswerHtml). Absent for answers without formatting. */
+  html?: string;
   marked: boolean;
   words: number;
 }

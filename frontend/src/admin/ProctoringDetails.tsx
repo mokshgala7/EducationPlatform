@@ -68,33 +68,32 @@ export function ProctoringDetails({ adminKey, studentId }: { adminKey: string; s
             Activity logs are kept for {data.retention.logDays} days.
           </p>
           <table className="admin-table">
-            <thead><tr><th>Stage</th><th>Tab switches</th><th>Window blur</th><th>Full-screen exits</th><th>Time outside window</th><th>Camera interruptions</th><th>Camera off</th><th>Camera notice</th></tr></thead>
+            <thead><tr><th>Stage</th><th>Tab switches</th><th>Full-screen exits</th><th>Time outside window</th><th>Camera notice</th></tr></thead>
             <tbody>
               {data.stages.map(s => (
                 <tr key={s.stage}>
                   <td>Stage {s.stage}</td>
                   <td>{s.counts.tabSwitches}</td>
-                  <td>{s.counts.windowBlurs}</td>
                   <td>{s.counts.fullscreenExits}</td>
                   <td>{minutes(s.counts.awayMs)}</td>
-                  <td>{s.counts.cameraInterruptions}</td>
-                  <td>{minutes(s.cameraOffMs)}</td>
                   <td>{s.consentAt ? `Accepted ${time(s.consentAt)}` : "Not accepted"}</td>
                 </tr>
               ))}
             </tbody>
             <tfoot>
               <tr>
-                <th>Total</th><td>{data.totals.tabSwitches}</td><td>{data.totals.windowBlurs}</td><td>{data.totals.fullscreenExits}</td><td>{minutes(data.totals.awayMs)}</td>
-                <td>{data.totals.cameraInterruptions}</td><td>{minutes(data.totals.cameraOffMs)}</td><td />
+                <th>Total</th><td>{data.totals.tabSwitches}</td><td>{data.totals.fullscreenExits}</td><td>{minutes(data.totals.awayMs)}</td><td />
               </tr>
             </tfoot>
           </table>
           <h3>Activity history</h3>
-          {data.activity.length === 0 ? <p>No proctoring activity recorded.</p> : (
+          {data.activity.filter(a => a.kind !== "camera" && a.cause !== "window_blur").length === 0 ? <p>No proctoring activity recorded.</p> : (
             <table className="admin-table">
               <thead><tr><th>Time</th><th>Stage</th><th>Event</th><th>Duration</th><th>Detail</th></tr></thead>
-              <tbody>{data.activity.map((a, i) => (
+              <tbody>{data.activity
+                // Window blur and camera interruptions are not shown (not used for review).
+                .filter(a => a.kind !== "camera" && a.cause !== "window_blur")
+                .map((a, i) => (
                 <tr key={i}>
                   <td>{time(a.at)}</td><td>{a.stage}</td><td>{kinds[a.kind]}</td>
                   <td>{a.open ? "Not ended" : a.durationMs === null ? "—" : minutes(a.durationMs)}</td>

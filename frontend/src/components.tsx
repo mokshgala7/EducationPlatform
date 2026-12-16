@@ -1,5 +1,6 @@
-import { useState, type ReactNode } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useNavigate } from "react-router-dom";
+import { apiUrl, assessmentKey } from "./api";
 import {
   ArrowLeft,
   BookOpen,
@@ -46,7 +47,7 @@ export function InstitutionalHeader({ home }: { home?: boolean | HomeAction } = 
       <div className="mast-inner">
         <img src="/assets/college-logo.png" alt="College crest" />
         <div>
-          <h1><Link to={entryPath}>Kunal Sir's Educational Platform</Link></h1>
+          <h1>Kunal Sir's Educational Platform</h1>
           <p>{college}</p>
         </div>
         {home && <BackToHome {...(home === true ? {} : home)} />}
@@ -175,7 +176,7 @@ export function Breadcrumb({ stage = 1 }) {
   return (
     <div className="crumb">
       <ClipboardList size={15} />
-      <Link to={entryPath}>Assessment portal</Link>
+      <span>Assessment portal</span>
       <b>/</b>Stage {stage}
     </div>
   );
@@ -215,4 +216,44 @@ export function SelectField({ id, label, value, change, error, options }: {
       )}
     </div>
   );
+}
+
+/** Where each student stage lives. */
+const stagePaths = { 2: "/stage-2", 3: "/stage3", 4: "/stage-4", done: "/results" } as const;
+type Allowed = 1 | 2 | 3 | 4 | "done" | "any";
+
+/**
+ * Keeps a student on the stage they are up to: no opening a later stage before finishing the earlier ones, and no
+ * going back to the home page, Stage 1 or an earlier stage once the assessment has started (the browser's Back
+ * button lands here and is sent straight back). The server enforces the same order; this only redirects.
+ * `stage` is the page's own stage; "landing" pages (home and entry) only redirect students who have started.
+ */
+export function StageGuard({ stage, children }: { stage: 1 | 2 | 3 | 4 | "done" | "landing"; children: ReactNode }) {
+  const navigate = useNavigate();
+  // Checked once when the page opens. Moving within a stage (e.g. to its review page) or submitting it must not
+  // re-run the check, or a just-submitted stage would jump straight to the next one.
+  const go = useRef(navigate);
+  go.current = navigate;
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    let live = true;
+    const navigate = go.current;
+    void (async () => {
+      const key = await assessmentKey().catch(() => null);
+      const response = await fetch(apiUrl("/progress"), {
+        headers: key ? { "Idempotency-Key": key } : {}, signal: AbortSignal.timeout(15_000),
+      });
+      const allowed: Allowed = response.ok ? (await response.json()).stage : "any";
+      if (!live) return;
+      if (allowed === "any" || allowed === stage) return setReady(true);
+      if (stage === "landing") {
+        // Home and the entry page stay open to anyone who has not started (or has finished).
+        if (allowed === 1 || allowed === "done") return setReady(true);
+        return navigate(stagePaths[allowed], { replace: true });
+      }
+      navigate(allowed === 1 ? entryPath : stagePaths[allowed], { replace: true });
+    })().catch(() => { if (live) setReady(true); }); // the server still enforces the order if this check fails
+    return () => { live = false; };
+  }, [stage]);
+  return ready ? <>{children}</> : <p className="loading" role="status">Loading…</p>;
 }

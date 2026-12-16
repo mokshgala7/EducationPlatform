@@ -13,7 +13,7 @@ services:
       - key: STAGE4_REVIEW_KEYS
         sync: false
       - key: PROTOTYPE_DIRECT_STAGE_ACCESS
-        value: "true"
+        value: "false"
       - key: ELIGIBILITY_MODE
         value: academic
       # Testing aids (answers, autofill) stay off unless TESTING_MODE=true is set in the Render dashboard.

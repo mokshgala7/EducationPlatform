@@ -12,11 +12,11 @@ export const adminRoleLabels: Record<AdminRole, string> = {
   evaluator: "Evaluator",
 };
 export type AdminPermission =
-  | "view" | "codes" | "evaluate" | "retries" | "proctoring" | "export" | "testing" | "delete" | "manage_admins";
+  | "view" | "codes" | "evaluate" | "retries" | "proctoring" | "export" | "testing" | "delete" | "manage_admins" | "questions";
 /** What each role may do. Permanent deletion and administrator management are reserved for Super Admins. */
 export const adminPermissions: Record<AdminRole, readonly AdminPermission[]> = {
-  super_admin: ["view", "codes", "evaluate", "retries", "proctoring", "export", "testing", "delete", "manage_admins"],
-  admin: ["view", "codes", "evaluate", "retries", "proctoring", "export", "testing"],
+  super_admin: ["view", "codes", "evaluate", "retries", "proctoring", "export", "testing", "delete", "manage_admins", "questions"],
+  admin: ["view", "codes", "evaluate", "retries", "proctoring", "export", "testing", "questions"],
   evaluator: ["view", "evaluate"],
 };
 export interface AdminSessionView {
@@ -139,4 +139,26 @@ export interface StudentRetryView {
   status: "pending" | "approved" | "rejected" | "used";
   requestedAt: number;
   decidedAt?: number;
+}
+
+/** A question as the admin Assessment editor shows it. Only wording and answer keys are editable, never structure. */
+export interface EditableQuestion {
+  stage: 2 | 3 | 4;
+  id: string;
+  /** "Set A", "Part C — Situational Judgement", … */
+  group: string;
+  /** Short description for the list, e.g. category and difficulty. */
+  label: string;
+  fields: { key: string; label: string; value: string; multiline: boolean }[];
+  options: { id: string; text: string }[];
+  /** The answer key: an option id (choices given) or a typed value. Null when the question has no key. */
+  correct: { value: string; choices: string[] | null } | null;
+  edited: { at: number; by: string } | null;
+}
+export interface QuestionEdit {
+  stage: 2 | 3 | 4;
+  id: string;
+  fields: Record<string, string>;
+  options?: Record<string, string>;
+  correct?: string;
 }

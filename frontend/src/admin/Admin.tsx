@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import {
-  evaluationLevels, statusLabels,
+  evaluationLevels, sanitizeAnswerHtml, statusLabels,
   type EvaluationAttemptView, type EvaluationQueueItem, type FinalReport,
   type LevelEvaluationLine, type ParameterResult,
 } from "@bfsi/validation";
@@ -219,7 +219,10 @@ export function Evaluate({ adminKey, attemptId, back }: { adminKey: string; atte
           <div className="evaluation-columns">
             <div>
               <h3>Student answer · {c.words} words</h3>
-              <div className="student-answer">{c.response || "Not answered"}</div>
+              {c.responseHtml
+                // Already filtered on the server to basic formatting tags without attributes; filtered again here.
+                ? <div className="student-answer" dangerouslySetInnerHTML={{ __html: sanitizeAnswerHtml(c.responseHtml) }} />
+                : <div className="student-answer">{c.response || "Not answered"}</div>}
             </div>
             <div>
               <h3>Expected answer</h3>

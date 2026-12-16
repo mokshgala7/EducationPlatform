@@ -879,3 +879,98 @@
 .unanswered-warning {
   font-weight: 600;
 }
+
+/* Stage submitted confirmation */
+.exam-document.submitted-page {
+  padding-block: clamp(32px, 7vh, 72px);
+}
+.submitted-card {
+  width: 100%;
+  max-width: 560px;
+  margin: 0 auto;
+  box-sizing: border-box;
+  text-align: center;
+  background: #fafafa;
+  border: 1px solid #dcdcdc;
+  border-radius: 8px;
+  padding: 36px clamp(20px, 5vw, 40px);
+}
+.submitted-icon { color: #1a7f37; display: block; margin: 0 auto; }
+.exam .submitted-card h1 {
+  font-size: clamp(1.6rem, 3.2vw, 2.1rem);
+  line-height: 1.2;
+  margin: 12px 0 10px;
+}
+.submitted-card p {
+  margin: 0 0 26px;
+  color: #444;
+  line-height: 1.5;
+}
+.exam .submitted-card .dark-btn {
+  min-height: 46px;
+  padding: .55rem 1.6rem;
+  text-decoration: none;
+}
+.submitted-help {
+  max-width: 560px;
+  margin: 18px auto 0;
+  text-align: center;
+}
+.submitted-help .retry-request > .back-to-home {
+  border: 0;
+  background: none;
+  color: #555;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  padding: 6px;
+  font-size: .95rem;
+  white-space: normal;
+  height: auto;
+}
+.submitted-help form, .submitted-help .retry-status { text-align: left; }
+
+/* Stage 3 formatted answer box */
+.rich-answer {
+  border: 1px solid #8a8a8a;
+  border-radius: 6px;
+  background: #fff;
+  margin-top: 6px;
+}
+.rich-answer:focus-within { outline: 3px solid #111; outline-offset: 2px; }
+.rich-toolbar {
+  display: flex;
+  gap: 4px;
+  padding: 6px;
+  border-bottom: 1px solid #ddd;
+  background: #f6f6f6;
+  border-radius: 6px 6px 0 0;
+}
+.exam .rich-toolbar button {
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: #222;
+}
+.exam .rich-toolbar button:hover:not(:disabled) { background: #e8e8e8; border-color: #ccc; }
+.rich-input {
+  min-height: 280px;
+  max-height: 60vh;
+  overflow-y: auto;
+  padding: 14px 16px;
+  line-height: 1.55;
+  font-size: 1.05rem;
+  outline: none;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.rich-input ul, .rich-input ol, .student-answer ul, .student-answer ol { padding-left: 1.6em; margin: .4em 0; }
+.rich-input ul, .student-answer ul { list-style: disc; }
+.rich-input ol, .student-answer ol { list-style: decimal; }
+.rich-input li, .student-answer li { display: list-item; }
+.rich-input[contenteditable="false"] { background: #f7f7f7; color: #555; }
+.student-answer { white-space: pre-wrap; }

@@ -1,3 +1,4 @@
+import { AssessmentQuestionsPage } from "./QuestionEditor";
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link, NavLink, Navigate, Route, Routes, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
@@ -135,7 +136,7 @@ function ChangePassword({ token, onChanged }: { token: string; onChanged: (admin
 
 // ------------------------------------------------------------------ Layout
 const nav = [
-  ["", "Dashboard", "view"], ["candidates", "Candidates", "view"], ["codes", "Assessment Codes", "codes"],
+  ["", "Dashboard", "view"], ["candidates", "Candidates", "view"], ["codes", "Assessment Codes", "codes"], ["assessment", "Assessment", "questions"],
   ["evaluation", "Stage 3 Evaluation", "evaluate"], ["classification", "Classification", "view"],
   ["retries", "Retry Approvals", "view"], ["proctoring", "Proctoring", "view"], ["activity", "Activity Logs", "view"],
   ["reports", "Reports & Analytics", "view"], ["admins", "Administrator Management", "manage_admins"], ["settings", "Settings", null],
@@ -184,6 +185,7 @@ function Shell({ token, admin, setAdmin, signOut }: { token: string; admin: Admi
             <Route index element={<DashboardPage ctx={ctx} />} />
             <Route path="candidates" element={<CandidatesPage ctx={ctx} />} />
             <Route path="codes" element={can("codes") ? <AccessCodes adminKey={token} /> : <Denied />} />
+            <Route path="assessment" element={can("questions") ? <AssessmentQuestionsPage token={token} /> : <Denied />} />
             <Route path="evaluation" element={can("evaluate") ? <EvaluationQueue ctx={ctx} /> : <Denied />} />
             <Route path="evaluation/:attemptId" element={can("evaluate") ? <EvaluationPage ctx={ctx} /> : <Denied />} />
             <Route path="classification" element={<ClassificationPage ctx={ctx} />} />
@@ -675,7 +677,7 @@ function RetryTable({ rows, decide }: { rows: RetryRequestView[]; decide?: (id: 
             <td>{r.fullName}</td><td className="mono">{r.displayId}</td><td>Stage {r.stage}</td>
             <td>{reasonText[r.reason] ?? r.reason}{r.approximateTime && <small>Around {r.approximateTime}</small>}{r.details && <small>{r.details}</small>}</td>
             <td>{r.previousAttempt ? <>{r.previousAttempt.status}<small>started {when(r.previousAttempt.startedAt)}</small></> : "None"}</td>
-            <td>{r.monitoring ? <small>{r.monitoring.tabSwitches} tab · {r.monitoring.fullscreenExits} full-screen · {r.monitoring.cameraInterruptions} camera</small> : "—"}</td>
+            <td>{r.monitoring ? <small>{r.monitoring.tabSwitches} tab · {r.monitoring.fullscreenExits} full-screen</small> : "—"}</td>
             <td>{when(r.requestedAt)}</td>
             <td>{r.status}{r.decidedBy && <small>{r.decidedBy} · {when(r.decidedAt)}</small>}{r.decisionNote && <small>{r.decisionNote}</small>}</td>
             {decide && <td>{r.status === "pending" && <div className="bs-actions tight">

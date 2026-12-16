@@ -1,3 +1,4 @@
+import { listQuestions, questionEdit, saveQuestion } from "./questions";
 import { Router } from "express";
 import { rateLimit } from "express-rate-limit";
 import { z } from "zod";
@@ -74,6 +75,18 @@ export function adminRoutes() {
     if (!parsed.success) throw new ExamError(422, "Invalid student.");
     return resolveStudent(parsed.data);
   };
+
+  // ---- Assessment questions (wording and answer keys only)
+  router.post("/questions", allow("questions"), async (req, res) => {
+    const stage = z.union([z.literal(2), z.literal(3), z.literal(4)]).safeParse(req.body?.stage);
+    if (!stage.success) throw new ExamError(422, "Choose Stage 2, 3 or 4.");
+    res.json(await listQuestions(stage.data));
+  });
+  router.post("/questions/save", allow("questions"), async (req, res) => {
+    const body = questionEdit.safeParse(req.body);
+    if (!body.success) throw new ExamError(422, body.error.issues[0]?.message ?? "Invalid question.");
+    res.json(await saveQuestion(body.data, actorOf(res)));
+  });
 
   // ---- Dashboard and candidates
   router.post("/portal/dashboard", allow("view"), async (_req, res) => {

@@ -137,6 +137,8 @@ export interface EvaluationCaseView {
   question: string;
   concepts: { title: string; text: string }[];
   response: string;
+  /** The answer with its formatting, already filtered to basic formatting tags. */
+  responseHtml?: string;
   words: number;
   reference: { expected: string; model: string; elements: string; explanation: string };
   approaches: { index: number; approach: string; tier: string; ceilingPercent: string; ceiling: string; definition: string }[];

@@ -138,6 +138,7 @@ export function useWritten() {
         id: d.id,
         revision: d.revision,
         text: d.response.text,
+        ...(d.response.html !== undefined ? { html: d.response.html } : {}),
         marked: d.response.marked,
       });
       accept(v);
@@ -156,7 +157,7 @@ export function useWritten() {
       inFlight.current = undefined;
     }
   }
-  function edit(text: string, marked: boolean, immediate = false) {
+  function edit(text: string, marked: boolean, immediate = false, html?: string) {
     const a = live.current?.attempt;
     if (!a || a.submittedAt) return;
     cache({
@@ -165,6 +166,7 @@ export function useWritten() {
       predecessor: inFlight.current,
       response: {
         text,
+        ...(html !== undefined ? { html } : {}),
         marked,
         words: countWords(text),
         saveId: crypto.randomUUID(),

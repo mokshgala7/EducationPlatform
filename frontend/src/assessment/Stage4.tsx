@@ -53,7 +53,7 @@ function Stage4Frame({ children, beforeHome, saving = false }: {
 }) {
   return (
     <div className="exam stage4">
-      <InstitutionalHeader home={{ beforeLeave: beforeHome, disabled: saving }} />
+      <InstitutionalHeader />
       <main className="exam-document">{children}</main>
     </div>
   );
