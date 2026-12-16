@@ -60,7 +60,7 @@ function highlights(rows: Row[]) {
   const low = scored.slice(-3).reverse().filter(r => !top.includes(r));
   return { top, low };
 }
-function message(name: string, rows: Row[]) {
+export function message(name: string, rows: Row[]) {
   const link = siteUrl() + "/results";
   const { top, low } = highlights(rows);
   const list = (items: Row[]) => items.map(r => `${r.name} (${r.score})`).join(", ");
