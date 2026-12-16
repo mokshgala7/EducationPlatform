@@ -186,7 +186,7 @@ async function main() {
     await page.getByRole("heading", { name: "Personality Development Course" }).waitFor();
     await page.getByText(/Overall personality score is below 7.00/).waitFor();
     await nav("Assessment Codes");
-    await page.getByRole("heading", { name: "Access codes" }).waitFor();
+    await page.getByRole("heading", { name: "Assessment Codes" }).waitFor();
     await page.getByLabel("Stage").selectOption("3");
     await page.getByLabel("Question set").selectOption("B");
     await click("Generate code");

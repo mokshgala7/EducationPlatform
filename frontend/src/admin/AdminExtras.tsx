@@ -38,33 +38,38 @@ export function AccessCodes({ adminKey }: { adminKey: string }) {
   const rows = (data ?? []).filter(c => filter === "all" || c.status === filter);
   return (
     <>
-      <h1>Access codes</h1>
-      <p>Each code opens one stage with one question set for two hours. It can be shared, but each device and each student can start only one attempt with it. Students who start before expiry finish their normal time.</p>
-      <form className="code-generator" onSubmit={e => { e.preventDefault(); void act("/codes/generate", { stage, setId }); }}>
-        <label>Stage
-          <select value={stage} onChange={e => setStage(Number(e.target.value) as 2 | 3)}>
-            <option value={2}>Stage 2 · Aptitude</option>
-            <option value={3}>Stage 3 · Applied learning</option>
-          </select>
-        </label>
-        <label>Question set
-          <select value={setId} onChange={e => setSetId(e.target.value as "A" | "B" | "C")}>
-            {(["A", "B", "C"] as const).map(s => <option key={s} value={s}>Set {s}</option>)}
-          </select>
-        </label>
-        <button className="dark-btn" disabled={busy}>Generate code</button>
-        <button type="button" className="back-to-home" disabled={busy} onClick={reload}>Refresh</button>
-      </form>
-      {error && <p role="alert">{error}</p>}
-      <div className="code-filter" role="group" aria-label="Show codes">
+      <div className="bs-head"><h1>Assessment Codes</h1></div>
+      <section className="bs-card codes-card">
+        <h2>Generate a code</h2>
+        <p className="bs-hint">Each code opens one stage with one question set for two hours. You can share it with many students, but each student and each device can start only one attempt with it. Students who start before it expires still get their full time.</p>
+        <form className="codes-form" onSubmit={e => { e.preventDefault(); void act("/codes/generate", { stage, setId }); }}>
+          <label>Stage
+            <select value={stage} onChange={e => setStage(Number(e.target.value) as 2 | 3)}>
+              <option value={2}>Stage 2 · Aptitude</option>
+              <option value={3}>Stage 3 · Applied learning</option>
+            </select>
+          </label>
+          <label>Question set
+            <select value={setId} onChange={e => setSetId(e.target.value as "A" | "B" | "C")}>
+              {(["A", "B", "C"] as const).map(s => <option key={s} value={s}>Set {s}</option>)}
+            </select>
+          </label>
+          <div className="codes-actions">
+            <button className="bs-btn primary" disabled={busy}>Generate code</button>
+            <button type="button" className="bs-btn" disabled={busy} onClick={reload}>Refresh</button>
+          </div>
+        </form>
+        {error && <p role="alert" className="bs-error">{error}</p>}
+      </section>
+      <div className="bs-chips" role="group" aria-label="Show codes">
         {(["active", "expired", "revoked", "all"] as const).map(f => (
-          <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)}>
+          <button key={f} type="button" className="bs-chip" aria-pressed={filter === f} onClick={() => setFilter(f)}>
             {f[0].toUpperCase() + f.slice(1)} · {f === "all" ? data?.length ?? 0 : data?.filter(c => c.status === f).length ?? 0}
           </button>
         ))}
       </div>
-      {!data ? <p>Loading…</p> : rows.length === 0 ? <p>No {filter === "all" ? "" : filter + " "}codes.</p> : (
-        <table className="admin-table codes-table">
+      {!data ? <p className="bs-hint">Loading…</p> : rows.length === 0 ? <p className="bs-empty">No {filter === "all" ? "" : filter + " "}codes.</p> : (
+        <div className="bs-table-wrap"><table className="bs-table codes-table">
           <thead><tr><th>Code</th><th>Stage · Set</th><th>Generated</th><th>Expires</th><th>Status</th><th>Uses</th><th /></tr></thead>
           <tbody>{rows.map(c => (
             <Fragment key={c.code}>
@@ -75,12 +80,12 @@ export function AccessCodes({ adminKey }: { adminKey: string }) {
                 <td>{when(c.expiresAt)}</td>
                 <td>{c.status === "revoked" ? `Revoked ${when(c.revokedAt)}` : c.status === "expired" ? "Expired" : "Active"}</td>
                 <td>
-                  <button type="button" className="return-link" aria-expanded={open === c.code} onClick={() => setOpen(open === c.code ? undefined : c.code)}>
+                  <button type="button" className="bs-link" aria-expanded={open === c.code} onClick={() => setOpen(open === c.code ? undefined : c.code)}>
                     {c.uses} {c.uses === 1 ? "attempt" : "attempts"}
                   </button>
                 </td>
                 <td>{c.status === "active" && (
-                  <button type="button" className="back-to-home" disabled={busy}
+                  <button type="button" className="bs-btn small danger" disabled={busy}
                     onClick={() => { if (confirm(`Revoke ${c.code}? Students cannot start new attempts with it.`)) void act(`/codes/${c.code}/revoke`); }}>
                     Revoke
                   </button>
@@ -97,7 +102,7 @@ export function AccessCodes({ adminKey }: { adminKey: string }) {
               )}
             </Fragment>
           ))}</tbody>
-        </table>
+        </table></div>
       )}
     </>
   );
