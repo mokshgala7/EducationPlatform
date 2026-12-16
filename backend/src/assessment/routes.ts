@@ -1,7 +1,9 @@
 import { stage2Review } from "../scoring/report";
 import { developerReviewLimit, requireDeveloperKey } from "../developerReview";
 import { enrolledStage1 } from "../eligibility";
-import { Router } from "express";
+import { Router, type RequestHandler } from "express";
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 import { rateLimit } from "express-rate-limit";
 import { createHash } from "node:crypto";
 import { z } from "zod";
@@ -37,7 +39,7 @@ const action = z.discriminatedUnion("action", [
   z
     .object({
       action: z.literal("save"),
-      id: z.string().regex(/^[ABC]-\d{3}$/),
+      id: z.string().regex(/^q\d{2}$/),
       revision: z.number().int().nonnegative(),
       response: z
         .object({
@@ -50,6 +52,34 @@ const action = z.discriminatedUnion("action", [
     .strict(),
 ]);
 type Identity = { fullName: string; rollNumber: string; college: string };
+export const questionAlias = (a: Attempt, id: string) => "q" + String(a.order.indexOf(id) + 1).padStart(2, "0");
+export const questionFromAlias = (a: Attempt, alias: string) =>
+  /^q\d{2}$/.test(alias) ? a.order[Number(alias.slice(1)) - 1] : undefined;
+
+const diagramDir = path.resolve(__dirname, "../../../frontend/public/assets/assessment");
+/**
+ * Serves a Stage 2 diagram by attempt and question alias, so the image address never names the question set.
+ * The random attempt ID is the capability: an <img> cannot send the student's key header.
+ */
+export const diagramRoute: RequestHandler = async (req, res) => {
+  const { attemptId, alias, option } = req.params as Record<string, string | undefined>;
+  if (!z.string().uuid().safeParse(attemptId).success) throw new ExamError(404, "Diagram unavailable.");
+  const a = await attempts().findOne({ _id: attemptId! });
+  const id = a && questionFromAlias(a, alias ?? "");
+  const q = a && id ? (await bankFor(a.bankVersion, a.setId)).find((x) => x.id === id) : undefined;
+  if (!q?.visual) throw new ExamError(404, "Diagram unavailable.");
+  if (option !== undefined && (!/^opt_[a-d]$/.test(option) || !/-(002|007)$/.test(q.visual))) throw new ExamError(404, "Diagram unavailable.");
+  const file = q.visual + (option ? "-" + option.slice(4).toUpperCase() : "") + ".svg";
+  const svg = await readFile(path.join(diagramDir, file)).catch(() => null);
+  if (!svg) throw new ExamError(404, "Diagram unavailable.");
+  res.set({
+    "Content-Type": "image/svg+xml",
+    "Cache-Control": "private, max-age=3600",
+    "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'",
+    "Cross-Origin-Resource-Policy": "cross-origin",
+  }).send(svg);
+};
+
 async function present(
   student: Identity,
   a: Attempt | null,
@@ -63,6 +93,8 @@ async function present(
   const qs = active ? await bankFor(a.bankVersion, a.setId) : [];
   const now = Date.now();
   const exposure = types.find((t) => (a.memory[t].end ?? 0) > now);
+  // Students see per-attempt question aliases (q01–q50), never bank IDs, which would reveal the question set.
+  const alias = (id: string) => questionAlias(a!, id);
   return {
     student,
     prototypeDirect,
@@ -70,7 +102,7 @@ async function present(
     stage: active ? "exam" : "result",
     attempt: {
       id: a._id,
-      setId: a.setId,
+      ...(tester || developerReview ? { setId: a.setId } : {}),
       startedAt: a.startedAt,
       expiresAt: a.expiresAt,
       index: a.index,
@@ -78,11 +110,18 @@ async function present(
       // Correct answers are sent only to authorised testers (server-controlled testing mode).
       showAnswers: tester,
       questions: active
-        ? a.order.map((id) =>
-            publicItem(qs.find((q) => q.id === id)!, a, tester),
-          )
+        ? a.order.map((id) => {
+            const item = publicItem(qs.find((q) => q.id === id)!, a!, tester);
+            return {
+              ...item,
+              id: alias(id),
+              ...(item.visual
+                ? { visual: alias(id), visualUrl: `/stage2/visual/${a!._id}/${alias(id)}`, visualOptions: /-(002|007)$/.test(item.visual) }
+                : {}),
+            };
+          })
         : [],
-      responses: active ? a.responses : {},
+      responses: active ? Object.fromEntries(Object.entries(a.responses).map(([id, r]) => [alias(id), r])) : {},
       locked: types.filter((t) => locked(a, t)).map((t) => schedule[t].recall),
       ...(active && exposure
         ? { exposure: { type: exposure, until: a.memory[exposure].end! } }
@@ -174,7 +213,7 @@ export function examRoutes(directStageAccess = false) {
   router.post("/code", rateLimit({ windowMs: 60_000, limit: 20, standardHeaders: "draft-7", legacyHeaders: false,
     keyGenerator: req => "code:" + (req.get("Idempotency-Key") ?? "anonymous") }), async (req, res) => {
     const code = await checkCode(2, String(req.body?.code ?? ""));
-    res.json({ stage: 2, setId: code.setId, expiresAt: code.expiresAt } satisfies CodeCheck);
+    res.json({ stage: 2, expiresAt: code.expiresAt } satisfies CodeCheck);
   });
   router.post("/start", async (req, res) => {
     const parsed = z
@@ -228,6 +267,7 @@ export function examRoutes(directStageAccess = false) {
       if (!res.locals.tester) throw new ExamError(403, "Autofill is available only in authorised testing mode.");
       a.responses = autofillResponses(a, await bankFor(a.bankVersion, a.setId), change.mode);
     } else if (change.action === "save") {
+      change.id = questionFromAlias(a, change.id) ?? "";
       if (change.id !== a.order[a.index])
         throw new ExamError(409, "Question has changed. Reload to continue.");
       const t = types.find((t) => schedule[t].recall === a.index);

@@ -37,7 +37,7 @@ const action = z.discriminatedUnion("action", [
   z
     .object({
       action: z.literal("save"),
-      id: z.string().regex(/^[ABC][123]$/),
+      id: z.string().regex(/^c[1-3]$/),
       revision: z.number().int().nonnegative(),
       text: z.string(),
       marked: z.boolean(),
@@ -116,12 +116,14 @@ export function stage3Routes(directStageAccess = false) {
       .toArray();
     if (!a.submittedAt && qs.length !== 3)
       throw new ExamError(503, "The assessment bank is unavailable.");
+    // Students see per-attempt case aliases (c1–c3), never bank IDs, which would reveal the question set.
+    const alias = (id: string) => "c" + (a.order.indexOf(id) + 1);
     return {
       ...context,
       serverNow: Date.now(),
       attempt: {
         id: a._id,
-        setId: a.setId,
+        ...(tester ? { setId: a.setId } : {}),
         index: a.index,
         revision: a.revision,
         startedAt: a.startedAt,
@@ -130,9 +132,9 @@ export function stage3Routes(directStageAccess = false) {
         // Expected answers are sent only to authorised testers (server-controlled testing mode).
         showAnswers: tester,
         questions: a.submittedAt ? [] : a.order.map(id =>
-          visibleCase(qs.find(q => q.id === id)!, tester),
+          ({ ...visibleCase(qs.find(q => q.id === id)!, tester), id: alias(id) }),
         ),
-        responses: a.submittedAt ? {} : a.responses,
+        responses: a.submittedAt ? {} : Object.fromEntries(Object.entries(a.responses).map(([id, r]) => [alias(id), r])),
       },
     };
   }
@@ -164,7 +166,7 @@ export function stage3Routes(directStageAccess = false) {
   router.post("/code", rateLimit({ windowMs: 60_000, limit: 20, standardHeaders: "draft-7", legacyHeaders: false,
     keyGenerator: req => "code:" + (req.get("Idempotency-Key") ?? "anonymous") }), async (req, res) => {
     const code = await checkCode(3, String(req.body?.code ?? ""));
-    res.json({ stage: 3, setId: code.setId, expiresAt: code.expiresAt } satisfies CodeCheck);
+    res.json({ stage: 3, expiresAt: code.expiresAt } satisfies CodeCheck);
   });
   router.post("/start", async (req, res) => {
     const parsed = z
@@ -213,6 +215,8 @@ export function stage3Routes(directStageAccess = false) {
       res.json(await view(res.locals.context, a, res.locals.tester));
       return;
     }
+    // Saves name the case by its alias (c1–c3); map it back to the bank ID.
+    if (c.action === "save") c.id = /^c[1-3]$/.test(c.id) ? a.order[Number(c.id.slice(1)) - 1] ?? "" : "";
     if (c.action === "save" && a.order[a.index] !== c.id)
       throw new ExamError(
         409,

@@ -106,9 +106,7 @@ async function main() {
     await accessCodes.initAccessCodes();
     const stageCode = accessCodes.formatCode((await accessCodes.generateCode(2, "A", "browser test"))._id);
     await page.getByLabel("Enter Assessment Code").fill(stageCode);
-    await click("Check code");
-    await page.getByText(/Code accepted · Set A/).waitFor();
-    const startButton = page.getByRole("button", { name: "Confirm & Start Assessment" });
+    const startButton = page.getByRole("button", { name: "Start Assessment", exact: true });
     assert.equal(await startButton.isDisabled(), true, "the stage cannot start before consent and a working camera");
     await click("Agree and turn on camera");
     assert.equal(await page.getByRole("alert").count(), 0);
@@ -220,6 +218,7 @@ async function main() {
     const details = adminPage.getByRole("region", { name: "Proctoring Details" });
     await details.waitFor();
     const stageRow = details.getByRole("row", { name: /^Stage 2/ });
+    await stageRow.waitFor();
     // Tab switches 1, window blur 1, full-screen exits 1 in Stage 2.
     assert.deepEqual((await stageRow.getByRole("cell").allInnerTexts()).slice(1, 4), ["1", "1", "1"]);
     await details.getByRole("row", { name: /^Total 1 1 1/ }).waitFor();

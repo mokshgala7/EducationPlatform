@@ -1,5 +1,5 @@
 import { AutofillButton } from "../AutofillButton";
-import { AccessCodeEntry, unansweredMessage, type StartChoice } from "./AccessCode";
+import { AccessCodeEntry, codeProblem, unansweredMessage, type StartChoice } from "./AccessCode";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Bookmark, ChevronUp, LockKeyhole } from "lucide-react";
@@ -12,7 +12,7 @@ import {
 import { BackToHome, InstitutionalHeader } from "../components";
 import { useExam } from "./useExam";
 import { SubmissionConfirmation } from "./DeveloperReview";
-import { Diagram, Report } from "./Report";
+import { Diagram, Report, diagramSrc, hasOptionDiagrams } from "./Report";
 import "./exam.css";
 import { useProctoring, type Proctor } from "../proctoring/useProctoring";
 import { ProctoringConsent, ProctoringMonitor } from "../proctoring/Proctoring";
@@ -121,6 +121,8 @@ function Intro({
 }) {
   const [choice, setChoice] = useState<StartChoice>(),
     [confirm, setConfirm] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [codeError, setCodeError] = useState("");
   return (
     <>
       <InstitutionalHeader home />
@@ -162,25 +164,31 @@ function Intro({
           </section>
         </div>
         <ProctoringConsent proctor={proctor} />
-        <AccessCodeEntry stage={2} disabled={busy} onReady={setChoice} />
+        <AccessCodeEntry stage={2} disabled={busy || checking} error={codeError} onReady={c => { setChoice(c); setCodeError(""); }} />
         <button
           className="dark-btn"
-          disabled={!choice || busy || !proctor.ready}
-          onClick={() => setConfirm(true)}
+          disabled={!choice || busy || checking || !proctor.ready}
+          onClick={async () => {
+            setChecking(true);
+            const problem = await codeProblem(2, choice);
+            setChecking(false);
+            setCodeError(problem);
+            if (!problem) setConfirm(true);
+          }}
         >
-          Confirm &amp; Start Assessment
+          {checking ? "Checking code…" : "Start Assessment"}
         </button>
         {confirm && (
           <Modal
-            title={"Start " + choice?.label + "?"}
+            title={choice?.setId ? `Start Set ${choice.setId}? (tester)` : "Start the assessment?"}
             close={() => {
               if (!busy) setConfirm(false);
             }}
           >
             <p>
-              Your assessment code assigns this question set, which cannot be
-              changed. The 35-minute assessment timer will begin. The timer
-              cannot be paused or restarted.
+              Your assessment code determines your questions. The 35-minute
+              assessment timer will begin. The timer cannot be paused or
+              restarted.
             </p>
             <button
               className="dark-btn"
@@ -348,8 +356,6 @@ export default function Exam() {
         <div>
           <strong>Stage 2: Aptitude and Behavioural Assessment</strong>
           <div className="top-links">
-            Set {a.setId}
-            <span>·</span>
             <AutofillButton disabled={disabled} onFill={exam.autofill} modes={[
               { value: "correct", label: "Fill all correct" }, { value: "partial", label: "Fill half correct" },
               { value: "sample", label: "Fill sample pattern" }, { value: "blank", label: "Clear all answers" },
@@ -387,7 +393,7 @@ export default function Exam() {
       {review ? (
         <main className="review-body">
           <section>
-            <p className="eyebrow">Set {a.setId} · Stage 2</p>
+            <p className="eyebrow">Stage 2</p>
             <h1>Check Your Work</h1>
             <p>
               You may review your answers and return to any available question
@@ -459,7 +465,7 @@ export default function Exam() {
               <figure>
                 <img
                   className="stem-diagram"
-                  src={"/assets/assessment/" + q.visual + ".svg"}
+                  src={diagramSrc(q)}
                   alt="Reasoning diagram"
                 />
                 <button onClick={() => setZoom(true)}>Enlarge diagram</button>
@@ -544,7 +550,7 @@ export default function Exam() {
                         }
                       >
                         <b>{letter}</b>
-                        {q.visual && /-(002|007)$/.test(q.visual) ? (
+                        {q.visual && hasOptionDiagrams(q) ? (
                           <Diagram item={q} option={o.id} />
                         ) : (
                           <span>{o.text}</span>
@@ -671,7 +677,7 @@ export default function Exam() {
       {zoom && (
         <Modal title="Question diagram" close={() => setZoom(false)}>
           <img
-            src={"/assets/assessment/" + q.visual + ".svg"}
+            src={diagramSrc(q)}
             alt="Enlarged reasoning diagram"
           />
         </Modal>

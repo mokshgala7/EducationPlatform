@@ -70,7 +70,9 @@ function fixtures(api, adminKey) {
   }
   async function stage3(key, setId) {
     const { attempt } = await send(key, "/stage3/start", "POST", { code: await code(3, setId) });
-    const responses = Object.fromEntries(attempt.questions.map((q) => [q.id, { text: "A structured answer for " + q.id, words: 5, marked: false }]));
+    // Students see case aliases; the stored attempt is keyed by bank IDs.
+    const { order } = await s3.written().findOne({ _id: attempt.id });
+    const responses = Object.fromEntries(order.map((id) => [id, { text: "A structured answer for " + id, words: 5, marked: false }]));
     await s3.written().updateOne({ _id: attempt.id }, { $set: { responses } });
     const submitted = await send(key, "/stage3/" + attempt.id + "/submit", "POST", {});
     assert.ok(submitted.attempt.submittedAt);

@@ -95,10 +95,17 @@ test("Registration, access codes, testing aids, student results and pilot export
   const all = await codesStore.accessCodes().find({}).toArray();
   assert.equal(new Set(all.map((c) => c._id)).size, all.length);
 
-  // Checking a code shows the set and consumes nothing; codes are stage-specific; lower case and no hyphen are accepted.
+  // Students never learn the question set: not from code checks, attempt views, question IDs or diagram addresses.
+  const hidesSet = (view) => {
+    const text = JSON.stringify(view);
+    assert.equal(view.setId, undefined);
+    assert.doesNotMatch(text, /"setId"|[ABC]-\d{3}|"[ABC][123]"|assets\/assessment/, "question set leaked to a student");
+  };
+  const set2 = async (id) => (await store.attempts().findOne({ _id: id })).setId;
+  // Checking a code consumes nothing and does not reveal the set; codes are stage-specific; lower case and no hyphen are accepted.
   const check = await send(key, "/stage2/exam/code", "POST", { code: code.code.toLowerCase().replace("-", "") });
   assert.equal(check.http, 200);
-  assert.equal(check.setId, "B");
+  hidesSet(check);
   assert.equal((await send(key, "/stage3/code", "POST", { code: code.code })).http, 403, "Stage 3 needs Stage 2 first");
   assert.equal((await send(key, "/stage2/exam/code", "POST", { code: "ZZZZ-ZZZZ" })).http, 404);
   assert.equal((await send(key, "/stage2/exam/code", "POST", { code: "x" })).http, 422);
@@ -114,12 +121,30 @@ test("Registration, access codes, testing aids, student results and pilot export
   ]);
   assert.equal(a1.http, 200);
   assert.equal(a1.attempt.id, a2.attempt.id);
-  assert.equal(a1.attempt.setId, "B");
+  hidesSet(a1.attempt);
+  assert.equal(await set2(a1.attempt.id), "B", "the code fixes the set on the server");
+  assert.ok(a1.attempt.questions.every((q, i) => q.id === "q" + String(i + 1).padStart(2, "0")));
+  const pictured = a1.attempt.questions.find((q) => q.visualUrl);
+  if (pictured) {
+    const img = await fetch(api + pictured.visualUrl);
+    assert.equal(img.status, 200);
+    assert.match(img.headers.get("content-type"), /image\/svg\+xml/);
+    assert.equal((await fetch(api + "/stage2/visual/" + randomUUID() + "/q01")).status, 404);
+  }
+  // Answers saved by alias land on the right bank question.
+  const visited = await send(key, "/stage2/exam/" + a1.attempt.id, "PATCH", { action: "save", revision: a1.attempt.revision, id: "q01",
+    response: { answer: a1.attempt.questions[0].options[0]?.id ?? "1", eliminated: [], marked: false } });
+  assert.equal(visited.http, 200);
+  hidesSet(visited.attempt);
+  const savedTo = await store.attempts().findOne({ _id: a1.attempt.id });
+  assert.ok(savedTo.responses[savedTo.order[0]], "alias q01 maps to the first bank question in this attempt");
+  assert.equal((await send(key, "/stage2/exam/" + a1.attempt.id, "PATCH", { action: "save", revision: visited.attempt.revision, id: savedTo.order[0],
+    response: { answer: "", eliminated: [], marked: false } })).http, 422, "bank IDs are not accepted from students");
   // Refresh / reconnect resumes without another use; a different code cannot change the set.
   const other = (await admin("/codes/generate", { stage: 2, setId: "C" })).find((c) => c.setId === "C" && c.uses === 0);
   const resumed = await send(key, "/stage2/exam/start", "POST", { code: other.code });
   assert.equal(resumed.attempt.id, a1.attempt.id);
-  assert.equal(resumed.attempt.setId, "B");
+  hidesSet(resumed.attempt);
   let listed = (await admin("/codes")).find((c) => c.code === code.code);
   assert.equal(listed.uses, 1);
   assert.equal(listed.attempts[0].studentId, first.studentId);
@@ -137,7 +162,7 @@ test("Registration, access codes, testing aids, student results and pilot export
   const crowd = await Promise.all(Array.from({ length: 8 }, (_, i) => stage1("Fictional Crowd " + i)));
   const starts = await Promise.all(crowd.map((s) => send(s.key, "/stage2/exam/start", "POST", { code: code.code })));
   assert.deepEqual(starts.map((s) => s.http), Array(8).fill(200));
-  assert.ok(starts.every((s) => s.attempt.setId === "B"));
+  assert.deepEqual(await Promise.all(starts.map((s) => set2(s.attempt.id))), Array(8).fill("B"));
   assert.equal(new Set(starts.map((s) => s.attempt.id)).size, 8);
   listed = (await admin("/codes")).find((c) => c.code === code.code);
   assert.equal(listed.uses, 9);
@@ -177,7 +202,9 @@ test("Registration, access codes, testing aids, student results and pilot export
   const s3code = (await admin("/codes/generate", { stage: 3, setId: "C" })).find((c) => c.stage === 3 && c.setId === "C");
   const written = await send(second.key, "/stage3/start", "POST", { code: s3code.code });
   assert.equal(written.http, 200);
-  assert.equal(written.attempt.setId, "C");
+  hidesSet(written.attempt);
+  assert.equal((await s3.written().findOne({ _id: written.attempt.id })).setId, "C");
+  assert.deepEqual(written.attempt.questions.map((q) => q.id), ["c1", "c2", "c3"]);
   assert.equal(written.attempt.expiresAt - written.attempt.startedAt, 20 * 60 * 1000);
   assert.equal(written.attempt.questions.some((q) => q.reference), false, "no expected answers for students");
   assert.equal((await admin("/codes")).find((c) => c.code === s3code.code).uses, 1);

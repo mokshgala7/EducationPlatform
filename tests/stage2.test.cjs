@@ -393,7 +393,9 @@ test(
       assert.deepEqual(report.responses, {});
       assert.deepEqual(report.questions, []);
       assert.equal(report.evaluation, undefined);
-      assert.equal((await s3.written().findOne({ _id: a.id })).responses[change.id].text, answer);
+      const storedWritten = await s3.written().findOne({ _id: a.id });
+      const bankCase = storedWritten.order[Number(change.id.slice(1)) - 1]; // admins mark by the real case ID
+      assert.equal(storedWritten.responses[bankCase].text, answer);
       assert.equal((await send(k, "/stage3/review", "POST", {})).status, 403);
       const writtenReview = () => send(k, "/stage3/review", "POST", {}, reviewKey);
       assert.equal((await writtenReview()).score10, null);
@@ -401,7 +403,7 @@ test(
         attemptId: a.id,
         method: "internal fixture",
         evaluator: "Fixture evaluator",
-        lines: [{ questionId: change.id, approachIndex: 0, levels: [4, 4, 4, 4, 4] }],
+        lines: [{ questionId: bankCase, approachIndex: 0, levels: [4, 4, 4, 4, 4] }],
       };
       await assert.rejects(() =>
         recordEvaluation({
@@ -415,8 +417,8 @@ test(
       assert.equal(evaluated.score10.display, "2.00"); // 300 of 1,500 case marks → 2.00 / 10
       assert.equal(evaluated.learningAbility.display, "2.00");
       const stored = (await s3.written().findOne({ _id: a.id })).evaluation;
-      assert.deepEqual(stored.lines.find((l) => l.questionId === change.id).levels, [4, 4, 4, 4, 4]);
-      assert.equal(stored.lines.filter((l) => l.questionId !== change.id).every((l) => l.marks === 0), true);
+      assert.deepEqual(stored.lines.find((l) => l.questionId === bankCase).levels, [4, 4, 4, 4, 4]);
+      assert.equal(stored.lines.filter((l) => l.questionId !== bankCase).every((l) => l.marks === 0), true);
       assert.equal((await review(k)).attempt.result.answered, 1);
     }
   },

@@ -1,5 +1,5 @@
 import { AutofillButton } from "../AutofillButton";
-import { AccessCodeEntry, unansweredMessage, type StartChoice } from "./AccessCode";
+import { AccessCodeEntry, codeProblem, unansweredMessage, type StartChoice } from "./AccessCode";
 import { useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { Bookmark, ChevronUp } from "lucide-react";
@@ -94,6 +94,8 @@ export default function Stage3() {
     else next.delete("view");
     setParams(next);
   }
+  const [checking, setChecking] = useState(false);
+  const [codeError, setCodeError] = useState("");
   const [choice, setChoice] = useState<StartChoice>(),
     [dialog, setDialog] = useState<
       "confirm" | "directions" | "questions" | "submit" | null
@@ -191,24 +193,30 @@ export default function Stage3() {
             </section>
           </div>
           <ProctoringConsent proctor={proctor} />
-          <AccessCodeEntry stage={3} disabled={exam.busy} onReady={setChoice} />
+          <AccessCodeEntry stage={3} disabled={exam.busy || checking} error={codeError} onReady={c => { setChoice(c); setCodeError(""); }} />
           <button
             className="dark-btn"
-            disabled={exam.busy || !choice || !proctor.ready}
-            onClick={() => setDialog("confirm")}
+            disabled={exam.busy || checking || !choice || !proctor.ready}
+            onClick={async () => {
+              setChecking(true);
+              const problem = await codeProblem(3, choice);
+              setChecking(false);
+              setCodeError(problem);
+              if (!problem) setDialog("confirm");
+            }}
           >
-            Confirm &amp; Start Assessment
+            {checking ? "Checking code…" : "Start Assessment"}
           </button>
           {dialog === "confirm" && (
             <Modal
-              title={"Start " + (choice?.label ?? "Stage 3") + "?"}
+              title={choice?.setId ? `Start Set ${choice.setId}? (tester)` : "Start the assessment?"}
               close={() => {
                 if (!exam.busy) setDialog(null);
               }}
             >
               <p>
-                Your assessment code assigns this question set, which cannot be
-                changed. The 20-minute countdown starts immediately.
+                Your assessment code determines your questions. The 20-minute
+                countdown starts immediately.
               </p>
               {feedback}
               <button
@@ -273,7 +281,6 @@ export default function Stage3() {
         <div>
           <strong>{title}</strong>
           <div className="top-links">
-            Set {a.setId} ·{" "}
             <AutofillButton disabled={disabled} onFill={exam.autofill} modes={[
               { value: "sample", label: "Fill sample answers" }, { value: "incomplete", label: "Fill first case only" },
               { value: "blank", label: "Clear all answers" },

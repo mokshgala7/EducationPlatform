@@ -1,10 +1,16 @@
 import { useState } from "react";
 import type { ExamView, Item } from "@bfsi/validation";
+import { apiUrl } from "../api";
+/** Students get diagrams from the API by question alias; key-protected reviews keep the static bank paths. */
+export const hasOptionDiagrams = (item: Item) => item.visualOptions ?? /-(002|007)$/.test(item.visual ?? "");
+export function diagramSrc(item: Item, option?: string) {
+  if (item.visualUrl) return apiUrl(item.visualUrl + (option ? "/" + option : ""));
+  return "/assets/assessment/" + item.visual + (option ? "-" + option.replace(/^opt_/, "").toUpperCase() : "") + ".svg";
+}
 export function Diagram({ item, option }: { item: Item; option?: string }) {
   const [zoom, setZoom] = useState(false);
-  if (!item.visual || (option && !/-(002|007)$/.test(item.visual))) return null;
-  const src =
-    "/assets/assessment/" + item.visual + (option ? "-" + option.replace(/^opt_/, "").toUpperCase() : "") + ".svg";
+  if (!item.visual || (option && !hasOptionDiagrams(item))) return null;
+  const src = diagramSrc(item, option);
   const alt = option ? "Tile pattern" : "Question diagram";
   if (option) return <img className="option-diagram" src={src} alt={alt} />;
   return (
@@ -37,7 +43,7 @@ export function Report({ view }: { view: ExamView }) {
   );
   return (
     <article className="report">
-      <p className="eyebrow">Stage 2 · Set {a.setId}</p>
+      <p className="eyebrow">Stage 2{a.setId ? " · Set " + a.setId : ""}</p>
       <h1>Stage 2 competency evidence</h1>
       <p>
         {view.student.fullName} · {view.student.rollNumber}

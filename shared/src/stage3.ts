@@ -73,7 +73,8 @@ export interface WrittenView {
   };
   attempt?: {
     id: string;
-    setId: SetId;
+    /** Sent only to authorised testers: the question set is never revealed to students. */
+    setId?: SetId;
     index: number;
     revision: number;
     startedAt: number;

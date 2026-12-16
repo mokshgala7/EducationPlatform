@@ -146,16 +146,23 @@ async function main() {
     const codes = require("../backend/dist/access/codes");
     await codes.initAccessCodes();
     const stage2Code = codes.formatCode((await codes.generateCode(2, "C", "browser test"))._id);
+    await proctorConsent(2);
     await page.getByLabel("Enter Assessment Code").fill("ZZZZ-ZZZZ");
-    await click("Check code");
+    await click("Start Assessment");
     await page.getByText("This is not a valid Stage 2 assessment code.").waitFor();
     await page.getByLabel("Enter Assessment Code").fill(stage2Code.toLowerCase());
-    await click("Check code");
-    await page.getByText(/Code accepted · Set C/).waitFor();
-    await proctorConsent(2);
-    await click("Confirm & Start Assessment");
+    await click("Start Assessment");
+    await page.getByRole("heading", { name: "Start the assessment?" }).waitFor();
     await click("Start assessment");
     await page.locator(".exam-panes").waitFor();
+    // The question set is confidential: no set letter on screen, in image addresses or in browser storage.
+    const setLeak = () => page.evaluate(() => {
+      const text = document.body.innerText;
+      const images = [...document.images].map((i) => i.src).join(" ");
+      const stored = JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage });
+      return [/\bSet [ABC]\b|\bSET [ABC]\b/.test(text) && "text", /assets\/assessment|[ABC]-\d{3}/.test(images) && "image", /\b[ABC]-\d{3}\b|"setId"/.test(stored) && "storage", /[?&]set=/i.test(location.href) && "url"].filter(Boolean);
+    });
+    assert.deepEqual(await setLeak(), [], "question set shown to the student");
     const doc = await store.attempts().findOne({});
     assert.equal(doc.setId, "C");
     async function patch(fn) {
@@ -393,15 +400,14 @@ async function main() {
       await page.getByRole("link", { name: "Go to Stage 3" }).click();
       await page.getByRole("heading", { name: "Marking scheme" }).waitFor();
       const stage3Code = codes.formatCode((await codes.generateCode(3, "B", "browser test"))._id);
-      await page.getByLabel("Enter Assessment Code").fill(stage3Code);
-      await click("Check code");
-      await page.getByText(/Code accepted · Set B/).waitFor();
       await proctorConsent(3);
-      await click("Confirm & Start Assessment");
+      await page.getByLabel("Enter Assessment Code").fill(stage3Code);
+      await click("Start Assessment");
       await click("Start assessment");
       await page
         .getByRole("heading", { name: "Financial learning material" })
         .waitFor();
+      assert.deepEqual(await setLeak(), [], "Stage 3 question set shown to the student");
       assert.ok(
         (await page.locator("time").innerText()).match(/^(20:00|19:5[0-9])$/),
       );

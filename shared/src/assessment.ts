@@ -21,6 +21,10 @@ export interface Item {
   stem: string;
   category: string;
   visual: string | null;
+  /** API path of the diagram for students (no question-set information); option tiles append "/<option id>". */
+  visualUrl?: string;
+  /** True when each answer option is a diagram tile. */
+  visualOptions?: boolean;
   kind: string;
   memory: Memory | null;
   options: { id: string; text: string }[];
@@ -57,7 +61,8 @@ export interface ExamView {
   serverNow: number;
   attempt?: {
     id: string;
-    setId: SetId;
+    /** Sent only to testers and in the key-protected developer review: never revealed to students. */
+    setId?: SetId;
     expiresAt: number;
     startedAt: number;
     index: number;

@@ -12,10 +12,9 @@ export interface AccessCodeView {
   uses: number;
   attempts: { studentId: string; fullName: string; rollNumber: string; attemptId: string; startedAt: number }[];
 }
-/** Returned to a student who enters a valid code, before the attempt starts. */
+/** Returned to a student who enters a valid code, before the attempt starts. The question set is never included. */
 export interface CodeCheck {
   stage: 2 | 3;
-  setId: SetId;
   expiresAt: number;
 }
 

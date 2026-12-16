@@ -2,7 +2,7 @@ import { developerReviewLimit, requireDeveloperKey } from "./developerReview";
 import { prototypeSession } from "./prototype";
 import { stage4Routes } from "./stage4/routes";
 import {stage3Routes} from "./stage3/routes";
-import {examRoutes} from "./assessment/routes";
+import { diagramRoute, examRoutes } from "./assessment/routes";
 import { adminRoutes } from "./admin/routes";
 import { proctoringRoutes } from "./proctoring/routes";
 import { resultRoutes } from "./results";
@@ -36,6 +36,7 @@ export function createApp(
   app.use(express.json({limit:"8kb"}));
   app.use("/api/v1/prototype", prototypeSession(directStageAccess));
   app.use("/api/v1/stage4", stage4Routes(directStageAccess));
+  app.get("/api/v1/stage2/visual/:attemptId/:alias{/:option}", rateLimit({ windowMs: 60_000, limit: 600 }), diagramRoute);
   app.use("/api/v1/stage2/exam", examRoutes(directStageAccess));
   app.use("/api/v1/results", resultRoutes(directStageAccess));
   app.get("/api/v1/stage1/requirements", (_req, res) => {
