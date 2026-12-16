@@ -118,6 +118,14 @@ export interface AuditEntry {
   outcome: "success" | "failure";
   details: string | null;
 }
+/** Whether the student's results email went out. */
+export interface ResultEmailStatus {
+  status: "not_ready" | "sending" | "sent" | "failed" | "no_email" | "not_configured";
+  to?: string;
+  sentAt?: number;
+  error?: string;
+  sends?: number;
+}
 export interface CandidateDetail {
   row: CandidateRow;
   registration: Record<string, string | number | null>;
@@ -131,6 +139,7 @@ export interface CandidateDetail {
   proctoring: AdminProctoring;
   retries: RetryRequestView[];
   activity: AuditEntry[];
+  resultEmail: ResultEmailStatus;
 }
 
 // ------------------------------------------------------------------ Student retry requests

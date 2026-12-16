@@ -4,6 +4,7 @@ import { Student } from "../student";
 import { written } from "../stage3/store";
 import { stage4Sections, type Stage4View } from "@bfsi/validation";
 import { refreshFinalReport } from "../scoring/report";
+import { notifyResults } from "../mail/results";
 import { type BankQuestion, stage4Bank } from "./bank";
 import { type Answers, type Timing, publicQuestion, stage4Report } from "./scoring";
 
@@ -83,7 +84,10 @@ export async function advanceStage4(a: Stage4Attempt, requestedRevision?: number
         if (final) studentId = await saveStage4Submission(final, report, endedAt, session);
         return final;
       });
-      if (studentId) await refreshFinalReport(studentId).catch(error => console.error("Final report refresh failed", error));
+      if (studentId) {
+        await refreshFinalReport(studentId).catch(error => console.error("Final report refresh failed", error));
+        notifyResults(studentId);
+      }
     } else {
       saved = await stage4Attempts().findOneAndUpdate(filter,
         { $set: { timing, section, index: 0, startedAt: endedAt, expiresAt: endedAt + duration(section), visitedAt: endedAt },

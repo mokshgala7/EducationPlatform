@@ -5,6 +5,7 @@ import { z } from "zod";
 import { adminPermissions, adminRoles, type AdminSessionView, type AdminUserRow, type CandidateQuery } from "@bfsi/validation";
 import { ExamError } from "../assessment/store";
 import { dashboard, refreshFinalReport } from "../scoring/report";
+import { sendResultsEmail } from "../mail/results";
 import { evaluationQueue, evaluationView, recordEvaluation } from "../stage3/evaluation";
 import { adminProctoring, deleteProctoring } from "../proctoring/store";
 import { generateCode, listCodes, revokeCode } from "../access/codes";
@@ -119,6 +120,16 @@ export function adminRoutes() {
       ? "The final report is generated after Stage 3 is evaluated."
       : "The final report is generated after all four stages are complete.");
     res.json(state.report);
+  });
+  // ---- Results email: resend to the student's registered address.
+  router.post("/candidates/:studentId/email-results", allow("evaluate"), async (req, res) => {
+    const studentId = await studentParam(String(req.params.studentId));
+    const result = await sendResultsEmail(studentId, true);
+    if (result.status === "not_ready") throw new ExamError(409, "The results are emailed once all four stages are complete and Stage 3 is evaluated.");
+    if (result.status === "not_configured") throw new ExamError(503, "Email sending is not set up on the server.");
+    if (result.status === "no_email") throw new ExamError(409, "This candidate did not register an email address.");
+    await audit(actorOf(res), "results.emailed", { studentId, details: result.status === "sent" ? "Results emailed" : "Email failed: " + (result.error ?? "") });
+    res.json(result);
   });
   // ---- Permanent deletion (Super Admin). The administrator types the candidate's display ID to confirm.
   const confirmDeletion = async (req: { params: Record<string, string>; body: unknown }) => {

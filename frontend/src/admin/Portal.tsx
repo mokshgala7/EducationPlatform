@@ -5,7 +5,7 @@ import {
   adminRoleLabels, adminRoles, statusLabels,
   type AdminRole, type AdminSessionView, type AdminUserRow, type AuditEntry, type CandidateDetail, type CandidatePage,
   type CandidateRow, type CandidateStatus, type DashboardStatus, type FinalReport, type PortalDashboard, type Quadrant,
-  type RetryRequestView, type StageState,
+  type RetryRequestView, type StageState, type ResultEmailStatus,
 } from "@bfsi/validation";
 import { apiUrl } from "../api";
 import { Radar } from "../assessment/Results";
@@ -428,7 +428,7 @@ function CandidateDrawer({ ctx, studentId, tab, setTab, close }: { ctx: Ctx; stu
             {tabs.map(([id, label]) => <button key={id} role="tab" type="button" aria-selected={tab === id} onClick={() => setTab(id)}>{label}</button>)}
           </div>
           <div className="bs-drawer-body">
-            {tab === "overview" && <ScoreProfile detail={data} />}
+            {tab === "overview" && <ScoreProfile ctx={ctx} detail={data} />}
             {tab === "registration" && <Registration detail={data} />}
             {tab === "responses" && <Responses detail={data} />}
             {tab === "report" && (data.report ? <FullReport report={data.report} /> : <p>{statusLabels[data.reportStatus]}. The full report is generated once all four stages are complete and Stage 3 is evaluated.</p>)}
@@ -442,7 +442,33 @@ function CandidateDrawer({ ctx, studentId, tab, setTab, close }: { ctx: Ctx; stu
   );
 }
 
-function ScoreProfile({ detail }: { detail: CandidateDetail }) {
+const emailText: Record<ResultEmailStatus["status"], string> = {
+  not_ready: "Sent automatically when the report is ready.", sending: "Sending…", sent: "Sent",
+  failed: "Not delivered", no_email: "No email address registered", not_configured: "Email sending is not set up on the server",
+};
+function ResultEmail({ ctx, detail }: { ctx: Ctx; detail: CandidateDetail }) {
+  const [state, setState] = useState(detail.resultEmail);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const to = state.to ?? (detail.registration.email as string | undefined) ?? "";
+  return (
+    <p className="bs-note bs-email">
+      <span><strong>Results email:</strong> {emailText[state.status]}
+        {state.status === "sent" && state.sentAt && <> to {to} on {new Date(state.sentAt).toLocaleString()}</>}
+        {state.status === "failed" && state.error && <> ({state.error})</>}
+        {error && <> · {error}</>}</span>
+      {ctx.can("evaluate") && detail.report && state.status !== "no_email" &&
+        <button type="button" className="bs-btn small" disabled={busy} onClick={async () => {
+          setBusy(true); setError("");
+          try { setState(await adminRequest<ResultEmailStatus>(`/candidates/${encodeURIComponent(detail.row.studentId)}/email-results`, ctx.token)); }
+          catch (e) { setError((e as Error).message); }
+          finally { setBusy(false); }
+        }}>{busy ? "Sending…" : state.status === "sent" ? "Resend email" : "Send email"}</button>}
+    </p>
+  );
+}
+
+function ScoreProfile({ ctx, detail }: { ctx: Ctx; detail: CandidateDetail }) {
   const r = detail.report;
   const [selected, setSelected] = useState<string>();
   if (!r) return (
@@ -462,6 +488,7 @@ function ScoreProfile({ detail }: { detail: CandidateDetail }) {
         <div><span>Evidence confidence</span><strong>{r.confidence.score ?? "—"}{r.confidence.score !== null && "/100"}</strong><small>{r.confidence.band}</small></div>
         <div><span>Generated</span><strong>{new Date(r.generatedAt).toLocaleDateString()}</strong><small>{r.configVersion}</small></div>
       </div>
+      <ResultEmail ctx={ctx} detail={detail} />
       {r.classification.indicativeQuadrant && r.classification.status !== r.classification.indicativeQuadrant &&
         <p className="bs-note">Indicative quadrant (not assigned): {statusLabels[r.classification.indicativeQuadrant]}. {r.classification.reasons.join(" ")}</p>}
       {r.classification.boundary && <p className="bs-note">Boundary review: {r.classification.boundaryReasons.join("; ")}</p>}

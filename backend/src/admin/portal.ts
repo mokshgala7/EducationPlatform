@@ -18,6 +18,7 @@ import { adminProctoring, proctoringEvents, tally } from "../proctoring/store";
 import { accessCodeUses } from "../access/codes";
 import { archivedAttempts, currentAttempt, displayId, retryRequests, retryViews } from "../retries";
 import { audit, auditPage } from "./audit";
+import { resultEmailStatus } from "../mail/results";
 import type { AdminActor } from "./auth";
 
 const QUADRANTS = ["PLUS_PLUS", "PLUS_MINUS", "MINUS_PLUS", "MINUS_MINUS"] as const;
@@ -187,6 +188,7 @@ export async function candidateDetail(studentId: string): Promise<CandidateDetai
     proctoring: await adminProctoring(studentId),
     retries: await retryViews({ studentId }),
     activity: await auditPage({ studentId, limit: 100 }),
+    resultEmail: await resultEmailStatus(studentId),
   };
 }
 
@@ -209,6 +211,7 @@ export async function deleteCandidateData(studentId: string, scope: DeletionScop
         $or: [{ studentId }, { _id: { $in: [...stage3Ids, `prototype:${cohortId()}:${studentId}`] } }],
       }, { session })).deletedCount);
       count("finalReports", (await finalReports().deleteMany({ studentId }, { session })).deletedCount);
+      count("resultEmails", (await mongoose.connection.db!.collection("resultEmails").deleteMany({ _id: studentId as never }, { session })).deletedCount);
       count("archivedAttempts", (await archivedAttempts().deleteMany({ studentId, stage: { $in: stages as (2 | 3 | 4)[] } }, { session })).deletedCount);
       count("retryRequests", (await retryRequests().deleteMany({ studentId, stage: { $in: stages as (2 | 3 | 4)[] } }, { session })).deletedCount);
       count("proctoringEvents", (await proctoringEvents().deleteMany({ studentId, stage: { $in: stages as (2 | 3 | 4)[] } }, { session })).deletedCount);

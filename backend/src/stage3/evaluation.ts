@@ -12,6 +12,7 @@ import { cases, type BankQuestion } from "./bank";
 import { finishWritten, written, type WrittenAttempt } from "./store";
 import { stage3Case } from "../scoring/engine";
 import { refreshFinalReport, requireConfig, stage3For } from "../scoring/report";
+import { notifyResults } from "../mail/results";
 import { Q, display } from "../scoring/rational";
 
 export interface EvaluationInput {
@@ -145,7 +146,10 @@ export async function recordEvaluation(input: unknown, actorKey = "") {
     );
     studentId = a.studentId;
   });
-  if (studentId) await refreshFinalReport(studentId).catch(error => console.error("Final report refresh failed", error));
+  if (studentId) {
+    await refreshFinalReport(studentId).catch(error => console.error("Final report refresh failed", error));
+    notifyResults(studentId);
+  }
   return studentId;
 }
 
