@@ -581,3 +581,13 @@ img.bs-logo { filter: none; }
 .field select {
   width: 100%;
 }
+
+/* Temporary testing button: always visible in the bottom-left corner during Stages 2-4. */
+.random-fill { position: fixed; left: 1rem; bottom: 1rem; z-index: 60; }
+.random-fill button {
+  background: #1e6b3a; color: #fff; border: 0; border-radius: 6px;
+  padding: .6rem 1rem; font: inherit; font-weight: 700; cursor: pointer;
+  box-shadow: 0 2px 8px rgba(0,0,0,.2);
+}
+.random-fill button:disabled { opacity: .5; cursor: default; }
+.random-fill small { background: #fff; padding: .15rem .4rem; border-radius: 4px; }

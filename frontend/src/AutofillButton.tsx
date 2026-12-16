@@ -58,11 +58,11 @@ export function RandomFillButton({ disabled, onFill }: { disabled?: boolean; onF
   const { randomFill } = useTesterSettings();
   const [done, setDone] = useState("");
   if (!randomFill) return null;
-  return <span className="prototype-fill">
-    <button type="button" className="back-to-home" disabled={disabled} onClick={async () => {
+  return <span className="prototype-fill random-fill">
+    <button type="button" disabled={disabled} onClick={async () => {
       setDone("");
       if (await onFill()) setDone("All answers filled");
-    }}>Autofill all answers</button>
+    }}>Autofill all answers (testing)</button>
     <small role="status">{done}</small>
   </span>;
 }
