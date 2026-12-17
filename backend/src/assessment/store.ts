@@ -194,66 +194,28 @@ export async function startAttempt(studentId: string, chosen: SetId | undefined,
   if (qs.length !== 50)
     throw new ExamError(503, "The assessment bank has not been prepared.");
   const id = options.retry?.attemptId ?? randomUUID();
+  // Cheap checks first, so a closed window or a bad code never reserves memory items.
+  if (!(await cohorts().findOne({ _id: cohort, status: "open" }, { projection: { _id: 1 } })))
+    throw new ExamError(409, "This assessment window is closed or has not been prepared.");
+  if (options.code && !options.retry) await checkCode(2, options.code._id);
+  // Memory items are reserved before the transaction with single-document updates. Inside one transaction, many
+  // students starting together would write the same few items and shared records, conflict and retry one by one.
+  const reserved = await reserveMemory(id);
+  let created = false;
   try {
     await mongoose.connection.transaction(async (session) => {
+      created = false;
       if (await attempts().findOne(query, { session })) return;
       if (options.code && !options.retry) {
         const code = await checkCode(2, options.code._id, session);
         await claimCode(code, studentId, options.deviceToken, id, session);
       }
-      const campaign = await cohorts().findOneAndUpdate(
-        { _id: cohort, status: "open" },
-        { $inc: { starts: 1 } },
-        { session },
-      );
-      if (!campaign)
+      if (!(await cohorts().findOne({ _id: cohort, status: "open" }, { session, projection: { _id: 1 } })))
         throw new ExamError(
           409,
           "This assessment window is closed or has not been prepared.",
         );
-      const memory = {} as Attempt["memory"];
-      for (const type of types) {
-        let pool = await stimuli()
-          .find({ type, active: true, status: "available" }, { session })
-          .toArray();
-        if (
-          !pool.length &&
-          process.env.MEMORY_POOL_EXHAUSTION === "new_cycle"
-        ) {
-          await stimuli().updateMany(
-            { type, active: true },
-            {
-              $inc: { cycle: 1 },
-              $set: { status: "available" },
-              $unset: { attemptId: "", assignedAt: "", exposedAt: "" },
-            },
-            { session },
-          );
-          pool = await stimuli()
-            .find({ type, active: true, status: "available" }, { session })
-            .toArray();
-        }
-        const choice = shuffle(pool)[0];
-        if (!choice)
-          throw new ExamError(
-            503,
-            "Memory materials are exhausted. No attempt or timer has started. Please contact the administrator.",
-          );
-        await stimuli().updateOne(
-          { _id: choice._id, status: "available" },
-          {
-            $set: { status: "reserved", attemptId: id, assignedAt: Date.now() },
-            $inc: { usageCount: 1 },
-          },
-          { session },
-        );
-        memory[type] = {
-          stimulusId: choice._id,
-          cycle: choice.cycle,
-          value: choice.value,
-          visits: [],
-        };
-      }
+      const memory = reserved.memory;
       const startedAt = Date.now();
       const a: Attempt = {
         _id: id,
@@ -284,13 +246,71 @@ export async function startAttempt(studentId: string, chosen: SetId | undefined,
         },
         { session },
       );
+      created = true;
     });
   } catch (error) {
+    await reserved.release();
     if ((error as { code?: number }).code !== 11000) throw error;
   }
+  if (!created) await reserved.release();
+  else await cohorts().updateOne({ _id: cohort }, { $inc: { starts: 1 } }).catch(() => undefined); // statistics only
   const a = await attempts().findOne(query);
   if (!a) throw new ExamError(409, "Could not start the attempt. Retry.");
   return a;
+}
+
+/**
+ * Reserves one memory item of each type for a new attempt. Each reservation is one atomic update on a randomly
+ * sampled available item; if another start takes the same item first, another is sampled. release() returns the
+ * items when the attempt is not created (an error, or a concurrent start by the same student won).
+ */
+async function reserveMemory(attemptId: string) {
+  const memory = {} as Attempt["memory"];
+  const taken: string[] = [];
+  const release = async () => {
+    if (!taken.length) return;
+    await stimuli().updateMany(
+      { _id: { $in: taken }, attemptId, status: "reserved" },
+      { $set: { status: "available" }, $unset: { attemptId: "", assignedAt: "" }, $inc: { usageCount: -1 } },
+    );
+    taken.length = 0;
+  };
+  try {
+    for (const type of types) {
+      let choice: Stimulus | null = null;
+      for (let tries = 0; !choice && tries < 30; tries++) {
+        const [pick] = await stimuli()
+          .aggregate<Stimulus>([{ $match: { type, active: true, status: "available" } }, { $sample: { size: 1 } }])
+          .toArray();
+        if (!pick) {
+          if (process.env.MEMORY_POOL_EXHAUSTION !== "new_cycle") break;
+          // Start a new cycle only if nothing is available; concurrent starts may both do this, which is harmless.
+          await stimuli().updateMany(
+            { type, active: true, status: { $ne: "available" } },
+            { $inc: { cycle: 1 }, $set: { status: "available" }, $unset: { attemptId: "", assignedAt: "", exposedAt: "" } },
+          );
+          if (tries > 3) break;
+          continue;
+        }
+        choice = await stimuli().findOneAndUpdate(
+          { _id: pick._id, status: "available" },
+          { $set: { status: "reserved", attemptId, assignedAt: Date.now() }, $inc: { usageCount: 1 } },
+          { returnDocument: "after" },
+        );
+      }
+      if (!choice)
+        throw new ExamError(
+          503,
+          "Memory materials are exhausted. No attempt or timer has started. Please contact the administrator.",
+        );
+      taken.push(choice._id);
+      memory[type] = { stimulusId: choice._id, cycle: choice.cycle, value: choice.value, visits: [] };
+    }
+  } catch (error) {
+    await release();
+    throw error;
+  }
+  return { memory, release };
 }
 export async function finalise(a: Attempt, manual = false) {
   if (a.status === "submitted" || (!manual && a.expiresAt > Date.now()))

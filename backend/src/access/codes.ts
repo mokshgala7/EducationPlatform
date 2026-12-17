@@ -116,7 +116,8 @@ export async function claimCode(code: AccessCode, studentId: string, deviceToken
       throw new ExamError(409, "This device has already started an attempt with this code.");
     throw error;
   }
-  await accessCodes().updateOne({ _id: code._id }, { $inc: { uses: 1 } }, { session });
+  // No usage counter is written here: every attempt that starts with this code would update the same document and
+  // simultaneous starts would conflict. The use records above are the count (see listCodes).
 }
 
 /** Administrator listing: every code with its status, usage and linked attempts. */
@@ -126,7 +127,9 @@ export async function listCodes(): Promise<AccessCodeView[]> {
   const students = await Student.find({ _id: { $in: [...new Set(uses.map(u => u.studentId))].filter(id => mongoose.isValidObjectId(id)) } },
     "fullName rollNumber").lean();
   const now = Date.now();
-  return codes.map(code => ({
+  return codes.map(code => {
+    const used = uses.filter(u => u.code === code._id);
+    return {
     code: formatCode(code._id),
     stage: code.stage,
     setId: code.setId,
@@ -134,10 +137,11 @@ export async function listCodes(): Promise<AccessCodeView[]> {
     expiresAt: code.expiresAt,
     revokedAt: code.revokedAt,
     status: codeStatus(code, now),
-    uses: code.uses,
-    attempts: uses.filter(u => u.code === code._id).map(u => {
+    uses: used.length,
+    attempts: used.map(u => {
       const s = students.find(x => String(x._id) === u.studentId);
       return { studentId: u.studentId, fullName: s?.fullName ?? "Unknown", rollNumber: s?.rollNumber ?? "", attemptId: u.attemptId, startedAt: u.at };
     }),
-  }));
+  };
+  });
 }

@@ -158,15 +158,25 @@ test("Registration, access codes, testing aids, student results and pilot export
   assert.equal(fromSameDevice.http, 409);
   assert.match(fromSameDevice.message, /device has already started/);
   assert.equal((await send(second.key, "/stage2/exam/start", "POST", { code: code.code }, undefined, { "Device-Token": "not-a-uuid" })).http, 400);
-  // Other devices may share the code: eight students start concurrently on their own devices.
-  const crowd = await Promise.all(Array.from({ length: 8 }, (_, i) => stage1("Fictional Crowd " + i)));
+  // Other devices may share the code: a class of thirty starts at the same moment on their own devices.
+  const crowd = await Promise.all(Array.from({ length: 30 }, (_, i) => stage1("Fictional Crowd " + i)));
+  const startedAt = Date.now();
   const starts = await Promise.all(crowd.map((s) => send(s.key, "/stage2/exam/start", "POST", { code: code.code })));
-  assert.deepEqual(starts.map((s) => s.http), Array(8).fill(200));
-  assert.deepEqual(await Promise.all(starts.map((s) => set2(s.attempt.id))), Array(8).fill("B"));
-  assert.equal(new Set(starts.map((s) => s.attempt.id)).size, 8);
+  const crowdMs = Date.now() - startedAt;
+  assert.deepEqual(starts.map((s) => s.http), Array(30).fill(200));
+  assert.ok(crowdMs < 10_000, `thirty simultaneous starts took ${crowdMs} ms`);
+  assert.deepEqual(await Promise.all(starts.map((s) => set2(s.attempt.id))), Array(30).fill("B"));
+  assert.equal(new Set(starts.map((s) => s.attempt.id)).size, 30);
+  // Every attempt holds its own memory items, and no item is left reserved without an attempt.
+  const crowdAttempts = await store.attempts().find({ _id: { $in: starts.map((s) => s.attempt.id) } }).toArray();
+  for (const type of ["number", "word"])
+    assert.equal(new Set(crowdAttempts.map((a) => a.memory[type].stimulusId)).size, 30, "distinct " + type + " items");
+  const reservedItems = await store.stimuli().find({ status: "reserved" }).toArray();
+  const live = new Set((await store.attempts().find({}, { projection: { _id: 1 } }).toArray()).map((a) => a._id));
+  assert.equal(reservedItems.filter((x) => !live.has(x.attemptId)).length, 0, "no orphaned reservations");
   listed = (await admin("/codes")).find((c) => c.code === code.code);
-  assert.equal(listed.uses, 9);
-  assert.equal(listed.attempts.length, 9);
+  assert.equal(listed.uses, 31);
+  assert.equal(listed.attempts.length, 31);
 
   // Expiry: no new attempts, but a student who started before expiry continues normally.
   await codesStore.accessCodes().updateOne({ _id: code.code.replace("-", "") }, { $set: { expiresAt: Date.now() - 1000 } });
