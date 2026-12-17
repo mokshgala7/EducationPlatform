@@ -188,7 +188,7 @@ export interface EditableQuestion {
   fields: { key: string; label: string; value: string; multiline: boolean }[];
   options: { id: string; text: string }[];
   /** The answer key: an option id (choices given) or a typed value. Null when the question has no key. */
-  correct: { value: string; choices: string[] | null } | null;
+  correct: { value: string; choices: string[] | null; locked?: boolean } | null;
   edited: { at: number; by: string } | null;
 }
 export interface QuestionEdit {

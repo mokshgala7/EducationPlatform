@@ -34,7 +34,7 @@ export function AssessmentQuestionsPage({ token }: { token: string }) {
           ))}
         </div>
       </div>
-      <p className="bs-hint">Edit the wording of any question and its options{stage === 2 ? ", and the correct answer" : ""}. The number of questions, their IDs, sets, difficulty and scoring stay the same. Changes apply straight away{stage === 4 ? " to attempts started after saving" : ""} and are recorded in the Activity Logs.</p>
+      <p className="bs-hint">Edit the wording of any question and its options{stage === 2 ? ", and the answer to typed questions" : ""}. The number of questions, their IDs, sets, difficulty and scoring stay the same. Changes apply straight away{stage === 4 ? " to attempts started after saving" : ""} and are recorded in the Activity Logs.</p>
       {!rows ? <Loading error={error} /> : <>
         <div className="bs-filters">
           <div className="bs-chips" role="group" aria-label="Section">
@@ -78,7 +78,7 @@ function QuestionForm({ token, question, close, saved }: {
       const body: QuestionEdit = {
         stage: question.stage, id: question.id, fields,
         ...(question.options.length ? { options } : {}),
-        ...(question.correct ? { correct } : {}),
+        ...(question.correct && !question.correct.locked ? { correct } : {}),
       };
       saved(await adminRequest<EditableQuestion>("/questions/save", token, body));
       close();
@@ -105,7 +105,13 @@ function QuestionForm({ token, question, close, saved }: {
           ))}
         </fieldset>
       )}
-      {question.correct && (
+      {question.correct?.locked && (
+        <div className="bs-field">Correct answer
+          <p className="bs-locked-key"><strong>{question.correct.value} — {options[question.correct.value]}</strong>
+            <small>Fixed: scores come from the option the scoring configuration rates as correct, so it can't be changed here. You can still edit the option's wording.</small></p>
+        </div>
+      )}
+      {question.correct && !question.correct.locked && (
         <label className="bs-field">Correct answer
           {question.correct.choices
             ? <select value={correct} onChange={e => setCorrect(e.target.value)}>

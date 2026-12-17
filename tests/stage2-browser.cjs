@@ -144,7 +144,8 @@ async function main() {
       await page.waitForURL(url + "/stage-2");
     }
     assert.equal(await page.getByRole("link", { name: /Developer review/ }).count(), 0, "no developer review link");
-    await page.getByRole("heading", { name: "Question blueprint" }).waitFor();
+    await page.getByRole("heading", { name: "What to expect" }).waitFor();
+    assert.equal(await page.getByText(/Question blueprint|Empathy|Work ethics/).count(), 0, "students are not shown how many questions each competency has");
     assert.equal(await page.getByText(/1,500|1500/).count(), 0); // Revision 3: no Stage 2 total out of 1,500
     // Access code: the set picker is gone; an administrator's code fixes the set.
     assert.equal(await page.getByLabel("SET A", { exact: true }).count(), 0, "students cannot choose a set");

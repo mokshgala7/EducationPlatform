@@ -89,21 +89,25 @@ test("Stage order is enforced and administrators can edit questions", { skip }, 
   assert.equal(stage2List.length, 150);
   const mcq = stage2List.find((q) => q.correct?.choices && q.options.length === 4);
   const other = mcq.correct.choices.find((c) => c !== mcq.correct.value);
+  assert.equal(mcq.correct.locked, true, "multiple-choice keys are read-only");
+  assert.equal((await call("/admin/questions/save", {
+    stage: 2, id: mcq.id, fields: { stem: "x", explanation: "" }, correct: other,
+  }, token)).http, 422, "the multiple-choice key cannot be changed: scoring uses the configuration's rating");
   const saved = await call("/admin/questions/save", {
     stage: 2, id: mcq.id, fields: { stem: "Edited stem for testing", explanation: "Edited explanation" },
-    options: { [other]: "Edited option text" }, correct: other,
+    options: { [other]: "Edited option text" }, correct: mcq.correct.value,
   }, token);
   assert.equal(saved.http, 200);
   assert.equal(saved.fields[0].value, "Edited stem for testing");
   assert.ok(saved.edited?.by === "editor@example.test");
   const stored = await store.questions().findOne({ id: mcq.id, version: require("../backend/dist/assessment/domain").bankVersion });
   assert.equal(stored.stem, "Edited stem for testing");
-  assert.equal(stored.correct, other);
+  assert.equal(stored.correct, mcq.correct.value);
   assert.equal(stored.options[other], "Edited option text");
   assert.equal((await call("/admin/questions/save", { stage: 2, id: mcq.id, fields: { stem: "x", explanation: "" }, options: { Z: "new" } }, token)).http, 422,
     "options cannot be added");
-  assert.equal((await call("/admin/questions/save", { stage: 2, id: mcq.id, fields: { stem: "x", explanation: "" }, correct: "Z" }, token)).http, 422,
-    "the key must be an existing option");
+  const typed = stage2List.find((q) => q.correct && !q.correct.choices);
+  assert.equal(typed.correct.locked, undefined, "typed answers stay editable");
   await store.seed(); // a restart keeps the edit instead of refusing to start
 
   const stage3List = await list(3, token);

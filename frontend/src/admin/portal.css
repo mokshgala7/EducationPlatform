@@ -318,3 +318,6 @@
   .codes-actions { width: 100%; }
   .codes-actions .bs-btn { flex: 1; }
 }
+
+.bs-locked-key { display: grid; gap: 4px; margin: 6px 0 0; padding: 8px 10px; border: 1px solid var(--bs-line, #e3e3e3); border-radius: 6px; background: #fafafa; }
+.bs-locked-key small { color: #555; font-size: 0.85rem; }

@@ -5,7 +5,6 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Bookmark, ChevronUp, LockKeyhole } from "lucide-react";
 import {
   blankResponse,
-  blueprint,
   type ExamView,
   type SetId,
 } from "@bfsi/validation";
@@ -139,29 +138,12 @@ function Intro({
             <Rules />
           </section>
           <section>
-            <h2>Question blueprint</h2>
-            <table>
-              <thead>
-                <tr>
-                  <th>Competency</th>
-                  <th>Questions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {blueprint.map(([name, count]) => (
-                  <tr key={name}>
-                    <td>{name}</td>
-                    <td>{count}</td>
-                  </tr>
-                ))}
-              </tbody>
-              <tfoot>
-                <tr>
-                  <th>Total</th>
-                  <td>50</td>
-                </tr>
-              </tfoot>
-            </table>
+            <h2>What to expect</h2>
+            <ul>
+              <li>50 questions on reasoning, business and financial calculations, and workplace situations.</li>
+              <li>A calculator is available on calculation questions.</li>
+              <li>A scribble board for rough work is available on every question. Notes are not submitted.</li>
+            </ul>
           </section>
         </div>
         <ProctoringConsent proctor={proctor} />

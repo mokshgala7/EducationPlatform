@@ -1,6 +1,7 @@
 /**
  * Admin question editor. Administrators can change the wording of any question (Stages 2–4), its options and,
- * for Stage 2, the answer key. Structure never changes: question and option IDs, counts, sets, difficulty and the
+ * for Stage 2 typed questions, the answer key. Multiple-choice keys are read-only: scoring rates options from the
+ * private scoring configuration, so changing the key here would not change any score. Structure never changes: question and option IDs, counts, sets, difficulty and the
  * scoring configuration stay as they are, so scoring keeps working. Every change is written to the Activity Logs.
  */
 import { z } from "zod";
@@ -27,7 +28,9 @@ export async function listQuestions(stage: 2 | 3 | 4): Promise<EditableQuestion[
         fields: [field("stem", "Question", q.stem), field("explanation", "Explanation", q.explanation ?? "")],
         options: Object.entries(q.options ?? {}).map(([id, text]) => ({ id, text })),
         // Memory-recall answers are the value shown to each student, so they have no fixed key.
-        correct: q.memory ? null : { value: q.correct, choices: q.kind === "mcq" ? Object.keys(q.options) : null },
+        correct: q.memory ? null : q.kind === "mcq"
+          ? { value: q.correct, choices: Object.keys(q.options), locked: true }
+          : { value: q.correct, choices: null },
         edited: editedOf(q as Edited),
       }));
   }
@@ -91,7 +94,8 @@ export async function saveQuestion(edit: QuestionEdit, actor: AdminActor) {
     }
     let correct = q.correct;
     if (edit.correct !== undefined && !q.memory) {
-      if (q.kind === "mcq" && !(edit.correct in options)) throw new ExamError(422, "The correct answer must be one of the options.");
+      if (q.kind === "mcq" && edit.correct !== q.correct)
+        throw new ExamError(422, "The correct option of a multiple-choice question cannot be changed here: scoring uses the option rated correct in the scoring configuration.");
       correct = edit.correct;
     }
     await questions().updateOne({ _id: q._id }, { $set: { stem: t(edit.fields.stem), explanation: t(edit.fields.explanation), options, correct, ...stamp } });
