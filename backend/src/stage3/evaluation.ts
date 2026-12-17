@@ -197,7 +197,8 @@ export async function evaluationView(attemptId: string): Promise<EvaluationAttem
         ...(a.responses[id]?.html ? { responseHtml: sanitizeAnswerHtml(a.responses[id]!.html!) } : {}),
         reference: { expected: q.expected, model: q.model, elements: q.elements, explanation: q.explanation },
         approaches: c.approaches.map(ap => ({
-          index: ap.index, approach: ap.approach, tier: ap.tier,
+          // The description may have been edited in the admin portal; the tier and ceiling come from the scoring configuration.
+          index: ap.index, approach: q.alternatives?.[ap.index]?.approach ?? ap.approach, tier: ap.tier,
           ceilingPercent: Q.of(cfg.stage3.tiers[ap.tier].fraction).mul(100).truncate(0),
           ceiling: Q.of(cfg.stage3.tiers[ap.tier].fraction).mul(c.marks).truncate(2),
           definition: cfg.stage3.tiers[ap.tier].definition,

@@ -46,6 +46,8 @@ export async function listQuestions(stage: 2 | 3 | 4): Promise<EditableQuestion[
         ]),
         field("expected", "Expected answer", q.expected), field("model", "Model answer", q.model),
         field("elements", "Key elements", q.elements), field("explanation", "Explanation", q.explanation),
+        // Descriptions of the acceptable answer approaches. The score ceiling of each approach is fixed.
+        ...q.alternatives.map((alt, i) => field(`approach.${i}`, `Answer approach ${i + 1} (scores up to ${alt.maximum} of ${q.marks} marks)`, alt.approach)),
       ],
       options: [], correct: null, edited: editedOf(q as Edited),
     }));
@@ -103,12 +105,17 @@ export async function saveQuestion(edit: QuestionEdit, actor: AdminActor) {
     const q = await cases().findOne({ version: stage3Version, id: edit.id });
     if (!q) throw new ExamError(404, "Question not found.");
     const conceptKeys = q.concepts.flatMap((_, i) => [`concept.${i}.title`, `concept.${i}.text`]);
-    nonEmpty(edit.fields, ["title", "category", "question", "expected", "model", "elements", "explanation", ...conceptKeys]);
+    const approachKeys = q.alternatives.map((_, i) => `approach.${i}`);
+    // Approach descriptions are optional in a request (older clients); when sent they must have text.
+    for (const key of approachKeys) if (key in edit.fields && !edit.fields[key]?.trim()) throw new ExamError(422, "Every field needs text.");
+    nonEmpty(Object.fromEntries(Object.entries(edit.fields).filter(([k]) => !approachKeys.includes(k))),
+      ["title", "category", "question", "expected", "model", "elements", "explanation", ...conceptKeys]);
     const f = edit.fields;
     await cases().updateOne({ _id: q._id }, { $set: {
       title: t(f.title), category: t(f.category), question: t(f.question), expected: t(f.expected), model: t(f.model),
       elements: t(f.elements), explanation: t(f.explanation),
-      concepts: q.concepts.map((_, i) => ({ title: t(f[`concept.${i}.title`]), text: t(f[`concept.${i}.text`]) })), ...stamp,
+      concepts: q.concepts.map((_, i) => ({ title: t(f[`concept.${i}.title`]), text: t(f[`concept.${i}.text`]) })),
+      alternatives: q.alternatives.map((alt, i) => ({ ...alt, approach: f[`approach.${i}`] !== undefined ? t(f[`approach.${i}`]) : alt.approach })), ...stamp,
     } });
   } else {
     const q = stage4BankForEditing().sections.flat().find(x => x.id === edit.id);

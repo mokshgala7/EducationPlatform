@@ -116,6 +116,18 @@ test("Stage order is enforced and administrators can edit questions", { skip }, 
   const fields = Object.fromEntries(c.fields.map((f) => [f.key, f.value]));
   assert.equal((await call("/admin/questions/save", { stage: 3, id: c.id, fields: { ...fields, question: "Edited case question" } }, token)).http, 200);
   assert.equal((await cases().findOne({ id: c.id })).question, "Edited case question");
+  // Marking references, including each answer approach's description, are editable; approach ceilings are not.
+  const approachField = c.fields.find((f) => f.key === "approach.1");
+  assert.ok(approachField && /scores up to \d+ of \d+ marks/.test(approachField.label), "approach descriptions are listed");
+  const before = await cases().findOne({ id: c.id });
+  assert.equal((await call("/admin/questions/save", { stage: 3, id: c.id,
+    fields: { ...fields, model: "Edited model answer", "approach.1": "Edited approach description" } }, token)).http, 200);
+  const after = await cases().findOne({ id: c.id });
+  assert.equal(after.model, "Edited model answer");
+  assert.equal(after.alternatives[1].approach, "Edited approach description");
+  assert.deepEqual(after.alternatives.map((x) => x.maximum), before.alternatives.map((x) => x.maximum), "ceilings unchanged");
+  assert.equal((await call("/admin/questions/save", { stage: 3, id: c.id, fields: { ...fields, "approach.1": " " } }, token)).http, 422);
+  assert.equal((await call("/admin/questions/save", { stage: 3, id: c.id, fields: { ...fields, "approach.9": "x" } }, token)).http, 422);
   await seedStage3();
 
   const stage4List = await list(4, token);

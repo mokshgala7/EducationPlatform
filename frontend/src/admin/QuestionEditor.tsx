@@ -36,6 +36,7 @@ export function AssessmentQuestionsPage({ token }: { token: string }) {
         </div>
       </div>
       <p className="bs-hint">Edit the wording of any question and its options{stage === 2 ? ", and the answer to typed questions" : ""}. The number of questions, their IDs, sets, difficulty and scoring stay the same. Changes apply straight away{stage === 4 ? " to attempts started after saving" : ""} and are recorded in the Activity Logs.</p>
+      {stage === 3 && <p className="bs-hint">The expected answer, model answer, key elements, explanation and answer-approach descriptions are the marking reference shown to evaluators, and the reference an AI marker will use. Each approach's score ceiling stays fixed.</p>}
       {!rows ? <Loading error={error} /> : <>
         <div className="bs-filters">
           <div className="bs-chips" role="group" aria-label="Section">
