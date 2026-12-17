@@ -599,8 +599,7 @@ export default function Exam() {
                 />
               </label>
             )}
-            <div className="answer-info">
-              Category: {q.category}
+            {(q.memory || q.hint) && <div className="answer-info">
               {q.memory ? (
                 <p>
                   Answer and explanation will be available after submission.
@@ -613,7 +612,7 @@ export default function Exam() {
                   </>
                 )
               )}
-            </div>
+            </div>}
           </section>
         </main>
       )}

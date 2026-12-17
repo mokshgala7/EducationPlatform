@@ -406,7 +406,6 @@ export default function Stage3() {
                 ? " · Below expected length"
                 : ""}
             </p>
-            <p className="written-count">Category: {q.category}</p>
             <Reference q={q} />
           </section>
         </main>
