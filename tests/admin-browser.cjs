@@ -132,6 +132,18 @@ async function main() {
     assert.ok(await noOverflow());
     await page.getByRole("heading", { name: "Marking history" }).waitFor();
     await page.getByRole("cell", { name: /AI marker/ }).first().waitFor();
+    // An administrator changes the AI's marks; a reason is required, and the system recalculates.
+    await page.getByRole("button", { name: "Change marks" }).click();
+    const case1 = page.getByRole("region", { name: "Case 1" });
+    await case1.getByRole("radio", { name: /^Selection of appropriate solution: level 3, / }).check();
+    const saveChanged = page.getByRole("button", { name: "Save changed marks" });
+    assert.equal(await saveChanged.isDisabled(), true, "a change needs a reason");
+    await page.getByLabel("Reason for changing the marks (required)").fill("Moderation check");
+    await saveChanged.click();
+    await page.getByRole("status").filter({ hasText: /emailed again saying their marks have changed/ }).waitFor();
+    await page.getByText("Marks 277.50 of 300", { exact: false }).waitFor(); // 300 − 90 + 90 × 3/4
+    await page.getByRole("cell", { name: "Moderation check" }).waitFor();
+    assert.equal((await s3.written().findOne({})).evaluation.evaluator, "Portal Owner (owner@example.test)");
 
     // ---- Quadrants: the candidate is placed in a quadrant from the scores alone; the profile shows the charts.
     await nav("Quadrants");

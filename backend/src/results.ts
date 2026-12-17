@@ -9,6 +9,8 @@ import { enrolledStage1 } from "./eligibility";
 import { ExamError } from "./assessment/store";
 import { refreshFinalReport } from "./scoring/report";
 import { scoringConfig } from "./scoring/config";
+import { written } from "./stage3/store";
+import { aiState } from "./stage3/ai";
 
 export function resultRoutes(directStageAccess = false) {
   const router = Router();
@@ -29,7 +31,13 @@ export function resultRoutes(directStageAccess = false) {
     const state = await refreshFinalReport(String(student._id));
     const stages = { stage2: state.stages.stage2, stage3: state.stages.stage3 !== "missing", stage4: state.stages.stage4 };
     if (!state.report) {
-      res.json({ status: state.status === "AWAITING_STAGE3_EVALUATION" ? "awaiting_evaluation" : "in_progress", stages } satisfies StudentResults);
+      if (state.status === "AWAITING_STAGE3_EVALUATION") {
+        const attempt = await written().findOne({ studentId: String(student._id), submittedAt: { $exists: true } }, { sort: { submittedAt: -1 } });
+        const ai = attempt ? aiState(attempt).status : "off";
+        res.json({ status: "awaiting_evaluation", stages, marking: ai === "failed" || ai === "off" ? "delayed" : "in_progress" } satisfies StudentResults);
+        return;
+      }
+      res.json({ status: "in_progress", stages } satisfies StudentResults);
       return;
     }
     const report = state.report;

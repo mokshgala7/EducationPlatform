@@ -9,6 +9,44 @@ import { apiUrl, assessmentKey, studentHeaders } from "../api";
 import { Modal } from "./Exam";
 import "./exam.css";
 import { RetryRequest } from "./RetryRequest";
+import type { StudentResults } from "@bfsi/validation";
+
+/** After Stage 4: results are emailed once Stage 3 is marked (normally within seconds); if marking failed, the team follows up. */
+function FinishedMessage() {
+  const [state, setState] = useState<"checking" | "ready" | "in_progress" | "delayed">("checking");
+  useEffect(() => {
+    let stop = false, tries = 0;
+    async function check() {
+      try {
+        const token = await assessmentKey();
+        if (!token) return;
+        const r = await fetch(apiUrl("/results"), { headers: studentHeaders(token), signal: AbortSignal.timeout(20_000) });
+        const body = (await r.json().catch(() => null)) as StudentResults | null;
+        if (stop || !body) return;
+        const next = body.status === "ready" ? "ready" : body.marking === "delayed" ? "delayed" : "in_progress";
+        setState(next);
+        // Keep checking for a few minutes while marking is still running.
+        if (next === "in_progress" && ++tries < 36) setTimeout(() => void check(), 5_000);
+      } catch {
+        if (!stop) setState(s => (s === "checking" ? "in_progress" : s));
+      }
+    }
+    void check();
+    return () => { stop = true; };
+  }, []);
+  if (state === "delayed") return <>
+    <h1>We will get back to you</h1>
+    <p>You have completed all four stages. Your Stage 3 answers need a little more time to evaluate. Our team will review them and email your results report to the email address you registered with.</p>
+  </>;
+  if (state === "ready") return <>
+    <h1>Assessment complete</h1>
+    <p>You have completed all four stages. Your results report has been emailed to the email address you registered with. Please check your inbox, including the spam folder.</p>
+  </>;
+  return <>
+    <h1>Assessment complete</h1>
+    <p>You have completed all four stages. Your Stage 3 answers are being evaluated{state === "checking" ? "" : " now"}. Your results report will be emailed to the email address you registered with in a few minutes.</p>
+  </>;
+}
 import { useProctoring } from "../proctoring/useProctoring";
 import { ProctoringConsent, ProctoringMonitor } from "../proctoring/Proctoring";
 import "../admin/admin.css";
@@ -175,9 +213,7 @@ export default function Stage4() {
   if (!view) return <Stage4Frame><h1>{title}</h1>{feedback || <p>Checking Stage 4 access…</p>}</Stage4Frame>;
   if (a?.submittedAt) return (
       <Stage4Frame>
-        <h1>We will get back to you</h1>
-        <p>You have completed all four stages. Your Stage 3 answers are now being evaluated. Once the evaluation is complete, we will email your results report to the email address you registered with.</p>
-        <p>Your results will also appear on the results page.</p>
+        <FinishedMessage />
         <div className="submission-actions">
           <Link className="dark-btn" to="/results">View your results</Link>
         </div>

@@ -132,15 +132,17 @@ test("Admin portal: sign-in, roles, candidates, retries, deletion and audit", { 
   assert.equal(dash.metrics.registered, 1);
   assert.equal(dash.metrics.pendingStage3, 1);
   assert.equal(dash.progress.stage4, 1);
-  // Stage 3 is marked by AI: signed-in administrators cannot mark it by hand (AI is off in this test, so it waits).
+  // AI is off in this test, so the attempt waits; a signed-in evaluator can mark it manually, under their own name.
   const view = await call("/admin/stage3/" + written1, {}, evaluator);
   assert.equal(view.ai.status, "off");
-  const lines = view.cases.map((c) => ({ questionId: c.id, approachIndex: c.approaches.find((a) => a.tier === "T1").index, levels: [4, 4, 4, 4, 4] }));
-  assert.equal((await call("/admin/stage3/" + written1 + "/evaluate", { lines }, evaluator)).http, 409);
+  assert.equal((await send(one.key, "/results")).marking, "delayed", "the student is told the team will get back to them");
   assert.equal((await call("/admin/stage3/" + written1 + "/ai-retry", {}, evaluator)).http, 503, "no Gemini key configured");
-  // The service key (operations) can still record marks; the report is then generated.
-  const evaluated = await fx.admin("/stage3/" + written1 + "/evaluate", { evaluator: "Operations", lines });
-  assert.equal(evaluated.evaluatedBy, "Operations");
+  const evaluated = await call("/admin/stage3/" + written1 + "/evaluate", {
+    evaluator: "Someone else",
+    lines: view.cases.map((c) => ({ questionId: c.id, approachIndex: c.approaches.find((a) => a.tier === "T1").index, levels: [4, 4, 4, 4, 4] })),
+  }, evaluator);
+  assert.equal(evaluated.http, 200);
+  assert.equal(evaluated.evaluatedBy, "Eva Luator (evaluator@example.test)", "the evaluator cannot be impersonated");
   assert.equal(await finalReports().countDocuments(), 1);
   dash = await call("/admin/portal/dashboard", {}, owner);
   assert.equal(dash.metrics.classified, 1);
@@ -165,7 +167,7 @@ test("Admin portal: sign-in, roles, candidates, retries, deletion and audit", { 
   assert.equal(detail.stage2.details.length, 50);
   assert.equal(detail.stage4.length, 93);
   assert.equal(detail.registration["Full name"], "Fictional Candidate One");
-  assert.ok(detail.activity.some((a) => a.action === "stage3.ai_retry" || a.action === "stage3.evaluated"));
+  assert.ok(detail.activity.some((a) => a.action === "stage3.evaluated"));
   // Students never reach the portal data, and their results stay radar-only.
   assert.equal((await send(one.key, "/admin/candidates", "POST", {})).http, 401);
   const results = await send(one.key, "/results");

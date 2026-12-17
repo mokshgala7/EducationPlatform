@@ -187,6 +187,8 @@ export interface LevelEvaluationLine {
 export interface StudentResults {
   status: "ready" | "awaiting_evaluation" | "in_progress" | "unavailable";
   stages: { stage2: boolean; stage3: boolean; stage4: boolean };
+  /** While awaiting evaluation: "delayed" when automatic marking could not finish and the team will follow up. */
+  marking?: "in_progress" | "delayed";
   generatedAt?: number;
   parameters?: { id: string; name: string; score: string | null }[];
 }

@@ -184,8 +184,6 @@ export function adminRoutes() {
     const attemptId = z.string().uuid().safeParse(req.params.attemptId);
     if (!attemptId.success) throw new ExamError(422, "Invalid attempt.");
     const actor = actorOf(res);
-    // Stage 3 is marked automatically by AI. Manual marking is kept only for the service key (tests and operations).
-    if (!actor.service) throw new ExamError(409, "Stage 3 is marked automatically by AI. Use Retry AI marking if it failed.");
     // The evaluator is the signed-in administrator; only the service key may name one.
     const evaluator = actor.service ? req.body?.evaluator : `${actor.name} (${actor.email})`;
     let studentId: string | undefined;

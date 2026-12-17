@@ -63,7 +63,7 @@ test("Stage 3 is marked automatically by AI; the backend computes the marks", { 
   const server = await new Promise((resolve) => { const s = createApp(configure(), []).listen(0, "127.0.0.1", () => resolve(s)); });
   t.after(() => new Promise((resolve) => server.close(resolve)));
   const api = "http://127.0.0.1:" + server.address().port + "/api/v1";
-  const { admin, stage1, stage2, stage3, stage4 } = fixtures(api, adminKey);
+  const { admin, send, stage1, stage2, stage3, stage4 } = fixtures(api, adminKey);
   const settled = async (id) => {
     for (let i = 0; i < 100; i++) {
       const a = await s3.written().findOne({ _id: id });
@@ -110,6 +110,19 @@ test("Stage 3 is marked automatically by AI; the backend computes the marks", { 
   assert.match(a1.ai.cases[0].referenceHash, /^[0-9a-f]{16}$/);
   const marksFor = (lines) => lines.reduce((s, l) => s + (l.marks ?? 0), 0);
   assert.ok(marksFor(a1.evaluation.lines) > 0 && marksFor(a1.evaluation.lines) < 1500);
+  // An administrator changes the AI's marks (a reason is required); the change is recorded and re-scored.
+  const lines1 = a1.evaluation.lines.filter((l) => l.levels).map((l) => ({ questionId: l.questionId, approachIndex: 1, levels: [2, 2, 2, 2, 2] }));
+  assert.equal((await admin("/stage3/" + id1 + "/evaluate", { evaluator: "Ops", lines: lines1 })).http, 422, "reason required");
+  const changed = await admin("/stage3/" + id1 + "/evaluate", { evaluator: "Ops", reason: "Moderation", lines: lines1 });
+  assert.equal(changed.evaluatedBy, "Ops");
+  assert.equal(changed.history.at(-1).action, "revised");
+  assert.ok(changed.cases.filter((c) => c.saved?.levels.length).every((c) => c.saved.levels.join() === "2,2,2,2,2"));
+  // The changed-marks email says so.
+  const { message } = require("../backend/dist/mail/results");
+  const rows = [{ id: "P01", name: "Reasoning ability", score: "7.50" }];
+  assert.match(message("A", rows, undefined, undefined, true).html, /Your marks have changed/);
+  assert.match(message("A", rows, undefined, undefined, true).text, /reviewed and changed/);
+  assert.doesNotMatch(message("A", rows).html, /changed/);
   // No report until Stage 4 is done; then it is generated straight away.
   assert.equal(await finalReports().countDocuments({ studentId: one.studentId }), 0);
   await stage4(one, true);
@@ -135,6 +148,9 @@ test("Stage 3 is marked automatically by AI; the backend computes the marks", { 
   const id3 = await stage3(three.key, "A");
   const a3 = await settled(id3);
   assert.equal(a3.ai.status, "failed");
+  // After Stage 4 the student is told the team will get back to them.
+  await stage4(three, false);
+  assert.equal((await send(three.key, "/results")).marking, "delayed");
   assert.equal(a3.evaluation.status, "pending");
   assert.match(a3.ai.error, /HTTP 400/);
   const queued = (await admin("/stage3/queue")).find((x) => x.attemptId === id3);

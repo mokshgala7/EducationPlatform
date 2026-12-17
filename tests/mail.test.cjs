@@ -131,6 +131,8 @@ test("Results are emailed once after Stage 3 evaluation, with parameter scores o
   // A revision that changes the scores sends the updated results.
   await admin("/stage3/" + w + "/evaluate", { evaluator: "Mail evaluator", reason: "Revised", lines: lines.map((l) => ({ ...l, levels: [4, 4, 4, 4, 4] })) });
   await waitFor(() => smtp.messages.length === 2);
+  assert.match(decode(smtp.messages[1].body), /Subject: Your BeyondSure marks have changed/);
+  assert.match(decode(smtp.messages[1].body), /reviewed and changed/);
 
   // Admin resend.
   const resent = await admin("/candidates/" + student.studentId + "/email-results");

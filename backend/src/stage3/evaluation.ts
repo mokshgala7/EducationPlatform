@@ -67,6 +67,7 @@ export async function recordEvaluation(input: unknown, actorKey = "") {
   const data = marking.parse(input);
   const cfg = requireConfig();
   let studentId: string | undefined;
+  let revised = false;
   await mongoose.connection.transaction(async (session) => {
     const a = await written().findOne({ _id: data.attemptId }, { session });
     if (!a?.submittedAt || !a.evaluation)
@@ -75,6 +76,10 @@ export async function recordEvaluation(input: unknown, actorKey = "") {
       .find({ version: a.version, id: { $in: a.order } }, { session })
       .toArray();
     const revising = a.evaluation.status === "evaluated";
+    // Only a real change of approach or levels counts (re-saving the same marks does not email the student again).
+    const key = (ls: { questionId: string; approachIndex?: number | null; levels?: number[] }[] = []) =>
+      JSON.stringify(ls.filter(l => l.levels?.length).map(l => [l.questionId, l.approachIndex ?? null, l.levels]).sort());
+    revised = revising && key(a.evaluation.lines as never) !== key(data.lines);
     if (revising && !data.reason)
       throw new ExamError(422, "Give a reason for changing an existing evaluation.");
     const inputs = evaluationInputs(a, questions);
@@ -152,7 +157,7 @@ export async function recordEvaluation(input: unknown, actorKey = "") {
   });
   if (studentId) {
     await refreshFinalReport(studentId).catch(error => console.error("Final report refresh failed", error));
-    notifyResults(studentId);
+    notifyResults(studentId, revised);
   }
   return studentId;
 }

@@ -72,7 +72,7 @@ function scoreTable(rows: Row[]) {
 </tr>`).join("");
 }
 
-export function message(name: string, all: Row[], course: CourseNotice = { required: false, focusAreas: [] }, chart?: string) {
+export function message(name: string, all: Row[], course: CourseNotice = { required: false, focusAreas: [] }, chart?: string, updated = false) {
   // Only scored competencies are listed.
   const rows = all.filter(r => r.score !== null);
   const { top, low } = highlights(rows);
@@ -82,7 +82,9 @@ export function message(name: string, all: Row[], course: CourseNotice = { requi
   const courseText = "Personality Development Course: your Overall personality score is below 7, so you are required to complete our Personality Development Course. We will contact you with the details." + focus;
   const text = [
     `Dear ${name},`, "",
-    "Your BeyondSure educational assessment has been evaluated. Your competency scores (out of 10) are:", "",
+    updated
+      ? "Your Stage 3 marks have been reviewed and changed, so your results have been updated. Your updated competency scores (out of 10) are:"
+      : "Your BeyondSure educational assessment has been evaluated. Your competency scores (out of 10) are:", "",
     ...rows.map(r => `${r.name}: ${r.score} / 10`), "",
     ...(top.length ? [`Your strongest areas: ${list(top)}.`] : []),
     ...(low.length ? [`Areas to develop: ${list(low)}.`] : []), "",
@@ -91,9 +93,11 @@ export function message(name: string, all: Row[], course: CourseNotice = { requi
     "BeyondSure Assessments",
   ].join("\n");
   const html = `<div style="font-family:'Times New Roman',Times,serif;color:#111;max-width:620px;margin:0 auto">
-<h2 style="color:#1e6b3a;margin:0 0 12px">Your assessment results</h2>
+<h2 style="color:#1e6b3a;margin:0 0 12px">${updated ? "Your marks have changed" : "Your assessment results"}</h2>
 <p>Dear ${escape(name)},</p>
-<p>Your BeyondSure educational assessment has been evaluated. Your competency scores are shown below, each out of 10.</p>
+<p>${updated
+    ? "Your Stage 3 marks have been reviewed and changed, so your results have been updated. This email replaces the results we sent you earlier. Your updated competency scores are shown below, each out of 10."
+    : "Your BeyondSure educational assessment has been evaluated. Your competency scores are shown below, each out of 10."}</p>
 ${course.required ? `<div style="border:1px solid #d9a441;background:#fdf6e7;border-radius:6px;padding:12px 14px;margin:14px 0">
 <strong>Personality Development Course</strong><br>
 Your Overall personality score is below 7, so you are required to complete our Personality Development Course. We will contact you with the details.${course.focusAreas.length ? `<br>The course will focus on: ${escape(course.focusAreas.join(", "))}.` : ""}
@@ -112,7 +116,7 @@ ${low.length ? `<h3 style="margin:16px 0 6px">Areas to develop</h3><ul style="ma
  * Emails the student's results if their report is ready and this version of it has not been emailed yet.
  * `force` resends even when this version was already sent (the admin Resend button).
  */
-export async function sendResultsEmail(studentId: string, force = false): Promise<ResultEmailStatus> {
+export async function sendResultsEmail(studentId: string, force = false, marksChanged = false): Promise<ResultEmailStatus> {
   if (!scoringConfig()) return { status: "not_ready" };
   const state = await refreshFinalReport(studentId);
   if (!state.report) return { status: "not_ready" };
@@ -137,6 +141,9 @@ export async function sendResultsEmail(studentId: string, force = false): Promis
     await emails().updateOne({ _id: studentId }, { $set: { to, reportKey, status: "not_configured", updatedAt: now }, $setOnInsert: { sends: 0 } }, { upsert: true });
     return statusOf(await emails().findOne({ _id: studentId }));
   }
+  // An earlier version of the results was already emailed: this one says the marks have changed.
+  const before = await emails().findOne({ _id: studentId });
+  const updated = (marksChanged || (before?.reportKey !== reportKey)) && (before?.sends ?? 0) > 0;
   // Claim the send so two triggers at once cannot email the student twice.
   const claimable = force
     ? { _id: studentId, status: { $ne: "sending" as const } }
@@ -154,11 +161,11 @@ export async function sendResultsEmail(studentId: string, force = false): Promis
   const chartId = "radar@beyondsure";
   let png: Buffer | null = null;
   try { png = radarPng(rows); } catch (error) { console.error("Radar chart image failed", error); }
-  const { text, html } = message(student?.fullName ?? "Student", rows, { required: pdc.recommended === true, focusAreas: pdc.recommended ? [...new Set(pdc.focusAreas.map(f => f.replace(/\s*\(.*\)\s*$/, "")))] : [] }, png ? chartId : undefined);
+  const { text, html } = message(student?.fullName ?? "Student", rows, { required: pdc.recommended === true, focusAreas: pdc.recommended ? [...new Set(pdc.focusAreas.map(f => f.replace(/\s*\(.*\)\s*$/, "")))] : [] }, png ? chartId : undefined, updated);
   try {
     await transport().sendMail({
       from: { name: process.env.MAIL_FROM_NAME?.trim() || "BeyondSure Assessments", address: user() || "no-reply@localhost" },
-      to, subject: "Your BeyondSure assessment results", text, html,
+      to, subject: updated ? "Your BeyondSure marks have changed" : "Your BeyondSure assessment results", text, html,
       attachments: png ? [{ filename: "competency-radar.png", content: png, cid: chartId, contentType: "image/png" }] : [],
     });
     await emails().updateOne({ _id: studentId }, { $set: { status: "sent", sentAt: Date.now(), updatedAt: Date.now() }, $inc: { sends: 1 } });
@@ -171,8 +178,9 @@ export async function sendResultsEmail(studentId: string, force = false): Promis
 }
 
 /** Fire-and-forget trigger used after Stage 3 evaluation and Stage 4 submission. */
-export function notifyResults(studentId: string) {
-  void sendResultsEmail(studentId).catch(error => console.error("Results email trigger failed", error));
+export function notifyResults(studentId: string, marksChanged = false) {
+  // A manual change of marks always emails the student again (if their results were already sent).
+  void sendResultsEmail(studentId, marksChanged, marksChanged).catch(error => console.error("Results email trigger failed", error));
 }
 
 function statusOf(doc: StoredEmail | null): ResultEmailStatus {

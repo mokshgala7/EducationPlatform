@@ -110,7 +110,9 @@ export default function Results() {
             <li>Stage 4 {data.stages.stage4 ? "submitted" : "not yet submitted"}{!data.stages.stage4 && <> · <Link to="/stage-4">Open Stage 4</Link></>}</li>
           </ul>
         </>}
-        {data?.status === "awaiting_evaluation" && <p>You have completed all four stages. Your Stage 3 answers are now being evaluated. Once the evaluation is complete, we will email your results report to the email address you registered with. Your profile will also appear here.</p>}
+        {data?.status === "awaiting_evaluation" && (data.marking === "delayed"
+          ? <p>You have completed all four stages. Your Stage 3 answers need a little more time to evaluate. Our team will review them and email your results report to the email address you registered with. Your profile will also appear here.</p>
+          : <p>You have completed all four stages. Your Stage 3 answers are being evaluated. Your results report will be emailed to the email address you registered with in a few minutes. Your profile will also appear here.</p>)}
         {data?.status === "unavailable" && <p>Results are temporarily unavailable. Try again later.</p>}
         {data?.status === "ready" && <>
           <p>Each of the 20 competency parameters is scored independently out of 10. Scores are truncated to two decimal places.</p>
