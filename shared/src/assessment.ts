@@ -19,7 +19,8 @@ export interface ResponseState {
 export interface Item {
   id: string;
   stem: string;
-  category: string;
+  /** Admin-only: present in stored results, never in questions sent to students. */
+  category?: string;
   visual: string | null;
   /** API path of the diagram for students (no question-set information); option tiles append "/<option id>". */
   visualUrl?: string;

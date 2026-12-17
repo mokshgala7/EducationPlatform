@@ -95,7 +95,6 @@ export function visibleCase(q: BankQuestion, show: boolean): CaseQuestion {
   const {
     id,
     title,
-    category,
     marks,
     concepts,
     question,
@@ -107,7 +106,6 @@ export function visibleCase(q: BankQuestion, show: boolean): CaseQuestion {
   return {
     id,
     title,
-    category,
     marks,
     concepts,
     question,

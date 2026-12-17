@@ -113,7 +113,8 @@ export function validateBank(qs: Question[]) {
       throw Error("Incomplete question");
   }
 }
-export function publicItem(q: Question, a: Attempt, hints: boolean): Item {
+/** Question as sent to the student. `internal` adds the category, which only stored results (admin views) carry. */
+export function publicItem(q: Question, a: Attempt, hints: boolean, internal = false): Item {
   const order = a.options[q.id];
   const options = order.map((id, i) => ({
     id,
@@ -127,7 +128,7 @@ export function publicItem(q: Question, a: Attempt, hints: boolean): Item {
     stem: q.stem,
     kind: q.kind,
     visual: q.visual,
-    category: q.category,
+    ...(internal ? { category: q.category } : {}),
     memory: q.memory,
     options,
     ...(hints && !q.memory
@@ -175,7 +176,7 @@ export function itemResults(a: Attempt, qs: Question[]): Stage2Responses {
     const value = (a.responses[id] ?? blankResponse()).answer.trim();
     const key = q.memory ? a.memory[q.memory].value : keyFor(q, a);
     const right = matches(q, a, value);
-    const item = publicItem(q, a, false);
+    const item = publicItem(q, a, false, true);
     return {
       item,
       response: answerLabel(value, item.options),

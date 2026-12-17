@@ -42,7 +42,6 @@ export interface ReferenceAnswer {
 export interface CaseQuestion {
   id: string;
   title: string;
-  category: string;
   marks: number;
   concepts: { title: string; text: string }[];
   question: string;
