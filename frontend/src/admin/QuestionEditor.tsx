@@ -22,8 +22,9 @@ export function AssessmentQuestionsPage({ token }: { token: string }) {
     } catch (e) { setError(e instanceof Error ? e.message : "Could not load questions."); }
   }, [stage, token]);
   useEffect(() => { void load(); }, [load]);
-  const groups = useMemo(() => [...new Set((rows ?? []).map(r => r.group))], [rows]);
-  const shown = (rows ?? []).filter(r => r.group === group &&
+  const groups = useMemo(() => [...new Set((rows ?? []).filter(r => r.stage === stage).map(r => r.group))], [rows, stage]);
+  // Only this stage's rows: right after switching stages the previous stage's list is still loaded.
+  const shown = (rows ?? []).filter(r => r.stage === stage && r.group === group &&
     (!search.trim() || (r.id + " " + r.label + " " + r.fields.map(f => f.value).join(" ")).toLowerCase().includes(search.trim().toLowerCase())));
   return (
     <>
@@ -50,7 +51,7 @@ export function AssessmentQuestionsPage({ token }: { token: string }) {
                     saved={next => setRows(list => list?.map(r => r.id === next.id ? next : r))} />
                 : <div className="bs-question-row">
                     <span className="mono">{q.id}</span>
-                    <div><p>{q.fields[stage === 3 ? 2 : 0].value}</p>
+                    <div><p>{(q.fields.find(f => f.key === "question" || f.key === "stem" || f.key === "text") ?? q.fields[0])?.value}</p>
                       <small>{q.label}{q.edited ? ` · edited ${when(q.edited.at)} by ${q.edited.by}` : ""}</small></div>
                     <button type="button" className="bs-btn small" onClick={() => setOpen(q.id)}>Edit</button>
                   </div>}

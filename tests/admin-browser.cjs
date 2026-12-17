@@ -185,6 +185,14 @@ async function main() {
     await nav("Personality Course");
     await page.getByRole("heading", { name: "Personality Development Course" }).waitFor();
     await page.getByText(/Overall personality score is below 7.00/).waitFor();
+    // Assessment: switching between stages must not crash the page (Stage 3 and 4 lists).
+    await nav("Assessment");
+    await page.getByRole("heading", { name: "Assessment", exact: true }).waitFor();
+    for (const stage of ["Stage 3", "Stage 4", "Stage 2", "Stage 4", "Stage 3"]) {
+      await page.getByRole("button", { name: stage, exact: true }).click();
+      await page.getByRole("heading", { name: "Assessment", exact: true }).waitFor();
+    }
+    assert.deepEqual(errors.filter((e) => /reading 'value'/.test(e)), [], "no crash when switching stages");
     await nav("Assessment Codes");
     await page.getByRole("heading", { name: "Assessment Codes" }).waitFor();
     await page.getByLabel("Stage").selectOption("3");
