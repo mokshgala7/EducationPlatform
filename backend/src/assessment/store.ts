@@ -3,10 +3,12 @@ import { randomUUID, createHash } from "node:crypto";
 import { type SetId, type Memory } from "@bfsi/validation";
 import { Student } from "../student";
 import { checkCode, claimCode, type AccessCode } from "../access/codes";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { scoringConfig } from "../scoring/config";
 import { resolve } from "node:path";
 import {
   bankVersion,
+  bankVersions,
   duration,
   optionId,
   itemResults,
@@ -76,20 +78,24 @@ const words =
     /\s+/,
   );
 export async function seed() {
-  const bank: Question[] = JSON.parse(
-    readFileSync(resolve(__dirname, "../../private/bank.json"), "utf8"),
-  );
-  validateBank(bank);
   await initStorage();
-  await questions().bulkWrite(
-    bank.map((q) => ({
-      updateOne: {
-        filter: { _id: bankVersion + ":" + q.id },
-        update: { $setOnInsert: { ...q, version: bankVersion } },
-        upsert: true,
-      },
-    })),
-  );
+  // Every bank version is kept so earlier attempts stay linked to the questions they were shown.
+  for (const [version, { file }] of Object.entries(bankVersions)) {
+    const path = resolve(__dirname, "../../private", file);
+    if (version !== bankVersion && !existsSync(path)) continue;
+    const bank: Question[] = JSON.parse(readFileSync(path, "utf8"));
+    validateBank(bank);
+    checkScoringKeys(version, bank);
+    await questions().bulkWrite(
+      bank.map((q) => ({
+        updateOne: {
+          filter: { _id: version + ":" + q.id },
+          update: { $setOnInsert: { ...q, version } },
+          upsert: true,
+        },
+      })),
+    );
+  }
   // Inserted once; afterwards administrators may edit wording and answer keys from the admin portal,
   // so the stored questions are the source of truth. Their structure is still checked.
   const stored = await questions().find({ version: bankVersion }).toArray();
@@ -151,6 +157,21 @@ export async function seed() {
     },
     { upsert: true },
   );
+}
+/**
+ * A bank version scored with another version's item ratings must keep every correct option where the
+ * scoring configuration rates it, or scores would silently be wrong. Checked whenever the configuration is present.
+ */
+export function checkScoringKeys(version: string, bank: Question[]) {
+  const cfg = scoringConfig();
+  if (!cfg || bankVersions[version]?.scoredAs !== cfg.stage2.bankVersion) return;
+  for (const q of bank) {
+    const item = cfg.stage2.items[q.id];
+    if (!item || item.set !== q.setId || item.category !== q.category || item.difficulty !== q.difficulty || item.marks !== q.marks || item.kind !== q.kind)
+      throw Error(`Stage 2 ${version} question ${q.id} does not match its scoring configuration.`);
+    if (q.kind === "mcq" && item.options?.[optionId(q.correct)]?.role !== "KEY" && item.cognitive)
+      throw Error(`Stage 2 ${version} question ${q.id}: the correct option is not the one the scoring configuration rates as correct.`);
+  }
 }
 export interface StartOptions {
   /** A checked Stage 2 access code; its question set is used. Required unless a tester chooses a set directly. */

@@ -96,7 +96,7 @@ test("Stage order is enforced and administrators can edit questions", { skip }, 
   assert.equal(saved.http, 200);
   assert.equal(saved.fields[0].value, "Edited stem for testing");
   assert.ok(saved.edited?.by === "editor@example.test");
-  const stored = await store.questions().findOne({ id: mcq.id });
+  const stored = await store.questions().findOne({ id: mcq.id, version: require("../backend/dist/assessment/domain").bankVersion });
   assert.equal(stored.stem, "Edited stem for testing");
   assert.equal(stored.correct, other);
   assert.equal(stored.options[other], "Edited option text");

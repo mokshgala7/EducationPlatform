@@ -12,6 +12,7 @@ import {
 import { InstitutionalHeader } from "../components";
 import { useExam } from "./useExam";
 import { SubmissionConfirmation } from "./Submitted";
+import { QuestionTools } from "./Tools";
 import { Diagram, diagramSrc, hasOptionDiagrams } from "./Report";
 import "./exam.css";
 import { useProctoring, type Proctor } from "../proctoring/useProctoring";
@@ -520,6 +521,9 @@ export default function Exam() {
                   ABC
                 </button>
               )}
+              <span className="question-tools">
+                <QuestionTools calculator={!!q.calculator} attemptId={a.id} questionId={q.id} disabled={disabled} />
+              </span>
             </header>
             <p>
               {q.kind === "mcq"

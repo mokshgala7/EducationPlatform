@@ -6,7 +6,7 @@ import type {
 } from "@bfsi/validation";
 import { Student } from "../student";
 import { attempts, bankFor, cohortId, ExamError } from "../assessment/store";
-import { outcomes, type Attempt } from "../assessment/domain";
+import { bankVersions, outcomes, type Attempt } from "../assessment/domain";
 import { written, type WrittenAttempt } from "../stage3/store";
 import { stage4Attempts, type Stage4Attempt } from "../stage4/store";
 import { scoringConfig, type ScoringConfig } from "./config";
@@ -35,7 +35,7 @@ export function requireConfig(): ScoringConfig {
 
 // ------------------------------------------------------------------ Stage-specific adapters
 export async function stage2For(cfg: ScoringConfig, a: Attempt) {
-  if (a.bankVersion !== cfg.stage2.bankVersion) return null;
+  if (bankVersions[a.bankVersion]?.scoredAs !== cfg.stage2.bankVersion) return null;
   const qs = await bankFor(a.bankVersion, a.setId);
   return stage2Scores(cfg, a.setId, outcomes(a, qs));
 }

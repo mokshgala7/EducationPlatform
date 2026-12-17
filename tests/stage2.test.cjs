@@ -9,10 +9,12 @@ const store = require("../backend/dist/assessment/store");
 const { Student } = require("../backend/dist/student");
 const { createApp } = require("../backend/dist/app");
 const { configure } = require("../backend/dist/eligibility");
-const hasBank = fs.existsSync("backend/private/bank.json");
+const hasBank = fs.existsSync("backend/private/bank.json") && fs.existsSync("backend/private/bank-r4.json");
 const bank = hasBank
-  ? JSON.parse(fs.readFileSync("backend/private/bank.json", "utf8"))
+  ? JSON.parse(fs.readFileSync("backend/private/bank-r4.json", "utf8"))
   : [];
+// r003 is kept for attempts started before r004 (historical compatibility).
+const bankR3 = hasBank ? JSON.parse(fs.readFileSync("backend/private/bank.json", "utf8")) : [];
 const { scoringConfig } = require("../backend/dist/scoring/config");
 const { stage2Scores } = require("../backend/dist/scoring/engine");
 const cfg = fs.existsSync("backend/private/scoring/bfsi-scoring-config-r3.json") ? scoringConfig() : null;
@@ -25,11 +27,13 @@ test("Legacy Stage 2 qualification, ranking and the 1,500-mark total are removed
   assert.equal(domain.score, undefined);
   assert.equal(typeof domain.itemResults, "function");
 });
+for (const [label, source] of [["r004", () => bank], ["r003 (historical)", () => bankR3]])
 for (const set of ["A", "B", "C"])
   test(
-    "Bank, visual options and score boundaries for Set " + set,
+    `Bank ${label}, visual options and score boundaries for Set ${set}`,
     { skip: !hasBank },
     () => {
+      const bank = source();
       domain.validateBank(bank);
       const qs = bank.filter((q) => q.setId === set);
       const a = {
@@ -103,6 +107,50 @@ for (const set of ["A", "B", "C"])
       }
     },
   );
+test("r004 bank: same blueprint as r003, answer keys aligned with the unchanged scoring configuration, calculator only on calculation questions", { skip: !hasBank }, () => {
+  const { checkScoringKeys } = require("../backend/dist/assessment/store");
+  assert.equal(domain.bankVersion, "r004-bfsi-quant-v1");
+  assert.equal(domain.bankVersions["r003-recall-v1"].scoredAs, domain.bankVersions["r004-bfsi-quant-v1"].scoredAs);
+  if (cfg) assert.equal(cfg.stage2.bankVersion, domain.bankVersions[domain.bankVersion].scoredAs);
+  const old = new Map(bankR3.map((q) => [q.id, q]));
+  let revised = 0;
+  for (const q of bank) {
+    const o = old.get(q.id);
+    assert.ok(o, q.id);
+    for (const k of ["setId", "category", "difficulty", "marks", "kind", "memory", "visual"]) assert.deepEqual(q[k], o[k], `${q.id} ${k}`);
+    if (q.kind === "mcq") assert.equal(q.correct, o.correct, `${q.id} keeps its correct option ID`);
+    if (q.stem !== o.stem) revised++;
+    if (!["Reasoning ability", "Business acumen", "Financial acumen"].includes(q.category))
+      assert.deepEqual({ stem: q.stem, options: q.options }, { stem: o.stem, options: o.options }, `${q.id}: behavioural questions are unchanged`);
+    assert.equal(typeof q.calculatorAllowed, "boolean", q.id);
+    if (q.calculatorAllowed) {
+      assert.ok(!q.memory && !q.visual, `${q.id}: no calculator on memory or visual items`);
+      assert.match(q.category, /Reasoning|Business|Financial/);
+    }
+    if (q.kind === "mcq") assert.equal(new Set(Object.values(q.options)).size, 4, `${q.id}: four distinct options`);
+  }
+  assert.equal(revised, 51, "17 revised questions in each set");
+  for (const set of "ABC") {
+    const qs = bank.filter((q) => q.setId === set);
+    assert.equal(qs.filter((q) => q.calculatorAllowed).length, 16, `Set ${set} calculator questions`);
+    assert.ok(qs.reduce((s, q) => s + q.maxSeconds, 0) <= 35 * 60, `Set ${set} fits in 35 minutes`);
+  }
+  checkScoringKeys("r004-bfsi-quant-v1", bank);
+  checkScoringKeys("r003-recall-v1", bankR3);
+  if (cfg) {
+    const broken = bank.map((q) => q.id === "A-011" ? { ...q, correct: q.correct === "A" ? "B" : "A" } : q);
+    assert.throws(() => checkScoringKeys("r004-bfsi-quant-v1", broken), /A-011/);
+  }
+  // Students never receive the category; calculation questions carry the calculator flag.
+  const q = bank.find((x) => x.calculatorAllowed && x.kind === "mcq");
+  const a = { options: { [q.id]: Object.keys(q.options).map(domain.optionId) } };
+  const item = domain.publicItem(q, a, false);
+  assert.equal("category" in item, false);
+  assert.equal(item.calculator, true);
+  const plain = bank.find((x) => !x.calculatorAllowed && x.kind === "mcq" && !x.visual);
+  assert.equal("calculator" in domain.publicItem(plain, { options: { [plain.id]: Object.keys(plain.options).map(domain.optionId) } }, false), false);
+  assert.equal(domain.publicItem(q, a, false, true).category, q.category, "stored results keep the category for administrators");
+});
 test(
   "Scoped API, concurrent reservations, memory gates, expiration, no qualification gate and level-based Stage 3 marking",
   { skip: !hasBank || !process.env.TEST_MONGODB_URI },
@@ -123,7 +171,9 @@ test(
     await Student.init();
     await store.seed();
     await store.seed();
-    assert.equal(await store.questions().countDocuments(), 150);
+    // Both bank versions are stored: r004 for new attempts, r003 for attempts that started on it.
+    assert.equal(await store.questions().countDocuments(), 300);
+    assert.equal(await store.questions().countDocuments({ version: domain.bankVersion }), 150);
     for (const type of ["word", "number"])
       assert.equal(
         (await store.stimuli().distinct("value", { type })).length,

@@ -991,3 +991,61 @@
 .exam-modal > div > button.dark-btn { border: 1px solid #111; background: #111; color: #fff; font-weight: 600; }
 .exam-modal > div > button.dark-btn:hover { background: #333; }
 .exam-modal > div > button:disabled { opacity: .55; cursor: default; }
+
+/* Stage 2 rough-work tools: calculator (calculation questions only) and scribble board (every question) */
+.response-panel header .question-tools { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.response-panel header > button:not(.abc) + .question-tools { margin-left: auto; }
+.response-panel header .tool-button {
+  border: 1px solid #555; border-radius: 3px; padding: 2px 8px; background: #fff; font-size: 0.9rem; white-space: nowrap;
+}
+.response-panel header .tool-button[aria-pressed="true"] { background: #222; color: #fff; }
+.response-panel header .tool-button[aria-pressed="true"] svg { color: #fff; }
+.tool-panel {
+  position: fixed; z-index: 60; background: #fff; border: 1px solid #222; border-radius: 6px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18); font-family: var(--font); outline: none;
+}
+.tool-panel-head {
+  display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 12px; background: #f2f2f2;
+  border-bottom: 1px solid #ccc; border-radius: 6px 6px 0 0; cursor: move; touch-action: none; user-select: none;
+}
+.tool-panel-head strong { display: flex; align-items: center; gap: 6px; font-size: 0.95rem; }
+.tool-close { margin-left: auto; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 4px; }
+.tool-close:hover { background: #ddd; }
+.tool-note { margin: 0; padding: 6px 12px 10px; font-size: 0.78rem; color: #555; }
+.calc-display {
+  display: flex; flex-direction: column; align-items: flex-end; margin: 10px 12px 8px; padding: 8px 10px;
+  border: 1px solid #bbb; border-radius: 4px; background: #fafafa; min-height: 58px; overflow-wrap: anywhere;
+}
+.calc-display small { min-height: 1em; color: #666; font-size: 0.8rem; }
+.calc-display span { font-size: 1.45rem; font-variant-numeric: tabular-nums; text-align: right; }
+.calc-display .calc-error { font-size: 1rem; color: #a40000; }
+.calc-keys { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 0 12px 4px; }
+.calc-keys button {
+  height: 40px; border: 1px solid #bbb; border-radius: 4px; background: #fff; font-size: 1.05rem;
+  font-variant-numeric: tabular-nums; touch-action: manipulation;
+}
+.calc-keys button:hover { background: #f0f0f0; }
+.calc-keys .calc-eq:hover { background: #333; }
+.calc-keys .calc-op { background: #ededed; }
+.calc-keys .calc-fn { background: #f6f6f6; font-size: 0.95rem; }
+.calc-keys .calc-eq { background: #111; color: #fff; border-color: #111; }
+.calc-keys .calc-wide { grid-column: span 3; }
+.calc-display small { overflow-wrap: anywhere; text-align: right; }
+.scribble-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 12px; border-bottom: 1px solid #e3e3e3; }
+.scribble-tools button {
+  display: inline-flex; align-items: center; gap: 4px; border: 1px solid #bbb; border-radius: 4px;
+  padding: 3px 8px; background: #fff; font-size: 0.85rem;
+}
+.scribble-tools button[aria-pressed="true"] { background: #222; color: #fff; border-color: #222; }
+.scribble-tools button:disabled { opacity: 0.45; cursor: default; }
+.scribble-tools .danger { border-color: #a40000; color: #a40000; }
+.scribble-confirm { display: inline-flex; align-items: center; gap: 6px; font-size: 0.85rem; }
+.scribble-canvas {
+  display: block; width: calc(100% - 24px); margin: 8px 12px 4px; aspect-ratio: 640 / 400; height: auto;
+  border: 1px solid #ccc; border-radius: 4px; background: #fff; touch-action: none; cursor: crosshair;
+}
+.scribble-canvas.eraser { cursor: cell; }
+@media (max-width: 600px) {
+  .response-panel header { flex-wrap: wrap; }
+  .response-panel header .tool-button { font-size: 0.82rem; padding: 2px 6px; }
+}

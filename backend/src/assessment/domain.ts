@@ -10,7 +10,17 @@ import {
   type SetId,
   type Stage2Responses,
 } from "@bfsi/validation";
-export const bankVersion = "r003-recall-v1";
+/** Question bank used for new attempts. Earlier attempts keep the version they started with. */
+export const bankVersion = "r004-bfsi-quant-v1";
+/**
+ * Every Stage 2 bank version, its private source file, and the scoring-configuration bank version whose
+ * item ratings it uses. r004 revises question wording and numbers but keeps every question ID, category,
+ * difficulty and correct option ID, so the Revision 3 ratings apply unchanged (checked when seeding).
+ */
+export const bankVersions: Record<string, { file: string; scoredAs: string }> = {
+  "r003-recall-v1": { file: "bank.json", scoredAs: "r003-recall-v1" },
+  "r004-bfsi-quant-v1": { file: "bank-r4.json", scoredAs: "r003-recall-v1" },
+};
 import { STAGE_2_DURATION_SECONDS } from "@bfsi/validation";
 export const duration = STAGE_2_DURATION_SECONDS * 1000;
 export const optionId = (sourceKey: string) => "opt_" + sourceKey.toLowerCase();
@@ -29,6 +39,8 @@ export interface Question {
   explanation: string;
   visual: string | null;
   memory: Memory | null;
+  /** Calculation question: the on-screen calculator is offered. */
+  calculatorAllowed?: boolean;
 }
 export interface Exposure {
   value: string;
@@ -129,6 +141,7 @@ export function publicItem(q: Question, a: Attempt, hints: boolean, internal = f
     kind: q.kind,
     visual: q.visual,
     ...(internal ? { category: q.category } : {}),
+    ...(q.calculatorAllowed ? { calculator: true } : {}),
     memory: q.memory,
     options,
     ...(hints && !q.memory

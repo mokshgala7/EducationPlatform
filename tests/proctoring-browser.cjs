@@ -246,7 +246,7 @@ async function main() {
     await listed.locator("td").nth(7).waitFor();
     // Candidates table columns: Tab Switches and Full-Screen Exits sit just before View (totals across Stages 2–4).
     const cells = await listed.locator("td").allInnerTexts();
-    assert.deepEqual(cells.slice(6, 8), ["1", "1"], JSON.stringify(cells));
+    assert.deepEqual(cells.slice(-3, -1), ["1", "1"], JSON.stringify(cells));
     await listed.getByRole("button", { name: "View" }).click();
     const details = adminPage.getByRole("region", { name: "Proctoring Details" });
     await details.waitFor();

@@ -28,6 +28,8 @@ export interface Item {
   visualOptions?: boolean;
   kind: string;
   memory: Memory | null;
+  /** True for calculation questions: the on-screen calculator is offered. */
+  calculator?: boolean;
   options: { id: string; text: string }[];
   hint?: { answer: string; explanation: string };
 }
