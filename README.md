@@ -54,7 +54,7 @@ Open the URL printed by Vite. The default example uses localhost on ports 5173 a
 | backend/src/student.ts | Mongoose student model and unique indexes |
 | backend/src/eligibility.ts | Screening configuration validation and eligibility decisions |
 | backend/src/server.ts | Database readiness, index initialization and HTTP startup |
-| frontend/vercel.json and render.yaml | Frontend SPA deployment and backend service configuration |
+| frontend/vercel.json and deploy/aws | Frontend SPA deployment and the AWS API and database setup |
 | frontend/src/assessment | Instructions, timed workspace, diagrams, review grid, autosave and printable report |
 | backend/src/assessment | Versioned bank, transactional reservations, scoped attempt API, expiration and ranking services |
 | shared/src/assessment.ts | Examination view contracts and marking blueprint |
@@ -110,12 +110,9 @@ Further accounts are managed in **Administrator Management**. Every sign-in, cod
 
 ## Deployment
 
-1. Create an Atlas project and cluster for the demonstration. Create a database user with readWrite access scoped to the demo database. In Connect, select the Node.js driver and copy its SRV connection string. Set the database name in the URI path and percent-encode special characters in the credentials. The API creates the collection and indexes at startup. [Atlas connection guide](https://www.mongodb.com/docs/atlas/connect-to-database-deployment/)
-2. Create the Render web service from the root blueprint. Store the URI in its secret `MONGODB_URI` environment variable. Set `FRONTEND_URL` to the exact HTTPS Vercel origin. Multiple explicitly approved origins can be comma-separated. In Render's Connect menu, copy the service's outbound IP ranges to the Atlas project network access list. For local Atlas development, add your developer IP separately. [Render outbound addresses](https://render.com/docs/outbound-ip-addresses)
-3. Render builds with `npm ci --include=dev && npm run build -w shared && npm run build -w backend` and starts with `npm start -w backend`. The API uses Render's port. Check that `/api/v1/health` returns HTTP 200.
-4. Import the repository into Vercel, select the `frontend` root directory and enable inclusion of source files outside that directory for the shared workspace. Use the root npm lockfile. Set `VITE_API_BASE_URL` to the HTTPS Render origin followed by `/api/v1`, then build or redeploy. The frontend project configuration builds the shared package first and rewrites client routes to the SPA. [Vercel monorepo guide](https://vercel.com/docs/monorepos)
-5. Upload the private runtime files to the Render service as **Secret Files** (Environment → Secret Files), never to the repository: `bfsi-scoring-config-r3.json` and `stage4-bank-r3.json`. Render serves them at `/etc/secrets/<name>`. Set `SCORING_CONFIG_PATH=/etc/secrets/bfsi-scoring-config-r3.json` and `STAGE4_BANK_PATH=/etc/secrets/stage4-bank-r3.json`. Without them the API still starts, but Stage 4 falls back to synthetic demo questions and no final reports are generated. The Stage 2 and Stage 3 banks are seeded into the database from a trusted machine and are not needed on Render.
-6. On the deployed frontend, submit one fresh fictional record and inspect the demo database using Atlas Data Explorer. Verify its institution, original roll number, rule version and decision. Refresh the Stage 2 assessment to check SPA routing.
+Production runs on AWS (API and MongoDB in the `beyondsure-education` stack, Mumbai) with the frontend on Vercel. See [deploy/aws/README.md](deploy/aws/README.md) for the servers, backups, private files and the deploy command. Vercel builds the `frontend` directory from `main` on every push; `frontend/src/api.ts` points production builds at the AWS API. Render and MongoDB Atlas are no longer used.
+
+After deploying, check that `/api/v1/health` returns HTTP 200, then submit one fresh fictional record and confirm it in the admin portal.
 
 ## Verification
 
@@ -131,17 +128,15 @@ node tests/browser.cjs
 
 The database integration test creates and removes a randomly named test database on the supplied server. Use a disposable local MongoDB replica set with permission to create that database. Without the variable, the persistence test is skipped. The browser check needs Google Chrome and a running frontend and API using the default academic rules. Override its default URL with `TEST_FRONTEND_URL`. Each browser run creates one fictional demo submission.
 
-Both production builds and all 142 Node tests passed with the private banks, the Revision 3 scoring configuration and an isolated MongoDB replica set. `tests/scoring.test.cjs` holds the 80 scoring-framework validation checks (V-01 to V-80). `tests/proctoring.test.cjs` and `tests/proctoring-browser.cjs` cover camera monitoring and activity logging; the browser test uses Chrome's fake camera. `tests/workflow.test.cjs` covers registration, access codes, testing-aid gating, student results and the pilot export. `tests/report.test.cjs` and `tests/admin-browser.cjs` drive fictional students through all four stages, Stage 3 level evaluation, automatic report generation and the dashboard. The Stage 2 browser test exercises the complete flow with a fictional student, including the undergraduate gate, both timed exposures, question controls, review, refresh recovery, and automatic scoring. It checks horizontal overflow and panel/footer boundaries at widths of 320, 390, 768, 1024 and 1366 pixels. Its expiry fixture shortens only the deadline of its private test record. For full coverage, supply the private bank and the local test URI. Tests requiring absent inputs are reported as skipped.
+Both production builds and all 149 Node tests passed with the private banks, the Revision 3 scoring configuration and an isolated MongoDB replica set. `tests/scoring.test.cjs` holds the 80 scoring-framework validation checks (V-01 to V-80). `tests/proctoring.test.cjs` and `tests/proctoring-browser.cjs` cover camera monitoring and activity logging; the browser test uses Chrome's fake camera. `tests/workflow.test.cjs` covers registration, access codes, testing-aid gating, student results and the pilot export. `tests/report.test.cjs` and `tests/admin-browser.cjs` drive fictional students through all four stages, Stage 3 level evaluation, automatic report generation and the dashboard. The Stage 2 browser test exercises the complete flow with a fictional student, including the undergraduate gate, both timed exposures, question controls, review, refresh recovery, and automatic scoring. It checks horizontal overflow and panel/footer boundaries at widths of 320, 390, 768, 1024 and 1366 pixels. Its expiry fixture shortens only the deadline of its private test record. For full coverage, supply the private bank and the local test URI. Tests requiring absent inputs are reported as skipped.
 
 To include the Stage 3 browser flow, add `TEST_STAGE3=true TEST_MANUAL_SUBMISSION=true` to the browser command and seed with both local bank files available.
 
-The local API has connected to Atlas. Vercel and Render production deployments require their respective environment variables and provider-side verification.
-
 ## Stage 2 deployment
 
-Point Vercel and Render at the same main branch. Vercel uses root directory `frontend` with external workspace sources enabled, and Render uses the repository root. Set the API URL in Vercel before building and the exact Vercel origin in Render. Set the Atlas URI only in the backend service. The frontend requires HTTPS or localhost for its session key generation.
+Vercel builds root directory `frontend` from `main` with external workspace sources enabled; the AWS API deploys the same branch. The frontend requires HTTPS or localhost for its session key generation.
 
-The evaluator bank is private. For a fresh database, run the importer locally with Poppler on PATH, then seed from a trusted backend environment. Existing databases need this operation once per bank version. MongoDB transactions require Atlas or a replica set.
+The evaluator bank is private. For a fresh database, run the importer locally with Poppler on PATH, then seed from a trusted backend environment. Existing databases need this operation once per bank version. MongoDB transactions require a replica set (the AWS database runs as one).
 
 ```sh
 python3 backend/scripts/import-bank.py /path/to/evaluator.pdf
@@ -151,7 +146,7 @@ npm run seed:assessment -w backend
 
 The seed validates all three sets and leaves existing questions, attempts and reservations intact. Public Git contains the importer and scalable diagrams. It excludes the evaluator PDF, generated bank, database exports, local environment files and credentials. Keep the seed input private.
 
-Answers are shown only to testers (see Temporary testing aids); `SHOW_PROTOTYPE_ANSWERS` is no longer used. The timer is 35 minutes. Students may also submit early from Check Your Work. A 15-second reconciliation sweep and on-access checking finalise expired work. During a Render cold stop, expiration remains authoritative and finalisation resumes at wake-up.
+Answers are shown only to testers (see Temporary testing aids); `SHOW_PROTOTYPE_ANSWERS` is no longer used. The timer is 35 minutes. Students may also submit early from Check Your Work. A 15-second reconciliation sweep and on-access checking finalise expired work. If the API restarts, expiration remains authoritative and finalisation resumes when it is back.
 
 Stage 2 has no separate score out of 1,500, qualification threshold, ranking or elimination. Every submitted student continues to Stage 3. Difficulty marks (20/40/60) are kept only as internal weights in the competency framework. The legacy `QUALIFICATION_MODE` and `TOP_N_LIMIT` settings are ignored. Use a fresh `ASSESSMENT_COHORT` for each campaign. `npm run close:cohort -w backend` closes the cohort to new attempts. Independent banks of 100 numbers and 100 words are allocated without replacement, so **one cohort admits at most 100 Stage 2 attempts** with the default setting. Exhaustion blocks new starts; expand the pool with additional unique available records before admitting more students. Explicitly setting `MEMORY_POOL_EXHAUSTION=new_cycle` permits reuse after all active entries of a type have been allocated. The original value and cycle stay on each attempt.
 
@@ -214,5 +209,5 @@ Data is stored in `proctoringConsents`, `proctoringEvents` and `proctoringAudit`
 | `PROCTORING_ENABLED` | `true` | `false` hides the camera notice and logging |
 | `PROCTORING_LOG_RETENTION_DAYS` | `180` | Activity logs older than this are deleted hourly |
 
-Administrators can permanently delete a student's activity logs from the profile. They type DELETE to confirm, and an audit entry is kept. Activity documents are a few hundred bytes each, so storage and Render load are negligible.
+Administrators can permanently delete a student's activity logs from the profile. They type DELETE to confirm, and an audit entry is kept. Activity documents are a few hundred bytes each, so storage and server load are negligible.
 
