@@ -13,6 +13,7 @@ import { finishWritten, written, type WrittenAttempt } from "./store";
 import { stage3Case } from "../scoring/engine";
 import { refreshFinalReport, requireConfig, stage3For } from "../scoring/report";
 import { notifyResults } from "../mail/results";
+import { aiState } from "./ai";
 import { Q, display } from "../scoring/rational";
 
 export interface EvaluationInput {
@@ -33,6 +34,8 @@ const marking = z
           questionId: z.string().regex(/^[ABC][123]$/),
           approachIndex: z.number().int().min(0),
           levels: z.array(z.number().int().min(0).max(4)).length(5),
+          /** AI marking: one short justification per criterion, in criterion order. */
+          justifications: z.array(z.string().max(600)).length(5).optional(),
           feedback: z.string().max(2000).optional(),
         }).strict(),
       )
@@ -99,6 +102,7 @@ export async function recordEvaluation(input: unknown, actorKey = "") {
         criteria: item.rubric.map((r, i) => ({
           criterion: r.criterion, level: line.levels[i],
           marks: result.criterionMarks[i].toNumber(), exact: result.criterionMarks[i].toString(),
+          ...(line.justifications ? { reason: line.justifications[i] } : {}),
         })),
         feedback: line.feedback,
       };
@@ -161,6 +165,7 @@ export async function evaluationQueue(): Promise<EvaluationQueueItem[]> {
     return {
       attemptId: a._id, studentId: a.studentId, fullName: s?.fullName ?? "Unknown", rollNumber: s?.rollNumber ?? "",
       setId: a.setId, submittedAt: a.submittedAt!, status: a.evaluation?.status === "evaluated" ? "evaluated" : "pending",
+      ai: aiState(a),
       answered: Object.values(a.responses).filter(r => countWords(r.text)).length,
     };
   });
@@ -185,6 +190,10 @@ export async function evaluationView(attemptId: string): Promise<EvaluationAttem
     student: { fullName: student?.fullName ?? "Unknown", rollNumber: student?.rollNumber ?? "" },
     setId: a.setId,
     status: a.evaluation?.status === "evaluated" ? "evaluated" : "pending",
+    ai: aiState(a),
+    ...(a.evaluation?.status === "evaluated" ? { notes: {
+      strengths: (a.evaluation as { strengths?: string }).strengths, improvements: (a.evaluation as { improvements?: string }).improvements,
+      feedback: (a.evaluation as { feedback?: string }).feedback } } : {}),
     score10: a.evaluation?.status === "evaluated" ? display(stage3For(cfg, a)?.score10 ?? null) : undefined,
     cases: a.order.map(id => {
       const q = questions.find(x => x.id === id)!;
@@ -211,6 +220,7 @@ export async function evaluationView(attemptId: string): Promise<EvaluationAttem
             marks: Q.of(saved.exact ?? saved.marks ?? 0).truncate(2),
             criterionMarks: (saved.criteria ?? []).map(cr => Q.of(cr.exact ?? cr.marks).truncate(2)),
             feedback: saved.feedback,
+            justifications: ((saved as { criteria?: { reason?: string }[] }).criteria ?? []).map(cr => cr.reason ?? ""),
           },
         } : {}),
       };

@@ -123,7 +123,10 @@ export interface EvaluationQueueItem {
   submittedAt: number;
   status: "pending" | "evaluated";
   answered: number;
+  ai: AiMarkingState;
 }
+/** Automatic (Gemini) marking of a Stage 3 attempt. "off": no API key configured. */
+export interface AiMarkingState { status: "off" | "queued" | "working" | "done" | "failed"; model?: string; error?: string; at?: number; tries?: number }
 export interface EvaluationCaseView {
   id: string;
   title: string;
@@ -138,7 +141,7 @@ export interface EvaluationCaseView {
   reference: { expected: string; model: string; elements: string; explanation: string };
   approaches: { index: number; approach: string; tier: string; ceilingPercent: string; ceiling: string; definition: string }[];
   criteria: { index: number; name: string; weightPct: number; maxMarks: number; parameter: string; anchors: string[] }[];
-  saved?: { approachIndex: number | null; levels: number[]; marks: string; criterionMarks: string[]; feedback?: string };
+  saved?: { approachIndex: number | null; levels: number[]; marks: string; criterionMarks: string[]; feedback?: string; justifications?: string[] };
 }
 export interface EvaluationLineSnapshot {
   questionId: string;
@@ -165,6 +168,8 @@ export interface EvaluationAttemptView {
   student: { fullName: string; rollNumber: string };
   setId: string;
   status: "pending" | "evaluated";
+  ai: AiMarkingState;
+  notes?: { strengths?: string; improvements?: string; feedback?: string };
   cases: EvaluationCaseView[];
   score10?: ScoreValue | null;
 }

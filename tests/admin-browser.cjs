@@ -3,6 +3,7 @@
 const { chromium } = require("playwright-core");
 const { randomUUID } = require("node:crypto");
 const { spawn } = require("node:child_process");
+const http = require("node:http");
 const assert = require("node:assert/strict");
 const mongoose = require("mongoose");
 const { createApp } = require("../backend/dist/app");
@@ -26,7 +27,7 @@ async function main() {
   const adminKey = randomUUID();
   process.env.STAGE4_REVIEW_KEYS = adminKey;
   const url = "http://127.0.0.1:5186";
-  let api, vite, browser, page;
+  let api, vite, browser, page, gemini;
   await mongoose.connect(uri, { dbName });
   try {
     await Student.init();
@@ -39,9 +40,23 @@ async function main() {
     api = await new Promise((resolve) => { const s = createApp(configure(), [url]).listen(0, "127.0.0.1", () => resolve(s)); });
     const base = "http://127.0.0.1:" + api.address().port + "/api/v1";
     const { stage1, stage2, stage3, stage4 } = fixtures(base, adminKey);
+    // Fake Gemini (no real API calls): approach 0 (T1) and Level 4 on every criterion.
+    gemini = http.createServer((req, res) => {
+      req.resume();
+      req.on("end", () => {
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ approachIndex: 0, approachReason: "Model approach.",
+          levels: [4, 4, 4, 4, 4], justifications: [1, 2, 3, 4, 5].map((i) => "Fake justification " + i), strengths: "Clear.", improvements: "None.", feedback: "Strong." }) }] } }] }));
+      });
+    });
+    await new Promise((r) => gemini.listen(0, "127.0.0.1", r));
+    process.env.GEMINI_API_KEY = "test-key-not-real";
+    process.env.GEMINI_API_BASE = "http://127.0.0.1:" + gemini.address().port + "/v1beta";
+    process.env.GEMINI_MODEL = "gemini-test-model";
     const one = await stage1("Fictional Admin Student");
     await stage2(one.key, "B", true);
-    await stage3(one.key, "C");
+    const writtenId = await stage3(one.key, "C");
+    for (let i = 0; i < 100 && (await s3.written().findOne({ _id: writtenId })).evaluation.status !== "evaluated"; i++) await new Promise((r) => setTimeout(r, 100));
     await stage4(one, true);
 
     vite = spawn(process.execPath, [require("node:path").resolve("node_modules/vite/bin/vite.js"), "--port", "5186", "--host", "127.0.0.1", "--strictPort"],
@@ -83,52 +98,40 @@ async function main() {
     const active = page.locator(".bs-nav a.active");
     assert.equal(await active.evaluate((el) => getComputedStyle(el).backgroundColor), "rgb(29, 107, 58)", "BeyondSure green");
     await page.getByRole("link", { name: /Registered candidates\s*1/ }).waitFor();
-    await page.getByRole("link", { name: /Pending Stage 3 evaluations\s*1/ }).waitFor();
+    await page.getByRole("link", { name: /Pending Stage 3 evaluations\s*0/ }).waitFor(); // marked by AI already
     const tiles = page.locator(".bs-quadrant");
     assert.deepEqual(await tiles.locator(".sym").allInnerTexts(), ["−+", "++", "−−", "+−"], "quadrant arrangement");
-    assert.deepEqual(await tiles.locator("strong").allInnerTexts(), ["0", "0", "0", "0"]);
+    // Stage 3 was marked by AI as soon as it was submitted, so the student already has a quadrant.
+    assert.equal((await tiles.locator("strong").allInnerTexts()).map(Number).reduce((x, y) => x + y, 0), 1);
     await page.getByRole("button", { name: "View", exact: true }).first().waitFor();
     // Refreshing a portal route keeps the session.
     await page.reload();
     await page.getByRole("heading", { name: "Dashboard" }).waitFor();
 
-    // ---- Stage 3 evaluation: student answer beside the reference, approach tiers and levels; marks computed by the system.
+    // ---- Stage 3 AI marking: read-only view of the AI's approach and levels; marks computed by the system.
     await nav("Stage 3 Evaluation");
-    await page.getByRole("heading", { name: "Stage 3 manual evaluation" }).waitFor();
-    await click("Evaluate");
-    await page.getByRole("heading", { name: "Evaluate Stage 3 · Set C" }).waitFor();
-    const save = page.getByRole("button", { name: "Save evaluation" });
-    assert.equal(await save.isDisabled(), true);
+    await page.getByRole("heading", { name: "Stage 3 AI marking" }).waitFor();
+    await page.getByRole("cell", { name: "Marked by AI" }).waitFor();
+    await click("View");
+    await page.getByRole("heading", { name: "Stage 3 AI marking · Set C" }).waitFor();
+    assert.equal(await page.getByRole("button", { name: /Save evaluation/ }).count(), 0, "no manual marking");
+    assert.equal(await page.getByRole("radio").count(), 0, "no radio buttons to change");
     for (let n = 1; n <= 3; n++) {
       const section = page.getByRole("region", { name: "Case " + n });
       await section.getByRole("heading", { name: /Student answer/ }).waitFor();
       await section.getByRole("heading", { name: "Expected answer" }).waitFor();
+      await section.getByRole("heading", { name: "Approach chosen by the AI" }).waitFor();
       await section.getByText(/T1 · ceiling 100%/).first().waitFor();
-      await section.getByRole("radio").first().check();
-      for (const criterion of ["Selection of appropriate solution", "Understanding of provided concepts", "Reasoning and justification",
-        "Practical implementation", "Risk awareness"])
-        await section.getByRole("radio", { name: new RegExp("^" + criterion + ".*: level " + (n === 3 ? 3 : 4) + ", ") }).check();
+      await section.getByText("Fake justification 1").waitFor();
     }
-    assert.equal(await page.getByLabel(/Evaluator name/).count(), 0, "the signed-in administrator is the evaluator");
-    assert.equal(await save.isDisabled(), false);
-    assert.ok(await noOverflow());
-    await save.click();
-    await page.getByRole("status").filter({ hasText: /saved/i }).waitFor();
-    // 300 + 500 at Level 4, 700 × 3/4 = 525 at Level 3 → 1,325 of 1,500 → 8.83 (truncated) out of 10
-    await page.getByText("Saved marks 300.00 of 300", { exact: false }).waitFor();
-    await page.getByText("Saved marks 525.00 of 700", { exact: false }).waitFor();
+    // Approach T1 and Level 4 on every criterion → full marks on each case.
+    for (const marks of ["300.00 of 300", "500.00 of 500", "700.00 of 700"]) await page.getByText("Marks " + marks, { exact: false }).waitFor();
     const stored = await s3.written().findOne({});
-    assert.deepEqual(stored.evaluation.lines.map((l) => l.levels.join("")), ["44444", "44444", "33333"]);
-    assert.equal(stored.evaluation.evaluator, "Portal Owner (owner@example.test)");
+    assert.deepEqual(stored.evaluation.lines.map((l) => l.levels.join("")), ["44444", "44444", "44444"]);
+    assert.equal(stored.evaluation.evaluator, "AI marker (gemini-test-model)");
+    assert.ok(await noOverflow());
     await page.getByRole("heading", { name: "Marking history" }).waitFor();
-    await page.getByRole("cell", { name: /Portal Owner/ }).waitFor();
-    const reason = page.getByLabel("Reason for changing the evaluation (required)");
-    const resave = page.getByRole("button", { name: "Save re-evaluation" });
-    assert.equal(await resave.isDisabled(), true, "a revision needs a reason");
-    await reason.fill("Moderation check");
-    await resave.click();
-    await page.getByRole("cell", { name: "Moderation check" }).waitFor();
-    await page.getByRole("cell", { name: "Revised" }).waitFor();
+    await page.getByRole("cell", { name: /AI marker/ }).first().waitFor();
 
     // ---- Quadrants: the candidate is placed in a quadrant from the scores alone; the profile shows the charts.
     await nav("Quadrants");
@@ -162,7 +165,7 @@ async function main() {
     await drawer.getByRole("tab", { name: "Activity" }).click();
     await drawer.getByText(/Stage 2/).first().waitFor();
     await drawer.getByRole("tab", { name: "Retries & history" }).click();
-    await drawer.getByRole("cell", { name: "stage3.evaluated" }).first().waitFor();
+    await drawer.getByRole("cell", { name: "stage3.ai_marked" }).first().waitFor();
     await drawer.getByRole("button", { name: "Remove Candidate Permanently" }).waitFor();
     await page.setViewportSize({ width: 390, height: 844 });
     assert.ok(await noOverflow());
@@ -252,6 +255,7 @@ async function main() {
     if (browser) await browser.close();
     if (vite) vite.kill();
     if (api) await new Promise((r) => api.close(r));
+    if (gemini) await new Promise((r) => gemini.close(r));
     await mongoose.connection.dropDatabase();
     await mongoose.disconnect();
   }

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import {
   bestClasses, evaluationLevels, sanitizeAnswerHtml, statusLabels,
   type EvaluationAttemptView, type EvaluationQueueItem, type FinalReport,
-  type LevelEvaluationLine, type ParameterResult,
+  type AiMarkingState, type ParameterResult,
 } from "@bfsi/validation";
 import { apiUrl } from "../api";
 import "../assessment/exam.css";
@@ -128,15 +128,28 @@ export function FullReport({ report: r }: { report: FinalReport }) {
   );
 }
 
+const aiText = (x: { status: string; ai: AiMarkingState }) =>
+  x.status === "evaluated" ? "Marked by AI"
+  : x.ai.status === "failed" ? "AI marking failed"
+  : x.ai.status === "off" ? "Waiting (AI not set up)"
+  : x.ai.status === "working" ? "AI marking now" : "Queued for AI marking";
 export function Queue({ adminKey, open }: { adminKey: string; open: (attemptId: string) => void }) {
   const load = useCallback(() => adminRequest<EvaluationQueueItem[]>("/stage3/queue", adminKey), [adminKey]);
-  const { data, error } = useAdminData(load);
+  const { data, error, setData } = useAdminData(load);
+  const waiting = data?.some(x => x.status === "pending" && (x.ai.status === "queued" || x.ai.status === "working"));
+  // Refresh while answers are being marked, so the list updates without reloading the page.
+  useEffect(() => {
+    if (!waiting) return;
+    const t = setInterval(() => { void load().then(setData).catch(() => undefined); }, 10_000);
+    return () => clearInterval(t);
+  }, [waiting, load, setData]);
   const pending = data?.filter(x => x.status === "pending").length ?? 0;
+  const failed = data?.filter(x => x.status === "pending" && x.ai.status === "failed").length ?? 0;
   return (
     <>
-      <h1>Stage 3 manual evaluation</h1>
+      <h1>Stage 3 AI marking</h1>
       {!data ? <Loading error={error} /> : <>
-        <p>{pending} pending · {data.length - pending} evaluated. Final reports are generated automatically once a student's Stage 3 evaluation and Stage 4 are complete.</p>
+        <p>Stage 3 answers are marked automatically by AI against each case's marking reference (edit it under Assessment → Stage 3). {data.length - pending} marked · {pending} waiting{failed ? ` · ${failed} failed` : ""}. The final report and results email are sent automatically once a student has finished all four stages and their Stage 3 is marked.</p>
         {data.length === 0 ? <p>No submitted Stage 3 attempts.</p> : (
           <table className="admin-table">
             <thead><tr><th>Student</th><th>Set</th><th>Answered</th><th>Submitted</th><th>Status</th><th /></tr></thead>
@@ -146,8 +159,8 @@ export function Queue({ adminKey, open }: { adminKey: string; open: (attemptId: 
                 <td>{x.setId}</td>
                 <td>{x.answered}/3</td>
                 <td>{new Date(x.submittedAt).toLocaleString()}</td>
-                <td>{x.status === "pending" ? "Pending" : "Evaluated"}</td>
-                <td><button type="button" className="dark-btn small" onClick={() => open(x.attemptId)}>{x.status === "pending" ? "Evaluate" : "Review"}</button></td>
+                <td>{aiText(x)}</td>
+                <td><button type="button" className="dark-btn small" onClick={() => open(x.attemptId)}>View</button></td>
               </tr>
             ))}</tbody>
           </table>
@@ -157,51 +170,48 @@ export function Queue({ adminKey, open }: { adminKey: string; open: (attemptId: 
   );
 }
 
-type Draft = Record<string, { approachIndex: number | null; levels: (number | null)[]; feedback: string }>;
 export function Evaluate({ adminKey, attemptId, back }: { adminKey: string; attemptId: string; back: () => void }) {
   const load = useCallback(() => adminRequest<EvaluationAttemptView>("/stage3/" + attemptId, adminKey), [adminKey, attemptId]);
   const { data, error, setData } = useAdminData(load);
-  const [draft, setDraft] = useState<Draft>({});
-  const [notes, setNotes] = useState({ feedback: "", strengths: "", improvements: "" });
-  const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const waiting = data?.status === "pending" && (data.ai.status === "queued" || data.ai.status === "working");
   useEffect(() => {
-    if (!data) return;
-    setDraft(Object.fromEntries(data.cases.map(c => [c.id, {
-      approachIndex: c.saved?.approachIndex ?? null,
-      levels: c.saved?.levels.length === 5 ? c.saved.levels : [null, null, null, null, null],
-      feedback: c.saved?.feedback ?? "",
-    }])));
-  }, [data]);
-  if (!data) return <><p><button type="button" className="return-link" onClick={back}>Back to queue</button></p><Loading error={error} /></>;
-  const answered = data.cases.filter(c => c.words > 0);
-  const complete = answered.every(c => draft[c.id]?.approachIndex !== null && draft[c.id]?.levels.every(l => l !== null));
-  const update = (id: string, change: Partial<Draft[string]>) => setDraft(d => ({ ...d, [id]: { ...d[id], ...change } }));
-  async function submit() {
+    if (!waiting) return;
+    const t = setInterval(() => { void load().then(setData).catch(() => undefined); }, 8_000);
+    return () => clearInterval(t);
+  }, [waiting, load, setData]);
+  if (!data) return <><p><button type="button" className="return-link" onClick={back}>Back to list</button></p><Loading error={error} /></>;
+  async function retry() {
     setBusy(true);
     setMessage("");
     try {
-      const lines: LevelEvaluationLine[] = answered.map(c => ({
-        questionId: c.id, approachIndex: draft[c.id].approachIndex!, levels: draft[c.id].levels as number[],
-        ...(draft[c.id].feedback.trim() ? { feedback: draft[c.id].feedback.trim() } : {}),
-      }));
-      const body = { lines, ...(data!.status === "evaluated" ? { reason: reason.trim() } : {}), ...Object.fromEntries(Object.entries(notes).filter(([, v]) => v.trim()).map(([k, v]) => [k, v.trim()])) };
-      setData(await adminRequest<EvaluationAttemptView>(`/stage3/${attemptId}/evaluate`, adminKey, body));
-      setMessage("Evaluation saved. Marks were calculated by the system.");
-      setReason("");
+      setData(await adminRequest<EvaluationAttemptView>(`/stage3/${attemptId}/ai-retry`, adminKey));
+      setMessage("Queued for AI marking again.");
     } catch (e) {
-      setMessage(e instanceof Error ? e.message : "Could not save the evaluation.");
+      setMessage(e instanceof Error ? e.message : "Could not retry AI marking.");
     } finally {
       setBusy(false);
     }
   }
+  const ai = data.ai;
   return (
     <>
-      <p><button type="button" className="return-link" onClick={back}>Back to queue</button></p>
-      <h1>Evaluate Stage 3 · Set {data.setId}</h1>
-      <p>{data.student.fullName} · {data.student.rollNumber} · {data.status === "evaluated" ? `Evaluated · Stage 3 score ${data.score10?.display ?? "—"} / 10` : "Pending evaluation"}</p>
-      <p>For each answered case, choose the approach the student took, then a level for each criterion. The system applies the approach ceiling (100%, 80%, 60%, 30% or 0%) and calculates the marks.</p>
+      <p><button type="button" className="return-link" onClick={back}>Back to list</button></p>
+      <h1>Stage 3 AI marking · Set {data.setId}</h1>
+      <p>{data.student.fullName} · {data.student.rollNumber} · {data.status === "evaluated"
+        ? `Marked${data.evaluatedBy ? " by " + data.evaluatedBy : ""}${data.evaluatedAt ? " on " + new Date(data.evaluatedAt).toLocaleString() : ""} · Stage 3 score ${data.score10?.display ?? "—"} / 10`
+        : ai.status === "failed" ? "AI marking failed"
+        : ai.status === "off" ? "Waiting: AI marking is not set up on the server"
+        : ai.status === "working" ? "AI is marking these answers now…" : "Queued for AI marking…"}</p>
+      {data.status === "pending" && ai.status === "failed" && (
+        <div className="evaluation-case" role="alert">
+          <p><strong>Gemini could not mark this attempt{ai.tries ? ` after ${ai.tries} tries` : ""}.</strong> {ai.error}</p>
+          <button type="button" className="dark-btn" disabled={busy} onClick={() => void retry()}>{busy ? "Queuing…" : "Retry AI marking"}</button>
+        </div>
+      )}
+      {message && <p role="status">{message}</p>}
+      <p>The AI chose the approach and a level for each criterion; the system applied the approach ceiling (100%, 80%, 60%, 30% or 0%) and calculated the marks. The marking reference is edited under Assessment → Stage 3.</p>
       {data.cases.map((c, n) => (
         <section key={c.id} className="evaluation-case" aria-label={`Case ${n + 1}`}>
           <h2>Case {n + 1} · {c.title} <small>({c.difficulty} · weight {({ 300: "20", 500: "33.33", 700: "46.67" } as Record<number, string>)[c.marks] ?? ""}%)</small></h2>
@@ -220,71 +230,44 @@ export function Evaluate({ adminKey, attemptId, back }: { adminKey: string; atte
             <div>
               <h3>Expected answer</h3>
               <p><strong>{c.reference.expected}</strong></p>
-              <details open><summary>Model answer</summary><p>{c.reference.model}</p></details>
+              <details><summary>Model answer</summary><p>{c.reference.model}</p></details>
               <p><strong>Expected elements</strong> {c.reference.elements}</p>
               <p><em>{c.reference.explanation}</em></p>
             </div>
           </div>
-          {c.words === 0 ? <p><strong>Not answered.</strong> This case scores 0 automatically.</p> : <>
-            <fieldset className="approach-picker">
-              <legend>Approach taken by the student</legend>
-              {c.approaches.map(ap => (
-                <label key={ap.index} className="check">
-                  <input type="radio" name={`approach-${c.id}`} checked={draft[c.id]?.approachIndex === ap.index}
-                    onChange={() => update(c.id, { approachIndex: ap.index })} />
-                  <span>{ap.approach} <small>· {ap.tier} · ceiling {ap.ceilingPercent}% ({ap.ceiling} of {c.marks})</small></span>
-                </label>
-              ))}
-              <p className="hint">If the answer matches none of these, choose the listed approach of comparable quality. Tier definitions: {
-                [...new Map(c.approaches.map(ap => [ap.tier, ap.definition])).entries()].map(([t, d]) => `${t} – ${d}`).join("; ")}.</p>
-            </fieldset>
+          {c.words === 0 ? <p><strong>Not answered.</strong> This case scores 0 automatically.</p> : !c.saved ? <p>Not marked yet.</p> : <>
+            <h3>Approach chosen by the AI</h3>
+            {c.approaches.filter(ap => ap.index === c.saved!.approachIndex).map(ap => (
+              <p key={ap.index}>{ap.approach} <small>· {ap.tier} · ceiling {ap.ceilingPercent}% ({ap.ceiling} of {c.marks})</small></p>
+            ))}
             <table className="admin-table rubric">
-              <thead><tr><th>Criterion</th>{evaluationLevels.map(l => <th key={l.level}>{l.level} · {l.label}</th>)}</tr></thead>
-              <tbody>{c.criteria.map((cr, i) => (
-                <tr key={cr.index}>
-                  <td>{cr.name}<br /><small>{cr.weightPct}% · max {cr.maxMarks} · {cr.parameter === "P12" ? "Learning ability" : "Critical thinking"}</small></td>
-                  {evaluationLevels.map(l => (
-                    <td key={l.level}>
-                      <label className="level-option">
-                        <input type="radio" name={`level-${c.id}-${i}`} checked={draft[c.id]?.levels[i] === l.level}
-                          aria-label={`${cr.name}: level ${l.level}, ${l.label}`}
-                          onChange={() => update(c.id, { levels: draft[c.id].levels.map((x, j) => j === i ? l.level : x) })} />
-                        <small>{cr.anchors[l.level] ?? ""}</small>
-                      </label>
-                    </td>
-                  ))}
-                </tr>
-              ))}</tbody>
+              <thead><tr><th>Criterion</th><th>Level</th><th>Why</th><th>Marks</th></tr></thead>
+              <tbody>{c.criteria.map((cr, i) => {
+                const level = c.saved!.levels[i];
+                const label = evaluationLevels.find(l => l.level === level)?.label ?? "";
+                return (
+                  <tr key={cr.index}>
+                    <td>{cr.name}<br /><small>{cr.weightPct}% · max {cr.maxMarks}</small></td>
+                    <td><strong>{level} · {label}</strong><br /><small>{cr.anchors[level] ?? ""}</small></td>
+                    <td><small>{c.saved!.justifications?.[i] || "—"}</small></td>
+                    <td>{c.saved!.criterionMarks[i]}</td>
+                  </tr>
+                );
+              })}</tbody>
             </table>
-            <label className="admin-field">Feedback for this case (optional)
-              <textarea value={draft[c.id]?.feedback ?? ""} maxLength={2000} onChange={e => update(c.id, { feedback: e.target.value })} />
-            </label>
-            {c.saved && <p><strong>Saved marks</strong> {c.saved.marks} of {c.marks} · criteria {c.saved.criterionMarks.join(" / ")}</p>}
+            {c.saved.feedback && <p><strong>AI notes</strong> {c.saved.feedback}</p>}
+            <p><strong>Marks</strong> {c.saved.marks} of {c.marks}</p>
           </>}
         </section>
       ))}
-      <section>
-        <h2>Overall comments (optional)</h2>
-        {(["strengths", "improvements", "feedback"] as const).map(k => (
-          <label key={k} className="admin-field">{k === "feedback" ? "General feedback" : k === "strengths" ? "Strengths" : "Areas for improvement"}
-            <textarea value={notes[k]} maxLength={k === "feedback" ? 4000 : 2000} onChange={e => setNotes(n => ({ ...n, [k]: e.target.value }))} />
-          </label>
-        ))}
-      </section>
-      <section>
-        <h2>Evaluator</h2>
-        <p>The evaluation is recorded under your administrator account, with the time and any change of levels.</p>
-        {data.status === "evaluated" && (
-          <label className="admin-field">Reason for changing the evaluation (required)
-            <textarea value={reason} maxLength={1000} onChange={e => setReason(e.target.value)} />
-          </label>
-        )}
-      </section>
-      {message && <p role="status">{message}</p>}
-      <button className="dark-btn" disabled={!complete || busy || (data.status === "evaluated" && !reason.trim())} onClick={() => void submit()}>
-        {data.status === "evaluated" ? "Save re-evaluation" : "Save evaluation"}
-      </button>
-      {!complete && <p className="hint">Select an approach and all five criterion levels for every answered case.</p>}
+      {data.notes && (data.notes.strengths || data.notes.improvements || data.notes.feedback) && (
+        <section>
+          <h2>Overall AI notes</h2>
+          {data.notes.strengths && <p><strong>Strengths</strong> {data.notes.strengths}</p>}
+          {data.notes.improvements && <p><strong>Areas for improvement</strong> {data.notes.improvements}</p>}
+          {data.notes.feedback && <p><strong>Feedback</strong> {data.notes.feedback}</p>}
+        </section>
+      )}
       <section aria-labelledby="marking-history">
         <h2 id="marking-history">Marking history</h2>
         {data.evaluatedBy && <p>Last evaluated by {data.evaluatedBy}{data.evaluatedAt && ` on ${new Date(data.evaluatedAt).toLocaleString()}`}.</p>}

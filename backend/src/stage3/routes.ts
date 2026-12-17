@@ -1,4 +1,5 @@
 import { sanitizeAnswerHtml } from "@bfsi/validation";
+import { kickAiMarking } from "./ai";
 import { pick, randomFillEnabled } from "../testing";
 const randomSentences = [
   "I would first identify the customer's objective and the facts that are supported by records.",
@@ -190,9 +191,9 @@ export function stage3Routes(directStageAccess = false) {
       stage2AttemptId: res.locals.stage2,
     });
     if (!attempt) throw new ExamError(404, "Attempt unavailable.");
-    res.json(
-      await view(res.locals.context, await finishWritten(attempt, true), res.locals.tester),
-    );
+    const done = await finishWritten(attempt, true);
+    kickAiMarking(); // marked automatically in the background
+    res.json(await view(res.locals.context, done, res.locals.tester));
   });
   router.patch("/:id", async (req, res) => {
     const change = action.safeParse(req.body);

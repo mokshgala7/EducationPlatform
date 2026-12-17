@@ -5,6 +5,11 @@ import { initProctoring, sweepProctoring } from "./proctoring/store";
 import {initStage3,sweepStage3} from "./stage3/store";
 import {initStorage,sweep} from "./assessment/store";
 import "dotenv/config";
+import dotenv from "dotenv";
+import path from "node:path";
+import { kickAiMarking } from "./stage3/ai";
+// The Gemini key for automatic Stage 3 marking lives in a private file on the server (never in Git).
+dotenv.config({ path: path.resolve(__dirname, "../private/gemini.env"), quiet: true });
 import mongoose from "mongoose";
 import { createApp } from "./app";
 import { Student } from "./student";
@@ -40,6 +45,7 @@ async function start() {
     sweeping=true;
     try{await Promise.all([sweep(), sweepStage3(), sweepStage4()]);}catch{console.error("Assessment expiration reconciliation will retry.");}
     finally{sweeping=false;}
+    kickAiMarking(); // Stage 3 answers submitted or timed out, and retries after a Gemini error
   }
   void reconcile();
   setInterval(reconcile,15000).unref();

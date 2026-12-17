@@ -9,6 +9,7 @@ import { sendResultsEmail } from "../mail/results";
 import { courseStudents, setCourseStatus } from "./course";
 import { courseStatuses } from "@bfsi/validation";
 import { evaluationQueue, evaluationView, recordEvaluation } from "../stage3/evaluation";
+import { aiEnabled, retryAiMarking } from "../stage3/ai";
 import { adminProctoring, deleteProctoring } from "../proctoring/store";
 import { generateCode, listCodes, revokeCode } from "../access/codes";
 import { pilotExport, studentRecord } from "./students";
@@ -171,10 +172,20 @@ export function adminRoutes() {
     if (!attemptId.success) throw new ExamError(422, "Invalid attempt.");
     res.json(await evaluationView(attemptId.data));
   });
+  router.post("/stage3/:attemptId/ai-retry", allow("evaluate"), async (req, res) => {
+    const attemptId = z.string().uuid().safeParse(req.params.attemptId);
+    if (!attemptId.success) throw new ExamError(422, "Invalid attempt.");
+    if (!aiEnabled()) throw new ExamError(503, "AI marking is not set up: the Gemini API key is missing on the server.");
+    if (!await retryAiMarking(attemptId.data)) throw new ExamError(409, "This attempt is not waiting for marking.");
+    await audit(actorOf(res), "stage3.ai_retry", { target: attemptId.data });
+    res.json(await evaluationView(attemptId.data));
+  });
   router.post("/stage3/:attemptId/evaluate", allow("evaluate"), async (req, res) => {
     const attemptId = z.string().uuid().safeParse(req.params.attemptId);
     if (!attemptId.success) throw new ExamError(422, "Invalid attempt.");
     const actor = actorOf(res);
+    // Stage 3 is marked automatically by AI. Manual marking is kept only for the service key (tests and operations).
+    if (!actor.service) throw new ExamError(409, "Stage 3 is marked automatically by AI. Use Retry AI marking if it failed.");
     // The evaluator is the signed-in administrator; only the service key may name one.
     const evaluator = actor.service ? req.body?.evaluator : `${actor.name} (${actor.email})`;
     let studentId: string | undefined;
