@@ -77,7 +77,21 @@ const reply = z.object({
 export type AiReply = z.infer<typeof reply>;
 
 class AiError extends Error {
-  constructor(message: string, readonly retryable = true) { super(message); }
+  /** retryAfterMs: Gemini's rate limit was hit; wait this long and ask again (does not count as a failed try). */
+  constructor(message: string, readonly retryable = true, readonly retryAfterMs?: number) { super(message); }
+}
+const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
+/**
+ * Paces requests to stay under Gemini's per-minute limit (free tier: 15 requests a minute per model).
+ * GEMINI_RPM raises it for a paid key. Shared by every worker in this process.
+ */
+const rpm = () => Math.max(1, Number(process.env.GEMINI_RPM) || 14);
+let nextSlot = 0;
+async function paced() {
+  const now = Date.now();
+  const at = Math.max(now, nextSlot);
+  nextSlot = at + 60_000 / rpm();
+  if (at > now) await sleep(at - now);
 }
 const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
 
@@ -115,6 +129,7 @@ export function casePrompt(q: BankQuestion, answer: string) {
 async function askGemini(text: string): Promise<{ parsed: AiReply; raw: string }> {
   const base = process.env.GEMINI_API_BASE?.trim() || "https://generativelanguage.googleapis.com/v1beta";
   let response: Response;
+  await paced();
   try {
     response = await fetch(`${base}/models/${encodeURIComponent(aiModel())}:generateContent`, {
       method: "POST",
@@ -131,9 +146,15 @@ async function askGemini(text: string): Promise<{ parsed: AiReply; raw: string }
   }
   const body = await response.json().catch(() => null) as
     { candidates?: { content?: { parts?: { text?: string }[] }; finishReason?: string }[]; error?: { message?: string } } | null;
+  if (response.status === 429) {
+    // Rate limited: Gemini says how long to wait (for example "54s").
+    const delay = (body?.error as { details?: { retryDelay?: string }[] } | undefined)?.details?.find(d => d.retryDelay)?.retryDelay;
+    const ms = Math.min(120_000, Math.max(5_000, (parseFloat(delay ?? "") || 30) * 1000));
+    throw new AiError("Gemini rate limit reached (HTTP 429).", true, ms);
+  }
   if (!response.ok)
     throw new AiError(`Gemini returned HTTP ${response.status}${body?.error?.message ? ": " + clip(body.error.message, 160) : ""}.`,
-      response.status === 429 || response.status >= 500);
+      response.status >= 500);
   const raw = body?.candidates?.[0]?.content?.parts?.map(p => p.text ?? "").join("") ?? "";
   let json: unknown;
   try { json = JSON.parse(raw); } catch { throw new AiError(`Gemini returned no valid JSON (finish reason ${body?.candidates?.[0]?.finishReason ?? "unknown"}).`); }
@@ -146,6 +167,7 @@ async function askGemini(text: string): Promise<{ parsed: AiReply; raw: string }
 export async function markCase(q: BankQuestion, answer: string) {
   const prompt = casePrompt(q, answer);
   let last: unknown;
+  let waits = 0;
   for (let tryNo = 0; tryNo < 2; tryNo++) {
     try {
       const { parsed, raw } = await askGemini(prompt.text);
@@ -154,7 +176,9 @@ export async function markCase(q: BankQuestion, answer: string) {
     } catch (error) {
       last = error;
       if (error instanceof AiError && !error.retryable) break;
-      await new Promise(r => setTimeout(r, 1500 * (tryNo + 1)));
+      // Rate limited: wait as Gemini asks and try again, without using up a try (up to 10 waits).
+      if (error instanceof AiError && error.retryAfterMs && waits++ < 10) { await sleep(error.retryAfterMs); tryNo--; continue; }
+      await sleep(1500 * (tryNo + 1));
     }
   }
   throw last instanceof Error ? last : new AiError("AI marking failed.");

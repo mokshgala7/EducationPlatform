@@ -53,6 +53,7 @@ async function main() {
     process.env.GEMINI_API_KEY = "test-key-not-real";
     process.env.GEMINI_API_BASE = "http://127.0.0.1:" + gemini.address().port + "/v1beta";
     process.env.GEMINI_MODEL = "gemini-test-model";
+    process.env.GEMINI_RPM = "6000";
     const one = await stage1("Fictional Admin Student");
     await stage2(one.key, "B", true);
     const writtenId = await stage3(one.key, "C");

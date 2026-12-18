@@ -22,11 +22,11 @@ test("Stage 3 is marked automatically by AI; the backend computes the marks", { 
     req.on("data", (c) => (body += c));
     req.on("end", () => {
       requests.push({ url: req.url, key: req.headers["x-goog-api-key"], body: JSON.parse(body) });
-      const { status, reply, raw } = next(requests.length);
+      const { status, reply, raw, body: errorBody } = next(requests.length);
       res.writeHead(status, { "Content-Type": "application/json" });
       res.end(JSON.stringify(status === 200
         ? { candidates: [{ content: { parts: [{ text: raw ?? JSON.stringify(reply) }] }, finishReason: "STOP" }] }
-        : { error: { message: "fake failure" } }));
+        : errorBody ?? { error: { message: "fake failure" } }));
     });
   });
   await new Promise((r) => gemini.listen(0, "127.0.0.1", r));
@@ -34,7 +34,8 @@ test("Stage 3 is marked automatically by AI; the backend computes the marks", { 
   process.env.GEMINI_API_KEY = "test-key-not-real";
   process.env.GEMINI_API_BASE = "http://127.0.0.1:" + gemini.address().port + "/v1beta";
   process.env.GEMINI_MODEL = "gemini-test-model";
-  t.after(() => { delete process.env.GEMINI_API_KEY; delete process.env.GEMINI_API_BASE; delete process.env.GEMINI_MODEL; });
+  process.env.GEMINI_RPM = "6000"; // no pacing delay in tests
+  t.after(() => { delete process.env.GEMINI_API_KEY; delete process.env.GEMINI_API_BASE; delete process.env.GEMINI_MODEL; delete process.env.GEMINI_RPM; });
 
   const { fixtures } = require("./fixtures.cjs");
   const store = require("../backend/dist/assessment/store");
@@ -164,6 +165,17 @@ test("Stage 3 is marked automatically by AI; the backend computes the marks", { 
   assert.equal(shown.ai.status, "done");
   assert.deepEqual(shown.cases.find((c) => c.saved?.levels.length).saved.justifications, ["a", "b", "c", "d", "e"]);
   assert.equal((await admin("/stage3/" + id3 + "/ai-retry")).http, 409, "already marked");
+
+  // Rate limited (HTTP 429): the marker waits as Gemini asks (here 5 s) and asks again, without failing.
+  let calls = 0;
+  next = () => (++calls === 1
+    ? { status: 429, body: { error: { message: "quota", details: [{ retryDelay: "5s" }] } } }
+    : { status: 200, reply: { approachIndex: 0, approachReason: "", levels: [1, 2, 3, 4, 0], justifications: ["a", "b", "c", "d", "e"], strengths: "", improvements: "", feedback: "" } });
+  const started = Date.now();
+  const limited = await ai.markCase(await cases().findOne({ id: "A1" }), "An answer.");
+  assert.deepEqual(limited.reply.levels, [1, 2, 3, 4, 0]);
+  assert.equal(calls, 2);
+  assert.ok(Date.now() - started >= 4900, "waited for the retry delay");
 
   // Without a key, nothing is sent and attempts wait.
   delete process.env.GEMINI_API_KEY;
