@@ -83,6 +83,13 @@ test("Admin portal: sign-in, roles, candidates, retries, deletion and audit", { 
   assert.equal(changed.mustChangePassword, false);
   assert.equal((await call("/admin/portal/dashboard", {}, owner)).http, 200, "the current session continues");
   assert.equal((await login("owner@example.test", created.password)).http, 401, "the one-time password no longer works");
+  assert.equal((await call("/admin/synthetic-candidates")).http, 401);
+  const qa = await call("/admin/synthetic-candidates", {}, owner);
+  assert.equal(qa.http, 200);
+  if (qa.snapshot) {
+    assert.ok(qa.snapshot.rows.every(row => row.id.startsWith("BFSI-QA-") && row.parameters.length === 20 && row.categories.length === 5));
+  }
+  assert.equal((await call("/admin/candidates", {}, owner)).total, 0, "QA snapshots never enter the real list");
   // Lockout after five failures (checked on the sign-in function, so the per-minute rate limit is not reached).
   const locked = await auth.createAdmin({ email: "locked@example.test", name: "Locked", role: "admin" }, "test");
   for (let i = 0; i < 5; i++) await assert.rejects(() => auth.signIn("locked@example.test", "wrong-" + i), { status: 401 });

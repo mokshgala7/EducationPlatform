@@ -29,8 +29,6 @@ const schema = z.object({
   }).passthrough()),
   stage2: z.object({
     bankVersion: z.string(),
-    behaviouralCoverageMin: fraction,
-    p04Overlay: z.object({ coverageMin: fraction }).passthrough(),
     zeroCreditRoles: z.array(z.string()),
     items: z.record(stage2Item),
   }).passthrough(),
@@ -49,7 +47,6 @@ const schema = z.object({
   stage4: z.object({
     bankVersion: z.string(),
     traitCodes: z.record(z.string()),
-    traitScale: z.object({ minAnswered: z.number().int() }).passthrough(),
     descriptiveOnlyTraits: z.array(z.string()),
     components: z.record(z.array(component).min(1)),
     items: z.object({
@@ -61,9 +58,8 @@ const schema = z.object({
   }).passthrough(),
   stageWeights: z.object({
     revision3: z.record(z.object({ S2: z.number().int(), S3: z.number().int(), S4: z.number().int() })),
-    minimumAvailableStageWeightPct: z.number(),
   }).passthrough(),
-  categories: z.object({ formulas: z.record(z.record(z.number().int())), minimumAvailableWeightPct: z.number() }).passthrough(),
+  categories: z.object({ formulas: z.record(z.record(z.number().int())) }).passthrough(),
   classification: z.object({
     thresholds: z.object({ total: fraction, mustWant: fraction, keep: fraction, keepCount: z.number().int() }),
     boundary: z.object({ totalBand: fraction, categoryBand: fraction }).passthrough(),

@@ -257,57 +257,57 @@ check("V-40", "Contrast: conventional half-up rounding would contradict the deci
 
 // ------------------------------------------------------------------ 5. incomplete and missing answers (V-41 to V-52)
 const blankAt = (s, slots) => { const o = keyed(s); for (const slot of slots) o[slotId(s, slot)] = { answered: false, correct: false }; return o; };
-check("V-41", "Blank slots 029 and 030 → P06 Stage 2 component null; P06 falls back to Stage 4 alone (R3: now direct behavioural items)", () => {
+check("V-41", "Blank behavioural items give zero without transferring weight to Stage 4", () => {
   const r = run("B", blankAt("B", [29, 30]), s3("B", 4), s4Answers(true));
-  assert.equal(r.r2.parameters.P06, null);
-  assert.ok(isTen(r.par.P06.score));
-  assert.deepEqual(r.par.P06.missing, ["S2"]);
+  assert.ok(r.r2.parameters.P06.isZero());
+  assert.ok(r.par.P06.score.eq(5));
+  assert.deepEqual(r.par.P06.missing, []);
 });
 check("V-42", "…and the candidate is still classified from the five category scores (score-only rule)", () => {
   const r = run("B", blankAt("B", [29, 30]), s3("B", 4), s4Answers(true));
   assert.ok(r.cls.indicativeQuadrant);
   assert.equal(r.cls.status, r.cls.indicativeQuadrant);
 });
-check("V-43", "Blank slot 029 only → P06 Stage 2 answered weight below 60% → component null", () => {
-  assert.equal(E.stage2Scores(cfg, "B", blankAt("B", [29])).parameters.P06, null);
+check("V-43", "One skipped behavioural item keeps the full denominator", () => {
+  assert.ok(E.stage2Scores(cfg, "B", blankAt("B", [29])).parameters.P06.eq("5/2"));
 });
 check("V-44", "Blank cognitive item B-001 scores 0 and stays in the denominator: P01 = 10 × 222/242", () => {
   assert.ok(E.stage2Scores(cfg, "B", blankAt("B", [1])).parameters.P01.eq(new Q(2220n, 242n)));
 });
 const traitIds = t => cfg.stage4.items.A.filter(i => i.trait === t).map(i => i.id);
-check("V-45", "R3: Openness 7/10 answered → trait null → P15 null; still classified from the category scores; P14 unaffected", () => {
+check("V-45", "Seven full-credit Openness answers out of ten score seven", () => {
   const [a, b, c] = traitIds("O");
   const r = run("B", keyed("B"), s3("B", 4), s4Answers(true, { [a]: null, [b]: null, [c]: null }));
-  assert.equal(r.r4.traits.find(t => t.code === "O").mean, null);
-  assert.equal(r.par.P15.score, null);
+  assert.ok(r.r4.traits.find(t => t.code === "O").score10.eq(7));
+  assert.ok(r.par.P15.score.eq(7));
   assert.ok(isTen(r.par.P14.score));
   assert.equal(r.cls.status, r.cls.indicativeQuadrant);
 });
-check("V-46", "Openness 8/10 answered → mean of the answered items (5.00)", () => {
+check("V-46", "Eight full-credit Openness answers out of ten score eight", () => {
   const [a, b] = traitIds("O");
   const r = run("B", keyed("B"), s3("B", 4), s4Answers(true, { [a]: null, [b]: null }));
-  assert.ok(r.r4.traits.find(t => t.code === "O").mean.eq(5));
+  assert.ok(r.r4.traits.find(t => t.code === "O").score10.eq(8));
 });
 const sjtIds = c => cfg.stage4.items.C.filter(i => i.competency === c).map(i => i.id);
-check("V-47", "R3: both Decision-making SJT items blank → group null; P08 has only 40% Stage 2 weight → P08 null", () => {
+check("V-47", "Blank Decision-making group retains the 60% Stage 4 weight", () => {
   const [a, b] = sjtIds("Decision-making under Pressure");
   const r = run("B", keyed("B"), s3("B", 4), s4Answers(true, { [a]: null, [b]: null }));
-  assert.equal(r.r4.components.P08, null);
-  assert.equal(r.par.P08.score, null);
+  assert.ok(r.r4.components.P08.isZero());
+  assert.ok(r.par.P08.score.eq(4));
 });
-check("V-48", "R3: one of two Decision-making items answered → mean of answered items (10.00)", () => {
+check("V-48", "One of two Decision-making items earns half credit", () => {
   const [a] = sjtIds("Decision-making under Pressure");
   const r = run("B", keyed("B"), s3("B", 4), s4Answers(true, { [a]: null }));
-  assert.ok(r.r4.components.P08.eq(10));
+  assert.ok(r.r4.components.P08.eq(5));
 });
-check("V-49", "R3: all three career-ambition items blank → P07 null; Go-Getter computed on 85% of its weight and the candidate is classified", () => {
+check("V-49", "Blank Career Ambition contributes zero with the full 15% category weight", () => {
   const ids = cfg.stage4.items.D.filter(i => i.parameter === "P07").map(i => i.id);
   const r = run("B", keyed("B"), s3("B", 4), s4Answers(true, Object.fromEntries(ids.map(id => [id, null]))));
-  assert.equal(r.par.P07.score, null);
-  assert.notEqual(r.cats["Go-Getter"], null);
+  assert.ok(r.par.P07.score.isZero());
+  assert.ok(r.cats["Go-Getter"].eq("17/2"));
   assert.equal(r.cls.status, r.cls.indicativeQuadrant);
 });
-check("V-50", "Stage 3 not yet evaluated → P11 is Stage 2 only (below its 60% Stage 3 share) and P12 null; not classified", () => {
+check("V-50", "Unevaluated Stage 3 is unavailable, distinct from a submitted blank", () => {
   const r = run("B", keyed("B"), null, s4Answers(true));
   assert.equal(r.par.P12.score, null);
   assert.equal(r.cls.status, "NOT_CLASSIFIED_INSUFFICIENT");
@@ -506,12 +506,29 @@ check("V-79", "Exact category boundary 8.00 vs 7.99…: one ten-thousandth below
   assert.equal(E.quadrant(cfg, [below, q(9), q(9), q(9), q(9)]), "PLUS_MINUS");
   assert.equal(below.truncate(2), "7.99");
 });
-check("V-80", "Parameter needs ≥ 50% of its stage weight: P13 with Stage 4 (40%) only is null; with Stage 2 (60%) only it is scored", () => {
+check("V-80", "P13 keeps its 60/40 split when either component is blank", () => {
   const ids = cfg.stage4.items.D.filter(i => i.parameter === "P13").map(i => i.id);
   const noS4 = run("A", keyed("A"), s3("A", 4), s4Answers(true, Object.fromEntries(ids.map(id => [id, null]))));
-  assert.ok(isTen(noS4.par.P13.score));
+  assert.ok(noS4.par.P13.score.eq(6));
   const outcomes = keyed("A");
   for (const [id, it] of items("A")) if (it.weights.P13) outcomes[id] = { answered: false, correct: false };
   const noS2 = run("A", outcomes, s3("A", 4), s4Answers(true));
-  assert.equal(noS2.par.P13.score, null);
+  assert.ok(noS2.par.P13.score.eq(4));
+});
+
+check("V-81", "A blank reverse-keyed item earns zero, leaving nine out of ten", () => {
+  const item = cfg.stage4.items.A.find(i => i.reverse && i.trait === "O");
+  const r = run("A", keyed("A"), s3("A", 4), s4Answers(true, { [item.id]: null }));
+  assert.ok(r.par.P15.score.eq(9));
+});
+check("V-82", "All submitted answers blank yields twenty zeros and Eliminated", () => {
+  for (const set of ["A", "B", "C"]) {
+    const lines = casesOf(set).map(questionId => ({ questionId, levels: null, approachIndex: null }));
+    const r = run(set, {}, E.stage3Scores(cfg, lines), {});
+    assert.equal(r.comb.parameters.length, 20);
+    assert.ok(r.comb.parameters.every(p => p.score.isZero() && !p.missing.length));
+    assert.ok(r.comb.categories.every(c => c.score.isZero()));
+    assert.ok(r.comb.combined.isZero());
+    assert.equal(r.cls.status, "MINUS_MINUS");
+  }
 });

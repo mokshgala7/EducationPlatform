@@ -104,7 +104,7 @@ function progress({ stage2, stage3, stage4 }: Inputs) {
   };
 }
 /** Bump when the report rules change, so stored reports are rebuilt. */
-const REPORT_RULES = "quadrant-from-scores-only-v2";
+const REPORT_RULES = "fixed-denominators-v3";
 const fingerprint = (cfg: ScoringConfig, { stage2, stage3, stage4 }: Inputs) => JSON.stringify([
   cfg.meta.configVersion, REPORT_RULES, stage2?._id, stage2?.submittedAt, stage3?._id, stage3?.evaluation?.evaluatedAt, stage4?._id, stage4?.submittedAt,
 ]);

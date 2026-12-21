@@ -1,3 +1,4 @@
+import { syntheticCandidates } from "./synthetic";
 import { listQuestions, questionEdit, saveQuestion } from "./questions";
 import { Router } from "express";
 import { rateLimit } from "express-rate-limit";
@@ -102,6 +103,9 @@ export function adminRoutes() {
   });
   router.post("/students/:studentId", allow("view"), async (req, res) => {
     res.json(await studentRecord(await studentParam(String(req.params.studentId))));
+  });
+  router.post("/synthetic-candidates", allow("view"), async (_req, res) => {
+    res.json({ snapshot: await syntheticCandidates() });
   });
   router.post("/candidates", allow("view"), async (req, res) => {
     const query = z.object({

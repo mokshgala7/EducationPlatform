@@ -57,7 +57,7 @@ test("Stage 4 descriptive reports handle complete, reverse-scored and missing re
   assert.equal(report.answered, 91);
   assert.equal(report.redFlags, 1);
   assert.equal(report.judgement.score, 42);
-  assert.equal(report.personality.find(s => s.name === bank[0][0].measure).score, null);
+  assert.equal(report.personality.find(s => s.name === bank[0][0].measure).score, 4.6);
   assert.equal(stage4Report(bank, {}, []).answered, 0);
 });
 

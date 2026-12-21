@@ -7,7 +7,6 @@ export interface Timing {
   endedAt: number;
 }
 
-const average = (values: number[]) => values.reduce((sum, v) => sum + v, 0) / values.length;
 const performance = (value: number, [strong, good, developing]: number[]) =>
   value >= strong ? "Strong" : value >= good ? "Good" : value >= developing ? "Developing" : "Needs development";
 
@@ -28,9 +27,9 @@ function scores(
       return score === null ? [] : [q.reverse ? 6 - score : score];
     });
     const complete = values.length === group.length && values.length > 0;
-    const score = sum
-      ? values.reduce((total, v) => total + v, 0)
-      : complete ? average(values) : null;
+    const total = values.reduce((acc, v) => acc + v, 0);
+    // On 1-based scales the lowest keyed value represents zero earned credit.
+    const score = sum ? total : group.length ? (total + group.length - values.length) / group.length : null;
     return { name, maximum, score, answered: values.length,
       questions: group.length, band: complete ? band(score!) : "Incomplete" };
   });

@@ -321,3 +321,18 @@
 
 .bs-locked-key { display: grid; gap: 4px; margin: 6px 0 0; padding: 8px 10px; border: 1px solid var(--bs-line, #e3e3e3); border-radius: 6px; background: #fafafa; }
 .bs-locked-key small { color: #555; font-size: 0.85rem; }
+
+.bs-qa-detail {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(560px, 92vw);
+  max-height: 85vh;
+  overflow: auto;
+  border: 1px solid #dbe3ed;
+  border-radius: 16px;
+  padding: 24px;
+  z-index: 20;
+  box-shadow: 0 20px 60px #13284338;
+}
+.bs-qa-detail::backdrop { background: #13284350; }

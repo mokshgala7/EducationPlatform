@@ -156,7 +156,7 @@ test("Automatic final report after Stage 3 evaluation, admin evaluation interfac
   await admin("/dashboard");
   assert.equal(await finalReports().countDocuments({ studentId: one.studentId }), 2);
 
-  // ---- student 2: blank Stage 2 → missing behavioural answers → not classified, kept apart from the quadrants
+  // ---- student 2: blank Stage 2 → zero credit, still classified
   const two = await stage1("Fictional Student Two");
   await stage2(two.key, "C", false);
   const written2 = await stage3(two.key, "A");
@@ -167,14 +167,14 @@ test("Automatic final report after Stage 3 evaluation, admin evaluation interfac
     lines: view2.cases.map((c) => ({ questionId: c.id, approachIndex: 0, levels: [1, 1, 1, 1, 1] })),
   });
   const report2 = await admin("/reports/" + two.studentId);
-  assert.equal(report2.classification.status, "NOT_CLASSIFIED_INSUFFICIENT");
-  assert.ok(report2.parameters.some((p) => p.missing.includes("S2")));
+  assert.equal(report2.classification.status, "MINUS_MINUS");
+  assert.ok(report2.parameters.every((p) => !p.missing.includes("S2")));
 
   dash = await admin("/dashboard");
   assert.equal(dash.students.length, 2);
-  assert.equal(dash.counts.NOT_CLASSIFIED_INSUFFICIENT, 1);
+  assert.equal(dash.counts.NOT_CLASSIFIED_INSUFFICIENT, 0);
   const quadrantTotal = ["PLUS_PLUS", "PLUS_MINUS", "MINUS_PLUS", "MINUS_MINUS"].reduce((s, k) => s + dash.counts[k], 0);
-  assert.equal(quadrantTotal, 1);
+  assert.equal(quadrantTotal, 2);
   const row = dash.students.find((s) => s.studentId === one.studentId);
   assert.equal(row.reportAvailable, true);
   assert.equal(row.status, second.classification.status);

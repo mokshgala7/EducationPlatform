@@ -184,6 +184,7 @@ function Shell({ token, admin, setAdmin, signOut }: { token: string; admin: Admi
           <Routes>
             <Route index element={<DashboardPage ctx={ctx} />} />
             <Route path="candidates" element={<CandidatesPage ctx={ctx} />} />
+            <Route path="candidates/qa" element={<SyntheticCandidates token={token} />} />
             <Route path="codes" element={can("codes") ? <AccessCodes adminKey={token} /> : <Denied />} />
             <Route path="assessment" element={can("questions") ? <AssessmentQuestionsPage token={token} /> : <Denied />} />
             <Route path="evaluation" element={can("evaluate") ? <EvaluationQueue ctx={ctx} /> : <Denied />} />
@@ -351,6 +352,54 @@ function useCandidates(ctx: Ctx, query: object) {
   const load = useCallback(() => adminRequest<CandidatePage>("/candidates", ctx.token, JSON.parse(key)), [ctx.token, key]);
   return useAdminData(load);
 }
+type SyntheticSnapshot = {
+  date: string;
+  categories: string[];
+  parameters: string[];
+  rows: {
+    id: string; set: string; answered: number[]; combined: string; classification: Quadrant;
+    boundary: boolean; categories: string[]; parameters: string[];
+  }[];
+};
+
+function SyntheticCandidates({ token }: { token: string }) {
+  const load = useCallback(() => adminRequest<{ snapshot: SyntheticSnapshot | null }>("/synthetic-candidates", token), [token]);
+  const { data, error } = useAdminData(load);
+  const [selected, select] = useState("");
+  const snapshot = data?.snapshot;
+  const profile = snapshot?.rows.find(row => row.id === selected);
+  return <>
+    <PageHead title="Synthetic QA candidates">
+      <Link className="bs-btn" to={BASE + "/candidates"}>Back to candidates</Link>
+    </PageHead>
+    {!data ? <Loading error={error} /> : !snapshot ? <p>No QA results have been published.</p> : <>
+      <p className="bs-hint">{snapshot.date} · {snapshot.rows.length} read-only test results. Excluded from candidate counts, exports and emails.</p>
+      <div className="bs-table-wrap">
+        <table className="bs-table">
+          <thead><tr><th>Test ID</th><th>Set</th><th>Stage 2</th><th>Stage 3</th><th>Stage 4</th><th>Total /50</th><th>Classification</th></tr></thead>
+          <tbody>{snapshot.rows.map(row => <tr key={row.id}>
+            <td><button className="bs-btn small" type="button" aria-pressed={selected === row.id}
+              onClick={() => select(row.id === selected ? "" : row.id)}>{row.id}</button></td>
+            <td>{row.set}</td>
+            {row.answered.map((n, i) => <td key={i}>{n}/{[50, 3, 93][i]} answered</td>)}
+            <td><strong>{row.combined}</strong></td>
+            <td><ClassBadge row={{ reportStatus: row.classification, boundary: row.boundary }} /></td>
+          </tr>)}</tbody>
+        </table>
+      </div>
+      {profile && <dialog className="bs-qa-detail" aria-label={profile.id}
+        ref={element => { if (element && !element.open) element.showModal(); }} onClose={() => select("")}>
+        <PageHead title={profile.id}><button type="button" className="bs-btn" onClick={event => event.currentTarget.closest("dialog")?.close()}>Close</button></PageHead>
+        <p>Synthetic QA · {profile.combined}/50 · {quadrantMeta[profile.classification].name}</p>
+        {(["categories", "parameters"] as const).map(group => <table className="bs-table compact" key={group}>
+          <thead><tr><th>{group === "categories" ? "Category" : "Parameter"}</th><th>Score /10</th></tr></thead>
+          <tbody>{snapshot[group].map((name, i) => <tr key={name}><td>{name}</td><td>{profile[group][i]}</td></tr>)}</tbody>
+        </table>)}
+      </dialog>}
+    </>}
+  </>;
+}
+
 function CandidatesPage({ ctx }: { ctx: Ctx }) {
   const [params, setParams] = useSearchParams();
   const [q, setQ] = useState(params.get("q") ?? "");
@@ -369,7 +418,9 @@ function CandidatesPage({ ctx }: { ctx: Ctx }) {
   const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
   return (
     <>
-      <PageHead title="Candidates" />
+      <PageHead title="Candidates">
+        <Link className="bs-btn" to={BASE + "/candidates/qa"}>Synthetic QA</Link>
+      </PageHead>
       <div className="bs-filters">
         <input type="search" placeholder="Search name, email or student ID" value={q} onChange={e => setQ(e.target.value)} aria-label="Search candidates" />
         <select value={status} onChange={e => set("status", e.target.value)} aria-label="Assessment status">

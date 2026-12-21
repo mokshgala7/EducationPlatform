@@ -24,8 +24,8 @@ export interface Stage2Scores {
   items: number;
 }
 export function stage2Scores(cfg: ScoringConfig, setId: string, outcomes: Record<string, Stage2Outcome>): Stage2Scores {
-  const numerator: Record<string, Q> = {}, denominator: Record<string, Q> = {}, answeredMax: Record<string, Q> = {};
-  let overlayNum = ZERO, overlayDen = ZERO, overlayTotal = ZERO, answered = 0, items = 0;
+  const numerator: Record<string, Q> = {}, denominator: Record<string, Q> = {};
+  let overlayNum = ZERO, overlayTotal = ZERO, answered = 0, items = 0;
   for (const [id, item] of Object.entries(cfg.stage2.items)) {
     if (item.set !== setId) continue;
     items++;
@@ -33,11 +33,9 @@ export function stage2Scores(cfg: ScoringConfig, setId: string, outcomes: Record
     if (outcome.answered) answered++;
     const marks = new Q(BigInt(item.marks));
     let credit: Record<string, Q> | null;
-    let cognitive = true;
     if (item.kind === "typed") {
-      credit = Object.fromEntries(Object.keys(item.weights).map(p => [p, outcome.correct ? new Q(1n) : ZERO]));
+      credit = Object.fromEntries(Object.keys(item.weights).map(p => [p, outcome.answered && outcome.correct ? new Q(1n) : ZERO]));
     } else {
-      cognitive = item.cognitive ?? false;
       if (!outcome.answered || !outcome.optionId) credit = null;
       else {
         const option = item.options![normaliseOption(outcome.optionId)];
@@ -48,8 +46,6 @@ export function stage2Scores(cfg: ScoringConfig, setId: string, outcomes: Record
     for (const [p, w] of Object.entries(item.weights)) {
       const max = marks.mul(w);
       denominator[p] = (denominator[p] ?? ZERO).add(max);
-      if (credit === null && !cognitive) continue; // behavioural blank: excluded
-      answeredMax[p] = (answeredMax[p] ?? ZERO).add(max);
       numerator[p] = (numerator[p] ?? ZERO).add(credit ? max.mul(credit[p] ?? ZERO) : ZERO);
     }
     if (item.p04Overlay) {
@@ -57,19 +53,14 @@ export function stage2Scores(cfg: ScoringConfig, setId: string, outcomes: Record
       if (credit) {
         const average = sum(Object.entries(item.weights).map(([p, w]) => Q.of(w).mul(credit![p] ?? ZERO)));
         overlayNum = overlayNum.add(marks.mul(average));
-        overlayDen = overlayDen.add(marks);
       }
     }
   }
-  const coverage = Q.of(cfg.stage2.behaviouralCoverageMin);
+  // Every assigned item contributes its full maximum, even when skipped.
   const parameters: Record<string, Q | null> = {};
-  for (const p of Object.keys(denominator)) {
-    const covered = answeredMax[p] ?? ZERO;
-    parameters[p] = covered.isZero() || covered.lt(coverage.mul(denominator[p])) ? null : TEN.mul(numerator[p]).div(covered);
-  }
-  const overlayCoverage = Q.of(cfg.stage2.p04Overlay.coverageMin);
-  const overallPersonality = overlayDen.isZero() || overlayDen.lt(overlayCoverage.mul(overlayTotal))
-    ? null : TEN.mul(overlayNum).div(overlayDen);
+  for (const [p, maximum] of Object.entries(denominator))
+    parameters[p] = maximum.isZero() ? null : TEN.mul(numerator[p]).div(maximum);
+  const overallPersonality = overlayTotal.isZero() ? null : TEN.mul(overlayNum).div(overlayTotal);
   const workingMemory = parameters.WM ?? null;
   delete parameters.WM;
   return { parameters, overallPersonality, workingMemory, answered, items };
@@ -153,7 +144,9 @@ export function stage4Scores(cfg: ScoringConfig, bankVersion: string, answers: R
       if (!Number.isInteger(response) || response < 1 || response > 5) return [];
       return [new Q(BigInt(q.reverse ? 6 - response : response))];
     });
-    const mean = values.length >= s4.traitScale.minAnswered ? sum(values).div(values.length) : null;
+    // A skipped item earns zero on the 0–10 scale, i.e. the floor of the
+    // keyed 1–5 scale. Only actual answers can be reverse-scored.
+    const mean = items.length ? sum(values).add(items.length - values.length).div(items.length) : null;
     return { code, name, mean, score10: mean && mean.sub(1).mul("5/2"), answered: values.length, questions: items.length,
       descriptiveOnly: s4.descriptiveOnlyTraits.includes(code) };
   });
@@ -170,7 +163,7 @@ export function stage4Scores(cfg: ScoringConfig, bankVersion: string, answers: R
       if (v === undefined) throw new Error(`Unknown Stage 4 item ${id}.`);
       return v;
     }).filter((v): v is Q => v !== null);
-    return { answered: values.length, score10: values.length >= Math.ceil(ids.length / 2) && values.length ? TEN.mul(sum(values)).div(values.length) : null };
+    return { answered: values.length, score10: ids.length ? TEN.mul(sum(values)).div(ids.length) : null };
   };
   const groups: GroupScore[] = [];
   const sections = [
@@ -222,22 +215,19 @@ export function combine(cfg: ScoringConfig, s2: Stage2Scores | null, s3: Stage3S
   const parameters = PARAMETERS.map(id => {
     const w = cfg.stageWeights.revision3[id];
     const components = (["S2", "S3", "S4"] as const).filter(s => w[s] > 0).map(stage => ({ stage, weight: w[stage], score: stageValue(stage, id) }));
-    const available = components.filter(c => c.score !== null);
-    const availableWeight = available.reduce((t, c) => t + c.weight, 0);
-    const score = availableWeight >= cfg.stageWeights.minimumAvailableStageWeightPct && availableWeight > 0
-      ? sum(available.map(c => c.score!.mul(c.weight))).div(availableWeight) : null;
+    // Null means an unavailable stage (e.g. pending evaluation), never a skipped answer.
+    const score = components.some(c => c.score === null) ? null
+      : sum(components.map(c => c.score!.mul(c.weight))).div(100);
     return { id, score, components, missing: components.filter(c => c.score === null).map(c => c.stage) };
   });
   const byId = Object.fromEntries(parameters.map(p => [p.id, p]));
   const insufficient: string[] = [];
   const categories = Object.entries(cfg.categories.formulas).map(([name, weights]) => {
-    const available = Object.entries(weights).filter(([p]) => byId[p].score !== null);
-    const availableWeight = available.reduce((t, [, w]) => t + w, 0);
     for (const p of Object.keys(weights))
       if (byId[p].missing.length) insufficient.push(`${name}: ${cfg.parameters[p].name} has no ${byId[p].missing.map(s => "Stage " + s[1]).join(" and ")} score.`);
-    const score = availableWeight >= cfg.categories.minimumAvailableWeightPct
-      ? sum(available.map(([p, w]) => byId[p].score!.mul(w))).div(availableWeight) : null;
-    if (score === null) insufficient.push(`${name} cannot be scored: less than ${cfg.categories.minimumAvailableWeightPct}% of its weight could be scored.`);
+    const entries = Object.entries(weights);
+    const score = entries.some(([p]) => byId[p].score === null) ? null
+      : sum(entries.map(([p, weight]) => byId[p].score!.mul(weight))).div(100);
     return { name, score, weights };
   });
   const combined = categories.every(c => c.score !== null) ? sum(categories.map(c => c.score!)) : null;
@@ -290,6 +280,6 @@ export function classify(cfg: ScoringConfig, combined: Combined, extraInsufficie
     return { status: "NOT_CLASSIFIED_INSUFFICIENT", indicativeQuadrant, boundaryReasons, reasons: extraInsufficient };
   if (!complete)
     return { status: "NOT_CLASSIFIED_INSUFFICIENT", indicativeQuadrant, boundaryReasons,
-      reasons: ["Not every category could be scored because too many questions were left unanswered."] };
+      reasons: ["A required stage score is unavailable."] };
   return { status: indicativeQuadrant!, indicativeQuadrant, boundaryReasons, reasons: [] };
 }
