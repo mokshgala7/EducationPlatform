@@ -142,13 +142,15 @@ const nav = [
   ["links", "Assessment Links", "view"], ["admins", "Administrator Management", "manage_admins"], ["settings", "Settings", null],
 ] as const;
 
-interface Ctx { token: string; admin: AdminSessionView; can: (p: string) => boolean; openCandidate: (id: string, tab?: string) => void }
+interface Ctx { includeTests: boolean; setIncludeTests: (value: boolean) => void; token: string; admin: AdminSessionView; can: (p: string) => boolean; openCandidate: (id: string, tab?: string) => void }
 
 function Shell({ token, admin, setAdmin, signOut }: { token: string; admin: AdminSessionView; setAdmin: (a: AdminSessionView) => void; signOut: () => void }) {
   const [params, setParams] = useSearchParams();
   const [menu, setMenu] = useState(false);
   const can = (p: string) => (admin.permissions as readonly string[]).includes(p);
+  const [includeTests, setIncludeTests] = useState(true);
   const ctx: Ctx = {
+    includeTests, setIncludeTests,
     token, admin, can,
     openCandidate: (id, tab) => setParams(p => { p.set("candidate", id); if (tab) p.set("tab", tab); else p.delete("tab"); return p; }),
   };
@@ -184,7 +186,7 @@ function Shell({ token, admin, setAdmin, signOut }: { token: string; admin: Admi
           <Routes>
             <Route index element={<DashboardPage ctx={ctx} />} />
             <Route path="candidates" element={<CandidatesPage ctx={ctx} />} />
-            <Route path="candidates/qa" element={<SyntheticCandidates token={token} />} />
+            <Route path="candidates/qa" element={<Navigate replace to={BASE + "/candidates?q=BFSI-QA-"} />} />
             <Route path="codes" element={can("codes") ? <AccessCodes adminKey={token} /> : <Denied />} />
             <Route path="assessment" element={can("questions") ? <AssessmentQuestionsPage token={token} /> : <Denied />} />
             <Route path="evaluation" element={can("evaluate") ? <EvaluationQueue ctx={ctx} /> : <Denied />} />
@@ -245,6 +247,17 @@ function StageDots({ stages }: { stages: CandidateRow["stages"] }) {
     </span>
   );
 }
+function TestBadge() {
+  return <span className="bs-badge bs-test">TEST STUDENT</span>;
+}
+
+function TestFilter({ ctx }: { ctx: Ctx }) {
+  return <label className="bs-test-filter">
+    <input type="checkbox" checked={ctx.includeTests} onChange={e => ctx.setIncludeTests(e.target.checked)} />
+    Include test students
+  </label>;
+}
+
 function CandidateTable({ rows, ctx, tab, empty = "No candidates match." }: { rows: CandidateRow[]; ctx: Ctx; tab?: string; empty?: string }) {
   if (!rows.length) return <p className="bs-empty">{empty}</p>;
   return (
@@ -258,7 +271,7 @@ function CandidateTable({ rows, ctx, tab, empty = "No candidates match." }: { ro
         <tbody>{rows.map(r => (
           <tr key={r.studentId}>
             <td className="mono">{r.displayId}</td>
-            <td><button type="button" className="bs-name" onClick={() => ctx.openCandidate(r.studentId, tab)}>{r.fullName}</button>
+            <td><button type="button" className="bs-name" onClick={() => ctx.openCandidate(r.studentId, tab)}>{r.fullName}</button> {r.testStudent && <TestBadge />}
               {r.email && <small>{r.email}</small>}</td>
             <td><StageDots stages={r.stages} /></td>
             <td>{statusText[r.status]}</td>
@@ -277,7 +290,7 @@ function CandidateTable({ rows, ctx, tab, empty = "No candidates match." }: { ro
 
 // ------------------------------------------------------------------ Dashboard
 function DashboardPage({ ctx }: { ctx: Ctx }) {
-  const load = useCallback(() => adminRequest<PortalDashboard>("/portal/dashboard", ctx.token), [ctx.token]);
+  const load = useCallback(() => adminRequest<PortalDashboard>("/portal/dashboard", ctx.token, { includeTests: ctx.includeTests }), [ctx.token, ctx.includeTests]);
   const { data, error } = useAdminData(load);
   const navigate = useNavigate();
   if (!data) return <><PageHead title="Dashboard" /><Loading error={error} /></>;
@@ -293,7 +306,8 @@ function DashboardPage({ ctx }: { ctx: Ctx }) {
   ] as const;
   return (
     <>
-      <PageHead title="Dashboard"><span className="bs-muted">Scoring configuration {data.configVersion}</span></PageHead>
+      <PageHead title="Dashboard"><TestFilter ctx={ctx} /></PageHead>
+      {!!data.testCount && <p className="bs-hint">Dashboard totals include {data.testCount} test students. They are excluded from emails and exports.</p>}
       <div className="bs-metrics">
         {metrics.map(([label, value, to]) => (
           <Link key={label} className="bs-card bs-metric" to={`${BASE}/${to}`}><span>{label}</span><strong>{value}</strong></Link>
@@ -324,7 +338,7 @@ function DashboardPage({ ctx }: { ctx: Ctx }) {
         </section>
       </div>
       <section className="bs-card bs-gap">
-        <div className="bs-head small"><h2>Recent candidates</h2><Link to={`${BASE}/candidates`}>All candidates</Link></div>
+        <div className="bs-head small"><h2>{data.testCount ? "Recent candidates and test students" : "Recent candidates"}</h2><Link to={`${BASE}/candidates`}>All candidates</Link></div>
         <CandidateTable rows={data.recent} ctx={ctx} empty="No candidates have registered yet." />
       </section>
     </>
@@ -352,54 +366,6 @@ function useCandidates(ctx: Ctx, query: object) {
   const load = useCallback(() => adminRequest<CandidatePage>("/candidates", ctx.token, JSON.parse(key)), [ctx.token, key]);
   return useAdminData(load);
 }
-type SyntheticSnapshot = {
-  date: string;
-  categories: string[];
-  parameters: string[];
-  rows: {
-    id: string; set: string; answered: number[]; combined: string; classification: Quadrant;
-    boundary: boolean; categories: string[]; parameters: string[];
-  }[];
-};
-
-function SyntheticCandidates({ token }: { token: string }) {
-  const load = useCallback(() => adminRequest<{ snapshot: SyntheticSnapshot | null }>("/synthetic-candidates", token), [token]);
-  const { data, error } = useAdminData(load);
-  const [selected, select] = useState("");
-  const snapshot = data?.snapshot;
-  const profile = snapshot?.rows.find(row => row.id === selected);
-  return <>
-    <PageHead title="Synthetic QA candidates">
-      <Link className="bs-btn" to={BASE + "/candidates"}>Back to candidates</Link>
-    </PageHead>
-    {!data ? <Loading error={error} /> : !snapshot ? <p>No QA results have been published.</p> : <>
-      <p className="bs-hint">{snapshot.date} · {snapshot.rows.length} read-only test results. Excluded from candidate counts, exports and emails.</p>
-      <div className="bs-table-wrap">
-        <table className="bs-table">
-          <thead><tr><th>Test ID</th><th>Set</th><th>Stage 2</th><th>Stage 3</th><th>Stage 4</th><th>Total /50</th><th>Classification</th></tr></thead>
-          <tbody>{snapshot.rows.map(row => <tr key={row.id}>
-            <td><button className="bs-btn small" type="button" aria-pressed={selected === row.id}
-              onClick={() => select(row.id === selected ? "" : row.id)}>{row.id}</button></td>
-            <td>{row.set}</td>
-            {row.answered.map((n, i) => <td key={i}>{n}/{[50, 3, 93][i]} answered</td>)}
-            <td><strong>{row.combined}</strong></td>
-            <td><ClassBadge row={{ reportStatus: row.classification, boundary: row.boundary }} /></td>
-          </tr>)}</tbody>
-        </table>
-      </div>
-      {profile && <dialog className="bs-qa-detail" aria-label={profile.id}
-        ref={element => { if (element && !element.open) element.showModal(); }} onClose={() => select("")}>
-        <PageHead title={profile.id}><button type="button" className="bs-btn" onClick={event => event.currentTarget.closest("dialog")?.close()}>Close</button></PageHead>
-        <p>Synthetic QA · {profile.combined}/50 · {quadrantMeta[profile.classification].name}</p>
-        {(["categories", "parameters"] as const).map(group => <table className="bs-table compact" key={group}>
-          <thead><tr><th>{group === "categories" ? "Category" : "Parameter"}</th><th>Score /10</th></tr></thead>
-          <tbody>{snapshot[group].map((name, i) => <tr key={name}><td>{name}</td><td>{profile[group][i]}</td></tr>)}</tbody>
-        </table>)}
-      </dialog>}
-    </>}
-  </>;
-}
-
 function CandidatesPage({ ctx }: { ctx: Ctx }) {
   const [params, setParams] = useSearchParams();
   const [q, setQ] = useState(params.get("q") ?? "");
@@ -409,7 +375,7 @@ function CandidatesPage({ ctx }: { ctx: Ctx }) {
   const page = Number(params.get("page") ?? 1);
   const set = (key: string, value: string) => setParams(p => { if (value && value !== "all") p.set(key, value); else p.delete(key); if (key !== "page") p.delete("page"); return p; });
   const { data, error } = useCandidates(ctx, {
-    q: params.get("q") ?? "", status, classification, ...(from ? { from } : {}), ...(to ? { to } : {}), page, pageSize: 25,
+    includeTests: ctx.includeTests, q: params.get("q") ?? "", status, classification, ...(from ? { from } : {}), ...(to ? { to } : {}), page, pageSize: 25,
   });
   useEffect(() => {
     const t = setTimeout(() => { if ((params.get("q") ?? "") !== q) set("q", q); }, 300);
@@ -419,7 +385,7 @@ function CandidatesPage({ ctx }: { ctx: Ctx }) {
   return (
     <>
       <PageHead title="Candidates">
-        <Link className="bs-btn" to={BASE + "/candidates/qa"}>Synthetic QA</Link>
+        <TestFilter ctx={ctx} />
       </PageHead>
       <div className="bs-filters">
         <input type="search" placeholder="Search name, email or student ID" value={q} onChange={e => setQ(e.target.value)} aria-label="Search candidates" />
@@ -454,7 +420,7 @@ function CandidatesPage({ ctx }: { ctx: Ctx }) {
 }
 
 // ------------------------------------------------------------------ Candidate profile (drawer)
-const tabs = [["overview", "Scores"], ["registration", "Registration"], ["responses", "Responses"], ["report", "Full report"],
+const tabs = [["overview", "Scores"], ["registration", "Registration"], ["responses", "Responses"], ["claude", "Claude evaluation"], ["report", "Full report"],
   ["activity", "Activity"], ["retries", "Retries & history"]] as const;
 function CandidateDrawer({ ctx, studentId, tab, setTab, close }: { ctx: Ctx; studentId: string; tab: string; setTab: (t: string) => void; close: (changed?: boolean) => void }) {
   const load = useCallback(() => adminRequest<CandidateDetail>("/candidates/" + encodeURIComponent(studentId), ctx.token), [ctx.token, studentId]);
@@ -469,23 +435,25 @@ function CandidateDrawer({ ctx, studentId, tab, setTab, close }: { ctx: Ctx; stu
       <aside className="bs-drawer" role="dialog" aria-modal="true" aria-label="Candidate profile">
         <div className="bs-drawer-head">
           <div>
-            <h2>{data?.row.fullName ?? "Candidate"}</h2>
+            <h2>{data?.row.fullName ?? "Candidate"} {data?.row.testStudent && <TestBadge />}</h2>
             {data && <p className="bs-muted"><span className="mono">{data.row.displayId}</span> · {statusText[data.row.status]}{data.row.topClass && <> · {data.row.topClass}</>} · <ClassBadge row={data.row} /></p>}
           </div>
           <button type="button" className="bs-btn small" onClick={() => close()}>Close</button>
         </div>
         {!data ? <Loading error={error} /> : <>
           <div className="bs-tabs" role="tablist">
-            {tabs.map(([id, label]) => <button key={id} role="tab" type="button" aria-selected={tab === id} onClick={() => setTab(id)}>{label}</button>)}
+            {tabs.filter(([id]) => id === "claude" ? data.row.testStudent :
+              !data.row.testStudent || (id !== "activity" && id !== "retries")).map(([id, label]) => <button key={id} role="tab" type="button" aria-selected={tab === id} onClick={() => setTab(id)}>{label}</button>)}
           </div>
           <div className="bs-drawer-body">
             {tab === "overview" && <ScoreProfile ctx={ctx} detail={data} />}
             {tab === "registration" && <Registration detail={data} />}
             {tab === "responses" && <Responses detail={data} />}
+            {tab === "claude" && data.row.testStudent && <ClaudeEvaluation detail={data} />}
             {tab === "report" && (data.report ? <FullReport report={data.report} /> : <p>{statusLabels[data.reportStatus]}. The full report is generated once all four stages are complete and Stage 3 is evaluated.</p>)}
-            {tab === "activity" && <ProctoringDetails adminKey={ctx.token} studentId={studentId} />}
-            {tab === "retries" && <History detail={data} />}
-            {ctx.can("delete") && <DeletionPanel ctx={ctx} detail={data} done={() => close(true)} />}
+            {!data.row.testStudent && tab === "activity" && <ProctoringDetails adminKey={ctx.token} studentId={studentId} />}
+            {!data.row.testStudent && tab === "retries" && <History detail={data} />}
+            {!data.row.testStudent && ctx.can("delete") && <DeletionPanel ctx={ctx} detail={data} done={() => close(true)} />}
           </div>
         </>}
       </aside>
@@ -539,7 +507,7 @@ function ScoreProfile({ ctx, detail }: { ctx: Ctx; detail: CandidateDetail }) {
         <div><span>Quadrant</span><ClassBadge row={{ reportStatus: r.classification.status, boundary: r.classification.boundary }} /></div>
         <div><span>Generated</span><strong>{new Date(r.generatedAt).toLocaleDateString()}</strong><small>{r.configVersion}</small></div>
       </div>
-      <ResultEmail ctx={ctx} detail={detail} />
+      {!detail.row.testStudent && <ResultEmail ctx={ctx} detail={detail} />}
       {r.classification.status === "NOT_CLASSIFIED_INSUFFICIENT" && <p className="bs-note">{r.classification.reasons.join(" ")}</p>}
       {r.classification.boundary && <p className="bs-note">Near a quadrant boundary: {r.classification.boundaryReasons.join("; ")}</p>}
       <div className="bs-grid-2">
@@ -598,6 +566,40 @@ function Registration({ detail }: { detail: CandidateDetail }) {
     </>
   );
 }
+function ClaudeEvaluation({ detail }: { detail: CandidateDetail }) {
+  const written = detail.stage3;
+  if (!written) return <p>No written submission.</p>;
+  return <>
+    <h3>Stage 3 · Set {written.setId} · {written.score10?.display} / 10</h3>
+    <p className="bs-muted">{written.ai.model} · {when(written.evaluatedAt)} · Read-only test result</p>
+    {written.cases.map((c, index) => {
+      const saved = c.saved;
+      const approach = c.approaches.find(a => a.index === saved?.approachIndex);
+      return <section className="bs-card bs-gap" key={c.id}>
+        <h3>Case {index + 1} · {c.title} · {saved?.marks ?? "—"} / {c.marks}</h3>
+        <p>{c.question}</p>
+        <h4>Submitted answer</h4>
+        {c.words === 0 ? <p>Unanswered. Zero marks, no Claude evaluation.</p> : <>
+          <div className="student-answer">{c.response}</div>
+          {saved && <>
+            <h4>Claude evaluation</h4>
+            {approach && <p>{approach.approach} · {approach.tier} · {approach.ceilingPercent}% ceiling</p>}
+            <p>{saved.feedback}</p>
+            <div className="bs-table-wrap"><table className="bs-table compact">
+              <thead><tr><th>Criterion</th><th>Level</th><th>Marks</th><th>Reason</th></tr></thead>
+              <tbody>{c.criteria.map((cr, i) => <tr key={cr.index}>
+                <td>{cr.name} ({cr.weightPct}%)</td><td>{saved.levels[i]}/4</td>
+                <td>{saved.criterionMarks[i]} / {cr.maxMarks}</td>
+                <td>{saved.justifications?.[i] || "—"}</td>
+              </tr>)}</tbody>
+            </table></div>
+          </>}
+        </>}
+      </section>;
+    })}
+  </>;
+}
+
 function Responses({ detail }: { detail: CandidateDetail }) {
   const s2 = detail.stage2;
   return (
@@ -713,15 +715,15 @@ function EvaluationPage({ ctx }: { ctx: Ctx }) {
 function ClassificationPage({ ctx }: { ctx: Ctx }) {
   const [params, setParams] = useSearchParams();
   const active = params.get("q") ?? "";
-  const dash = useAdminData(useCallback(() => adminRequest<PortalDashboard>("/portal/dashboard", ctx.token), [ctx.token]));
-  const list = useCandidates(ctx, { classification: active || "all", pageSize: 100, ...(active ? {} : { status: "completed" }) });
+  const dash = useAdminData(useCallback(() => adminRequest<PortalDashboard>("/portal/dashboard", ctx.token, { includeTests: ctx.includeTests }), [ctx.token, ctx.includeTests]));
+  const list = useCandidates(ctx, { includeTests: ctx.includeTests, classification: active || "all", pageSize: 100, ...(active ? {} : { status: "completed" }) });
   const choose = (q: string) => setParams(p => { p.set("q", q); return p; });
   const separate = [["AWAITING", "Pending Stage 3", dash.data?.queues.awaitingEvaluation], ["BOUNDARY", "Near a boundary", dash.data?.queues.boundary]] as const;
   const label = quadrantMeta[active as Quadrant] ? `${quadrantMeta[active as Quadrant].symbol} ${quadrantMeta[active as Quadrant].name}`
     : separate.find(s => s[0] === active)?.[1] ?? "All candidates with a quadrant";
   return (
     <>
-      <PageHead title="Quadrants" />
+      <PageHead title="Quadrants"><TestFilter ctx={ctx} /></PageHead>
       {!dash.data ? <Loading error={dash.error} /> : <>
         <QuadrantGrid counts={dash.data.quadrants} active={active} onOpen={choose} />
         <div className="bs-chips" role="group" aria-label="Separate queues">

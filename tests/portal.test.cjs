@@ -90,6 +90,32 @@ test("Admin portal: sign-in, roles, candidates, retries, deletion and audit", { 
     assert.ok(qa.snapshot.rows.every(row => row.id.startsWith("BFSI-QA-") && row.parameters.length === 20 && row.categories.length === 5));
   }
   assert.equal((await call("/admin/candidates", {}, owner)).total, 0, "QA snapshots never enter the real list");
+  assert.equal((await call("/admin/candidates/BFSI-QA-014")).http, 401);
+  if (fs.existsSync("backend/private/qa-profiles.json")) {
+    const testRows = await call("/admin/candidates", { includeTests: true, pageSize: 100 }, owner);
+    const dashboard = await call("/admin/portal/dashboard", { includeTests: true }, owner);
+    const expected = JSON.parse(fs.readFileSync("backend/private/qa-profiles.json", "utf8"));
+    assert.equal(testRows.total, expected.length);
+    assert.equal(dashboard.testCount, expected.length);
+    assert.equal(dashboard.metrics.classified, expected.length);
+    assert.deepEqual(dashboard.recent, testRows.rows);
+    for (const row of testRows.rows) {
+      assert.equal(row.testStudent, true);
+      const detail = await call("/admin/candidates/" + row.studentId, {}, owner);
+      const source = expected.find(d => d.row.studentId === row.studentId);
+      assert.equal(detail.http, 200);
+      assert.deepEqual(detail.stage2, source.stage2);
+      assert.deepEqual(detail.stage3, source.stage3);
+      assert.deepEqual(detail.stage4, source.stage4);
+      assert.deepEqual(detail.report, source.report);
+      assert.equal(detail.report.combined.display, row.combined);
+      assert.equal(detail.report.parameters.length + 1, 20);
+    }
+    const id = testRows.rows[0].studentId;
+    assert.equal((await call("/admin/candidates", { includeTests: true, q: id }, owner)).total, 1);
+    assert.equal((await call("/admin/candidates/" + id + "/email-results", {}, owner)).http, 404);
+    assert.equal((await call("/admin/portal/dashboard", {}, owner)).metrics.registered, 0);
+  }
   // Lockout after five failures (checked on the sign-in function, so the per-minute rate limit is not reached).
   const locked = await auth.createAdmin({ email: "locked@example.test", name: "Locked", role: "admin" }, "test");
   for (let i = 0; i < 5; i++) await assert.rejects(() => auth.signIn("locked@example.test", "wrong-" + i), { status: 401 });

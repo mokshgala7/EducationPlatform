@@ -1,4 +1,4 @@
-import { syntheticCandidates } from "./synthetic";
+import { syntheticCandidates, syntheticDetail } from "./synthetic";
 import { listQuestions, questionEdit, saveQuestion } from "./questions";
 import { Router } from "express";
 import { rateLimit } from "express-rate-limit";
@@ -94,8 +94,8 @@ export function adminRoutes() {
   });
 
   // ---- Dashboard and candidates
-  router.post("/portal/dashboard", allow("view"), async (_req, res) => {
-    res.json(await portalDashboard());
+  router.post("/portal/dashboard", allow("view"), async (req, res) => {
+    res.json(await portalDashboard(req.body?.includeTests === true));
   });
   // Classification lists and the per-student record (used by scripts and automated checks).
   router.post("/dashboard", allow("view"), async (_req, res) => {
@@ -109,6 +109,7 @@ export function adminRoutes() {
   });
   router.post("/candidates", allow("view"), async (req, res) => {
     const query = z.object({
+      includeTests: z.boolean().optional(),
       q: z.string().max(100).optional(),
       status: z.enum(["all", "completed", "pending_evaluation", "incomplete", "retry_requested", "registered"]).optional(),
       classification: z.enum(["all", "PLUS_PLUS", "PLUS_MINUS", "MINUS_PLUS", "MINUS_MINUS", "INSUFFICIENT", "BOUNDARY"]).optional(),
@@ -119,9 +120,12 @@ export function adminRoutes() {
     res.json(await candidatePage(query.data as CandidateQuery));
   });
   router.post("/candidates/:studentId", allow("view"), async (req, res) => {
-    res.json(await candidateDetail(await studentParam(String(req.params.studentId))));
+    const test = await syntheticDetail(String(req.params.studentId));
+    res.json(test ?? await candidateDetail(await studentParam(String(req.params.studentId))));
   });
   router.post("/reports/:studentId", allow("view"), async (req, res) => {
+    const test = await syntheticDetail(String(req.params.studentId));
+    if (test) { res.json(test.report); return; }
     const state = await refreshFinalReport(await studentParam(String(req.params.studentId)));
     if (!state.report) throw new ExamError(409, state.status === "AWAITING_STAGE3_EVALUATION"
       ? "The final report is generated after Stage 3 is evaluated."

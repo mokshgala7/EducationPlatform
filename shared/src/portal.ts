@@ -50,6 +50,7 @@ export function bestClasses(categories: { name: string; score: { display: string
   return { names, score: scored.find(c => c.name === names[0])!.score!.display };
 }
 export interface CandidateRow {
+  testStudent?: boolean;
   studentId: string;
   /** Short display ID (BS-XXXXXXXX), also typed to confirm deletions. */
   displayId: string;
@@ -72,6 +73,7 @@ export interface CandidateRow {
   retryPending: boolean;
 }
 export interface CandidateQuery {
+  includeTests?: boolean;
   q?: string;
   status?: "all" | CandidateStatus;
   classification?: "all" | "PLUS_PLUS" | "PLUS_MINUS" | "MINUS_PLUS" | "MINUS_MINUS" | "INSUFFICIENT" | "BOUNDARY";
@@ -87,6 +89,7 @@ export interface CandidatePage {
   pageSize: number;
 }
 export interface PortalDashboard {
+  testCount: number;
   configVersion: string;
   metrics: { registered: number; classified: number; pendingStage3: number; pendingRetries: number };
   quadrants: Record<"PLUS_PLUS" | "PLUS_MINUS" | "MINUS_PLUS" | "MINUS_MINUS", number>;

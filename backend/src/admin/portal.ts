@@ -1,3 +1,4 @@
+import { syntheticProfiles } from "./synthetic";
 /** Data for the BeyondSure admin portal: candidate list, dashboard, candidate profile and permanent deletion. */
 import { randomUUID } from "node:crypto";
 import mongoose from "mongoose";
@@ -29,7 +30,7 @@ interface Loaded {
   configVersion: string;
 }
 /** Builds every candidate row from the stored records (registration, attempts, reports, activity and retries). */
-async function loadRows(): Promise<Loaded> {
+async function loadRows(includeTests = false): Promise<Loaded> {
   const cfg = requireConfig();
   const cohort = cohortId();
   const students = await Student.find({}, "fullName registration screening prototypeSession createdAt").lean();
@@ -89,6 +90,7 @@ async function loadRows(): Promise<Loaded> {
       tabSwitches: activity.get(id)?.tab ?? 0, fullscreenExits: activity.get(id)?.fullscreen ?? 0, retryPending: retry.has(id),
     };
   });
+  if (includeTests) rows.push(...(await syntheticProfiles()).map(d => d.row));
   rows.sort((a, b) => (b.registeredAt ?? 0) - (a.registeredAt ?? 0));
   return { rows, configVersion: cfg.meta.configVersion };
 }
@@ -109,14 +111,15 @@ function matches(row: CandidateRow, query: CandidateQuery) {
   return true;
 }
 export async function candidatePage(query: CandidateQuery): Promise<CandidatePage> {
-  const { rows } = await loadRows();
+  const { rows } = await loadRows(query.includeTests);
   const filtered = rows.filter(row => matches(row, query));
   const pageSize = Math.min(Math.max(query.pageSize ?? 25, 5), 100);
   const page = Math.max(1, Math.min(query.page ?? 1, Math.max(1, Math.ceil(filtered.length / pageSize))));
   return { rows: filtered.slice((page - 1) * pageSize, page * pageSize), total: filtered.length, page, pageSize };
 }
-export async function portalDashboard(): Promise<PortalDashboard> {
-  const { rows, configVersion } = await loadRows();
+export async function portalDashboard(includeTests = false): Promise<PortalDashboard> {
+  const { rows, configVersion } = await loadRows(includeTests);
+  const tests = rows.filter(r => r.testStudent);
   const quadrants = Object.fromEntries(QUADRANTS.map(q => [q, rows.filter(r => r.reportStatus === q).length])) as PortalDashboard["quadrants"];
   const done = (state: StageState) => state === "submitted" || state === "evaluated";
   return {
@@ -141,7 +144,8 @@ export async function portalDashboard(): Promise<PortalDashboard> {
       stage4: rows.filter(r => done(r.stages.stage4)).length,
       total: rows.length,
     },
-    recent: rows.slice(0, 6),
+    testCount: tests.length,
+    recent: [...rows.filter(r => !r.testStudent).slice(0, 6), ...tests],
   };
 }
 
