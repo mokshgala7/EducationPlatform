@@ -175,7 +175,7 @@ export function adminRoutes() {
   router.post("/stage3/:attemptId/ai-retry", allow("evaluate"), async (req, res) => {
     const attemptId = z.string().uuid().safeParse(req.params.attemptId);
     if (!attemptId.success) throw new ExamError(422, "Invalid attempt.");
-    if (!aiEnabled()) throw new ExamError(503, "AI marking is not set up: the Gemini API key is missing on the server.");
+    if (!aiEnabled()) throw new ExamError(503, "AI marking is not set up: the Claude API key is missing on the server.");
     if (!await retryAiMarking(attemptId.data)) throw new ExamError(409, "This attempt is not waiting for marking.");
     await audit(actorOf(res), "stage3.ai_retry", { target: attemptId.data });
     res.json(await evaluationView(attemptId.data));

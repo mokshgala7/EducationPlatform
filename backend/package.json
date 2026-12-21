@@ -13,6 +13,7 @@
     "admin:create": "node dist/admin/createAdmin.js"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.23.0",
     "@bfsi/validation": "1.0.0",
     "@resvg/resvg-js": "^2.6.2",
     "cors": "^2.8.5",

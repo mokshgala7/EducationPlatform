@@ -237,7 +237,7 @@ export function Evaluate({ adminKey, attemptId, back }: { adminKey: string; atte
         : ai.status === "working" ? "AI is marking these answers now…" : "Queued for AI marking…"}</p>
       {data.status === "pending" && ai.status === "failed" && (
         <div className="evaluation-case" role="alert">
-          <p><strong>Gemini could not mark this attempt{ai.tries ? ` after ${ai.tries} tries` : ""}.</strong> {ai.error}</p>
+          <p><strong>Claude could not mark this attempt{ai.tries ? ` after ${ai.tries} tries` : ""}.</strong> {ai.error}</p>
           <button type="button" className="dark-btn" disabled={busy} onClick={() => void retry()}>{busy ? "Queuing…" : "Retry AI marking"}</button>
         </div>
       )}

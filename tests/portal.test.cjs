@@ -136,7 +136,7 @@ test("Admin portal: sign-in, roles, candidates, retries, deletion and audit", { 
   const view = await call("/admin/stage3/" + written1, {}, evaluator);
   assert.equal(view.ai.status, "off");
   assert.equal((await send(one.key, "/results")).marking, "delayed", "the student is told the team will get back to them");
-  assert.equal((await call("/admin/stage3/" + written1 + "/ai-retry", {}, evaluator)).http, 503, "no Gemini key configured");
+  assert.equal((await call("/admin/stage3/" + written1 + "/ai-retry", {}, evaluator)).http, 503, "no Claude key configured");
   const evaluated = await call("/admin/stage3/" + written1 + "/evaluate", {
     evaluator: "Someone else",
     lines: view.cases.map((c) => ({ questionId: c.id, approachIndex: c.approaches.find((a) => a.tier === "T1").index, levels: [4, 4, 4, 4, 4] })),

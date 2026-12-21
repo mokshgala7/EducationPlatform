@@ -27,7 +27,7 @@ async function main() {
   const adminKey = randomUUID();
   process.env.STAGE4_REVIEW_KEYS = adminKey;
   const url = "http://127.0.0.1:5186";
-  let api, vite, browser, page, gemini;
+  let api, vite, browser, page, gemini; // gemini: the fake AI server
   await mongoose.connect(uri, { dbName });
   try {
     await Student.init();
@@ -40,20 +40,22 @@ async function main() {
     api = await new Promise((resolve) => { const s = createApp(configure(), [url]).listen(0, "127.0.0.1", () => resolve(s)); });
     const base = "http://127.0.0.1:" + api.address().port + "/api/v1";
     const { stage1, stage2, stage3, stage4 } = fixtures(base, adminKey);
-    // Fake Gemini (no real API calls): approach 0 (T1) and Level 4 on every criterion.
+    // Fake Claude (no real API calls): approach 0 (T1) and Level 4 on every criterion.
     gemini = http.createServer((req, res) => {
       req.resume();
       req.on("end", () => {
         res.writeHead(200, { "Content-Type": "application/json" });
-        res.end(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ approachIndex: 0, approachReason: "Model approach.",
-          levels: [4, 4, 4, 4, 4], justifications: [1, 2, 3, 4, 5].map((i) => "Fake justification " + i), strengths: "Clear.", improvements: "None.", feedback: "Strong." }) }] } }] }));
+        res.end(JSON.stringify({ id: "msg_test", type: "message", role: "assistant", model: "claude-test-model", stop_reason: "end_turn", stop_sequence: null,
+          usage: { input_tokens: 10, output_tokens: 10, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 },
+          content: [{ type: "text", text: JSON.stringify({ approach: 0, approachReason: "Model approach.",
+            criteria: [1, 2, 3, 4, 5].map((i) => ({ level: 4, reason: "Fake justification " + i })), summary: "Strong." }) }] }));
       });
     });
     await new Promise((r) => gemini.listen(0, "127.0.0.1", r));
-    process.env.GEMINI_API_KEY = "test-key-not-real";
-    process.env.GEMINI_API_BASE = "http://127.0.0.1:" + gemini.address().port + "/v1beta";
-    process.env.GEMINI_MODEL = "gemini-test-model";
-    process.env.GEMINI_RPM = "6000";
+    process.env.ANTHROPIC_API_KEY = "test-key-not-real";
+    process.env.CLAUDE_API_BASE = "http://127.0.0.1:" + gemini.address().port;
+    process.env.CLAUDE_MODEL = "claude-test-model";
+    process.env.CLAUDE_RPM = "6000";
     const one = await stage1("Fictional Admin Student");
     await stage2(one.key, "B", true);
     const writtenId = await stage3(one.key, "C");
@@ -129,7 +131,7 @@ async function main() {
     for (const marks of ["300.00 of 300", "500.00 of 500", "700.00 of 700"]) await page.getByText("Marks " + marks, { exact: false }).waitFor();
     const stored = await s3.written().findOne({});
     assert.deepEqual(stored.evaluation.lines.map((l) => l.levels.join("")), ["44444", "44444", "44444"]);
-    assert.equal(stored.evaluation.evaluator, "AI marker (gemini-test-model)");
+    assert.equal(stored.evaluation.evaluator, "AI marker (claude-test-model)");
     assert.ok(await noOverflow());
     await page.getByRole("heading", { name: "Marking history" }).waitFor();
     await page.getByRole("cell", { name: /AI marker/ }).first().waitFor();

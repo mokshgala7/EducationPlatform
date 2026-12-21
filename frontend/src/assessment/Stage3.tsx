@@ -153,7 +153,7 @@ export default function Stage3() {
               <h2>Marking scheme</h2>
               <p>3 case studies · 20 minutes · reported out of 10</p>
               <p>Each answer is judged on solution selection (30%), understanding of the concepts (20%), reasoning (20%), practical implementation (20%) and risk awareness (10%).</p>
-              <p>Answers are marked automatically with AI (Google Gemini) against each case's marking guide. Only your answer text and the case are sent for marking, never your name or contact details.</p>
+              <p>Answers are marked automatically with AI (Claude by Anthropic) against each case's marking guide. Only your answer text and the case are sent for marking, never your name or contact details.</p>
             </section>
           </div>
           <ProctoringConsent proctor={proctor} />

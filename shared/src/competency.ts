@@ -125,7 +125,7 @@ export interface EvaluationQueueItem {
   answered: number;
   ai: AiMarkingState;
 }
-/** Automatic (Gemini) marking of a Stage 3 attempt. "off": no API key configured. */
+/** Automatic (Claude) marking of a Stage 3 attempt. "off": no API key configured. */
 export interface AiMarkingState { status: "off" | "queued" | "working" | "done" | "failed"; model?: string; error?: string; at?: number; tries?: number }
 export interface EvaluationCaseView {
   id: string;
