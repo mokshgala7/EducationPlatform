@@ -15,6 +15,7 @@ const randomText = () => Math.random() < 0.15 ? "" :
 import { enrolledStage1 } from "../eligibility";
 import { Router } from "express";
 import { rateLimit } from "express-rate-limit";
+import { studentLimit } from "../limits";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { countWords, type CodeCheck, type WrittenView } from "@bfsi/validation";
@@ -60,12 +61,7 @@ const action = z.discriminatedUnion("action", [
 export function stage3Routes(directStageAccess = false) {
   const router = Router();
   router.use(
-    rateLimit({
-      windowMs: 60000,
-      limit: 300,
-      standardHeaders: "draft-7",
-      legacyHeaders: false,
-    }),
+    ...studentLimit("stage3", 300, 15_000),
     async (req, res, next) => {
       res.set("Cache-Control", "no-store");
       const token = req.get("Idempotency-Key") ?? "";

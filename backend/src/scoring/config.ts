@@ -11,11 +11,11 @@ const stage2Item = z.object({
   difficulty: z.string(),
   marks: z.number().int().positive(),
   kind: z.enum(["mcq", "typed"]),
-  weights: z.record(fraction),
+  weights: z.record(z.string(), fraction),
   p04Overlay: z.boolean(),
   cognitive: z.boolean().optional(),
   typed: z.object({ answer: z.string().optional(), answerSource: z.string().optional() }).passthrough().optional(),
-  options: z.record(z.object({ role: z.string(), credit: z.record(fraction), zeroFloor: z.boolean() })).optional(),
+  options: z.record(z.string(), z.object({ role: z.string(), credit: z.record(z.string(), fraction), zeroFloor: z.boolean() })).optional(),
 });
 const component = z.object({
   weight: fraction,
@@ -24,19 +24,19 @@ const component = z.object({
 });
 const schema = z.object({
   meta: z.object({ configVersion: z.string() }).passthrough(),
-  parameters: z.record(z.object({
+  parameters: z.record(z.string(), z.object({
     name: z.string(), status: z.string(),
   }).passthrough()),
   stage2: z.object({
     bankVersion: z.string(),
     zeroCreditRoles: z.array(z.string()),
-    items: z.record(stage2Item),
+    items: z.record(z.string(), stage2Item),
   }).passthrough(),
   stage3: z.object({
     bankVersion: z.string(),
-    tiers: z.record(z.object({ fraction, definition: z.string() })),
+    tiers: z.record(z.string(), z.object({ fraction, definition: z.string() })),
     parameterMaxima: z.object({ P12: z.number(), P11: z.number() }),
-    cases: z.record(z.object({
+    cases: z.record(z.string(), z.object({
       set: z.string(), difficulty: z.string(), marks: z.number().int(),
       criteria: z.array(z.object({
         index: z.number().int(), name: z.string(), weightPct: z.number().int(), parameter: z.enum(["P11", "P12"]), maxMarks: z.number(),
@@ -46,20 +46,20 @@ const schema = z.object({
   }).passthrough(),
   stage4: z.object({
     bankVersion: z.string(),
-    traitCodes: z.record(z.string()),
+    traitCodes: z.record(z.string(), z.string()),
     descriptiveOnlyTraits: z.array(z.string()),
-    components: z.record(z.array(component).min(1)),
+    components: z.record(z.string(), z.array(component).min(1)),
     items: z.object({
       A: z.array(z.object({ id: z.string(), trait: z.string(), facet: z.string(), reverse: z.boolean() })).length(60),
       B: z.array(z.object({ id: z.string(), type: z.string() }).passthrough()).length(8),
-      C: z.array(z.object({ id: z.string(), competency: z.string(), parameter: z.string(), ratings: z.record(z.number().int()) })).length(15),
-      D: z.array(z.object({ id: z.string(), dimension: z.string(), parameter: z.string(), ratings: z.record(z.number().int()) })).length(10),
+      C: z.array(z.object({ id: z.string(), competency: z.string(), parameter: z.string(), ratings: z.record(z.string(), z.number().int()) })).length(15),
+      D: z.array(z.object({ id: z.string(), dimension: z.string(), parameter: z.string(), ratings: z.record(z.string(), z.number().int()) })).length(10),
     }),
   }).passthrough(),
   stageWeights: z.object({
-    revision3: z.record(z.object({ S2: z.number().int(), S3: z.number().int(), S4: z.number().int() })),
+    revision3: z.record(z.string(), z.object({ S2: z.number().int(), S3: z.number().int(), S4: z.number().int() })),
   }).passthrough(),
-  categories: z.object({ formulas: z.record(z.record(z.number().int())) }).passthrough(),
+  categories: z.object({ formulas: z.record(z.string(), z.record(z.string(), z.number().int())) }).passthrough(),
   classification: z.object({
     thresholds: z.object({ total: fraction, mustWant: fraction, keep: fraction, keepCount: z.number().int() }),
     boundary: z.object({ totalBand: fraction, categoryBand: fraction }).passthrough(),

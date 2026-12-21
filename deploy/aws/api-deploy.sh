@@ -49,6 +49,7 @@ MONGODB_URI=mongodb://bsapp:${APP_PW}@10.61.1.20:27017/beyondsure_education?auth
 FRONTEND_URL=https://education-platform-iota-inky.vercel.app
 ELIGIBILITY_MODE=academic
 ASSESSMENT_COHORT=bfsi-college-demo-1
+MEMORY_POOL_EXHAUSTION=new_cycle
 PROTOTYPE_DIRECT_STAGE_ACCESS=false
 PROCTORING_LOG_RETENTION_DAYS=180
 PILOT_EXPORT_SALT=$(cat "$ETC/pilot-salt")

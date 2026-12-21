@@ -224,8 +224,10 @@ Resources:
           - Name: nightly
             CreateRule: { Interval: 24, IntervalUnit: HOURS, Times: ["20:30"] }
             RetainRule: { Count: 7 }
+            # CopyTags already copies the volume's Name tag; adding another Name here makes the policy fail with
+            # "Duplicate tag key 'Name' specified" and no snapshot is taken.
             CopyTags: true
-            TagsToAdd: [{ Key: Name, Value: beyondsure-education-db-backup }]
+            TagsToAdd: [{ Key: BackupSchedule, Value: nightly }]
 
 Outputs:
   ApiPublicIp: { Value: !Ref ApiAddress }

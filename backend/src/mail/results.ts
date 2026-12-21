@@ -40,7 +40,7 @@ const user = () => (process.env.GMAIL_USER ?? "").trim();
 const pass = () => (process.env.GMAIL_APP_PASSWORD ?? "").replace(/\s+/g, "");
 export const mailConfigured = () => Boolean(process.env.SMTP_HOST || (user() && pass()));
 
-let cached: nodemailer.Transporter | null = null;
+let cached: ReturnType<typeof nodemailer.createTransport> | null = null;
 function transport() {
   if (cached) return cached;
   cached = process.env.SMTP_HOST

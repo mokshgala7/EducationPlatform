@@ -2,7 +2,7 @@ import { pick, randomFillEnabled } from "../testing";
 import { enrolledStage1 } from "../eligibility";
 import { Router } from "express";
 import { createHash, timingSafeEqual } from "node:crypto";
-import { rateLimit } from "express-rate-limit";
+import { studentLimit } from "../limits";
 import { z } from "zod";
 import { Student } from "../student";
 import { attempts, cohortId, ExamError } from "../assessment/store";
@@ -47,7 +47,7 @@ const patch = z.object({
 export function stage4Routes(directStageAccess = false) {
   const router = Router();
   router.use(
-    rateLimit({ windowMs: 60_000, limit: 300, standardHeaders: "draft-7", legacyHeaders: false }),
+    ...studentLimit("stage4", 300, 15_000),
     async (req, res, next) => {
       res.set("Cache-Control", "no-store");
       const token = req.get("Idempotency-Key") ?? "";

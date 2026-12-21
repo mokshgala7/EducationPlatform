@@ -2,7 +2,7 @@ import { z } from "zod";
 
 export const college = "BeyondSure";
 const requiredNumber = (message: string) =>
-  z.number({ required_error: message, invalid_type_error: message }).finite();
+  z.number({ error: message }).finite();
 const percent = requiredNumber("Enter a percentage.")
   .min(0, "Enter 0 to 100.")
   .max(100, "Enter 0 to 100.")
@@ -31,7 +31,7 @@ export function ageOn(dateOfBirth: string, today = new Date()) {
 }
 export const normaliseEmail = (email: string) => email.trim().toLowerCase();
 export const mobileDigits = (mobile: string) => mobile.replace(/\D/g, "");
-const text = (message: string, max = 120) => z.string({ required_error: message }).trim().min(1, message).max(max);
+const text = (message: string, max = 120) => z.string({ error: issue => (issue.input === undefined ? message : undefined) }).trim().min(1, message).max(max);
 
 export const submission = z
   .object({
@@ -45,21 +45,21 @@ export const submission = z
         /^[\p{L}\p{N}][\p{L}\p{N} ._/-]*$/u,
         "Use an institutional roll number.",
       ),
-    dateOfBirth: z.string({ required_error: "Enter your date of birth." }).regex(/^\d{4}-\d{2}-\d{2}$/, "Enter your date of birth."),
-    gender: z.enum(genders.map(g => g[0]) as [string, ...string[]], { errorMap: () => ({ message: "Select your gender." }) }),
-    email: z.string({ required_error: "Enter your email address." }).trim().max(160).email("Enter a valid email address."),
-    mobile: z.string({ required_error: "Enter your mobile number." }).trim().max(20)
+    dateOfBirth: z.string({ error: issue => (issue.input === undefined ? "Enter your date of birth." : undefined) }).regex(/^\d{4}-\d{2}-\d{2}$/, "Enter your date of birth."),
+    gender: z.enum(genders.map(g => g[0]) as [string, ...string[]], { error: "Select your gender." }),
+    email: z.string({ error: issue => (issue.input === undefined ? "Enter your email address." : undefined) }).trim().max(160).email("Enter a valid email address."),
+    mobile: z.string({ error: issue => (issue.input === undefined ? "Enter your mobile number." : undefined) }).trim().max(20)
       .regex(/^\+?[\d\s()-]+$/, "Enter a valid mobile number.")
       .refine(value => { const n = mobileDigits(value).length; return n >= 10 && n <= 15; }, "Enter a valid mobile number."),
     city: text("Enter your city.", 80),
     state: text("Enter your state.", 80),
     institution: text("Enter your college or university.", 160),
-    degree: z.enum(["BBA", "MBA", "Other"], { errorMap: () => ({ message: "Select your degree." }) }),
+    degree: z.enum(["BBA", "MBA", "Other"], { error: "Select your degree." }),
     degreeOther: z.string().trim().max(80).optional(),
     specialisation: text("Enter your specialisation.", 120),
-    graduationYear: z.number({ required_error: "Enter your graduation year.", invalid_type_error: "Enter your graduation year." })
+    graduationYear: z.number({ error: "Enter your graduation year." })
       .int("Enter a four-digit year.").min(1980, "Enter a year from 1980.").max(new Date().getFullYear() + 6, "Enter a realistic graduation year."),
-    currentStatus: z.enum(statusOptions.map(o => o[0]) as [string, ...string[]], { errorMap: () => ({ message: "Select your current status." }) }),
+    currentStatus: z.enum(statusOptions.map(o => o[0]) as [string, ...string[]], { error: "Select your current status." }),
     class10Percentage: percent,
     class12Percentage: percent,
     undergraduateCompleted: z.boolean(),

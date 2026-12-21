@@ -3,6 +3,7 @@ import { Router, type RequestHandler } from "express";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { rateLimit } from "express-rate-limit";
+import { studentLimit } from "../limits";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { type CodeCheck, type ExamView, type Memory } from "@bfsi/validation";
@@ -136,12 +137,7 @@ async function present(
 export function examRoutes(directStageAccess = false) {
   const router = Router();
   router.use(
-    rateLimit({
-      windowMs: 60000,
-      limit: 300,
-      standardHeaders: "draft-7",
-      legacyHeaders: false,
-    }),
+    ...studentLimit("stage2", 300, 15_000),
     async (req, res, next) => {
       res.set("Cache-Control", "no-store");
       const token = req.get("Idempotency-Key") ?? "";

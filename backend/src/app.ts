@@ -13,7 +13,7 @@ import {ExamError} from "./assessment/store";
 import express, { type ErrorRequestHandler } from "express";
 import cors from "cors";
 import helmet from "helmet";
-import { rateLimit } from "express-rate-limit";
+import { studentLimit } from "./limits";
 import mongoose from "mongoose";
 import { createHash } from "node:crypto";
 import { ageOn, submission, college, convertGraduation, graduationConversion, mobileDigits, normaliseEmail } from "@bfsi/validation";
@@ -48,14 +48,14 @@ export function createApp(
   app.use(express.json({limit:"8kb"}));
   app.use("/api/v1/prototype", prototypeSession(directStageAccess));
   app.use("/api/v1/stage4", stage4Routes(directStageAccess));
-  app.get("/api/v1/stage2/visual/:attemptId/:alias{/:option}", rateLimit({ windowMs: 60_000, limit: 600 }), diagramRoute);
+  app.get("/api/v1/stage2/visual/:attemptId/:alias{/:option}", ...studentLimit("visual", 600, 30_000, { student: req => String(req.params.attemptId) }), diagramRoute);
   app.use("/api/v1/stage2/exam", examRoutes(directStageAccess));
   app.use("/api/v1/results", resultRoutes(directStageAccess));
   app.use("/api/v1/progress", progressRoutes(directStageAccess));
   app.get("/api/v1/stage1/requirements", (_req, res) => {
     res.set("Cache-Control", "no-store").json({ requirements: [], conversions });
   });
-  app.post("/api/v1/stage2/access", rateLimit({windowMs: 60000, limit: 60}), async (req, res) => {
+  app.post("/api/v1/stage2/access", ...studentLimit("access", 60, 3_000), async (req, res) => {
     const token = req.get("Idempotency-Key");
     const allowed = token && await Student.exists({
       ownerHash: hash(token),
@@ -71,11 +71,8 @@ export function createApp(
   });
   app.post(
     "/api/v1/stage1/submit",
-    rateLimit({
-      windowMs: 60000,
-      limit: 40,
-      standardHeaders: "draft-7",
-      legacyHeaders: false,
+    // Per student, not per network: a whole class often registers from one campus IP address.
+    ...studentLimit("register", 10, 600, {
       message: {
         success: false,
         message: "Too many attempts. Try again in one minute.",

@@ -5,7 +5,7 @@
  */
 import { createHash } from "node:crypto";
 import { Router } from "express";
-import { rateLimit } from "express-rate-limit";
+import { studentLimit } from "./limits";
 import { z } from "zod";
 import { Student } from "./student";
 import { enrolledStage1 } from "./eligibility";
@@ -27,7 +27,7 @@ export async function currentStage(studentId: string): Promise<Exclude<StudentSt
 
 export function progressRoutes(directStageAccess = false) {
   const router = Router();
-  router.get("/", rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: "draft-7", legacyHeaders: false }), async (req, res) => {
+  router.get("/", ...studentLimit("progress", 120, 6_000), async (req, res) => {
     res.set("Cache-Control", "no-store");
     // Prototype mode (PROTOTYPE_DIRECT_STAGE_ACCESS=true) lets testers open any stage.
     if (directStageAccess) return void res.json({ stage: "any" satisfies StudentStage });
