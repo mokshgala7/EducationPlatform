@@ -516,7 +516,9 @@ async function main() {
       assert.ok(
         (await page.locator("time").innerText()).match(/^(20:00|19:5[0-9])$/),
       );
-      assert.equal(await page.locator(".stage3-theory article").count(), 3);
+      // The three cases are shown in a different order for each student; check the material of this student's first case.
+      const firstCase = await require("../backend/dist/stage3/bank").cases().findOne({ id: (await stage3.written().findOne({})).order[0] });
+      assert.equal(await page.locator(".stage3-theory article").count(), firstCase.concepts.length);
       await page.getByRole("separator").focus();
       await page.keyboard.press("ArrowRight");
       assert.equal(
@@ -579,7 +581,7 @@ async function main() {
       assert.equal(await page.getByRole("heading", { name: "Evaluation Pending" }).count(), 0);
       assert.equal(await page.getByRole("button", { name: /Developer review/ }).count(), 0, "no developer review");
       const submitted = await stage3.written().findOne({ _id: saved._id });
-      assert.equal(submitted.responses.B1.text.trim(), answer.trim());
+      assert.equal(submitted.responses[submitted.order[0]].text.trim(), answer.trim());
       assert.ok(submitted.submittedAt < submitted.expiresAt);
       console.log(
         "PASS: Stage 3 case material, writing, reload, review, early submission and pending evaluation.",
@@ -614,7 +616,8 @@ async function main() {
         ]);
         const started = await startResponse.json();
         assert.equal(started.attempt.questions.length, 60);
-        assert.equal(started.attempt.questions[0].id, "A01");
+        // Section A statements come in a different order per student; the same 60 are always present.
+        assert.deepEqual(started.attempt.questions.map(q => q.id).sort(), Array.from({ length: 60 }, (_, i) => "A" + String(i + 1).padStart(2, "0")));
         assert.deepEqual(Object.keys(started.attempt.questions[0]).sort(), ["id", "options", "text"]);
         assert.deepEqual(Object.keys(started.attempt.questions[0].options[0]).sort(), ["id", "text"]);
         const first = page.getByRole("radio", { name: "Agree", exact: true });

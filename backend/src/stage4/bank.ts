@@ -177,14 +177,18 @@ export function stage4BankForEditing(internal = stage4BankAvailable()): Stage4Ba
   const bank = internal ? parseStage4Bank(JSON.parse(readFileSync(stage4BankPath(), "utf8"))) : demoBank();
   return { ...bank, sections: bank.sections.map(section => section.map(applyStage4Edits)) };
 }
-/** Loads the active bank. Section A keeps its fixed order; B–D items are shuffled and SJT options are shuffled. */
+/**
+ * Loads the active bank for one student: the questions of every section are shuffled, and so are the answer
+ * options of the multiple-choice sections (C and D). The five-point rating scale of Sections A and B keeps its
+ * natural order (Strongly disagree … Strongly agree).
+ */
 export function stage4Bank(internal = stage4BankAvailable()): Stage4Bank {
   try {
     const bank = stage4BankForEditing(internal);
     return {
       ...bank,
       sections: stage4Sections.map((_, i) =>
-        (i === 0 ? bank.sections[i] : shuffle(bank.sections[i])).map(q => i === 2 ? { ...q, options: shuffle(q.options) } : q)),
+        shuffle(bank.sections[i]).map(q => i >= 2 ? { ...q, options: shuffle(q.options) } : q)),
     };
   } catch {
     throw new ExamError(503, "The Stage 4 question bank is unavailable.");

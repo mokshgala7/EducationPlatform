@@ -9,6 +9,7 @@ import {
 } from "@bfsi/validation";
 import { Student } from "../student";
 import { ExamError } from "../assessment/store";
+import { shuffle } from "../assessment/domain";
 import { bankVersion, cases } from "./bank";
 import { checkCode, claimCode, type AccessCode } from "../access/codes";
 export interface WrittenAttempt {
@@ -76,7 +77,7 @@ export async function startWritten(
           cohort,
           setId,
           version: bankVersion,
-          order: qs.map((q) => q.id),
+          order: shuffle(qs.map((q) => q.id)), // each student gets the three cases in a different order
           startedAt: now,
           expiresAt: now + STAGE_3_DURATION_SECONDS * 1000,
           index: 0,

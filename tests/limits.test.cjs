@@ -84,3 +84,17 @@ test("Stage 2 memory items start a new cycle when all have been used", { skip: !
     for (const type of ["word", "number"]) assert.ok(a.memory[type].value && a.memory[type].cycle >= 2, "item comes from a new cycle");
   assert.equal(new Set(attempts.map((a) => a.memory.word.value)).size, 5, "students in a cycle still get different items");
 });
+
+test("Stage 3 cases are given in a different order to different students", { skip: !uri || !existsSync(path.join(__dirname, "../backend/private/stage3.json")) }, async (t) => {
+  await database(t, "bfsi_order_");
+  const stage3 = require("../backend/dist/stage3/store");
+  await stage3.initStage3();
+  await require("../backend/dist/stage3/bank").seedStage3();
+  const orders = [];
+  for (let i = 0; i < 12; i++) {
+    const a = await stage3.startWritten(String(new mongoose.Types.ObjectId()), randomUUID(), "order-test", "A", { tester: true });
+    assert.equal(new Set(a.order).size, 3);
+    orders.push(a.order.join());
+  }
+  assert.ok(new Set(orders).size > 1, "case order is shuffled per student");
+});

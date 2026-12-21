@@ -473,7 +473,10 @@ test(
       await assert.rejects(() => recordEvaluation({ ...marking, lines: [{ ...marking.lines[0], marks: [90, 60, 60, 60, 30] }] }));
       await recordEvaluation(marking);
       const evaluated = await writtenReview();
-      assert.equal(evaluated.score10.display, "2.00"); // 300 of 1,500 case marks → 2.00 / 10
+      // Cases come in a different order per student: full levels on this one case earn its marks out of 1,500,
+      // shown out of 10 and truncated to two decimals (for example 300 of 1,500 → 2.00).
+      const caseMarks = (await require("../backend/dist/stage3/bank").cases().findOne({ id: bankCase })).marks;
+      assert.equal(evaluated.score10.display, (Math.floor((caseMarks * 1000) / 1500) / 100).toFixed(2));
       const stored = (await s3.written().findOne({ _id: a.id })).evaluation;
       assert.deepEqual(stored.lines.find((l) => l.questionId === bankCase).levels, [4, 4, 4, 4, 4]);
       assert.equal(stored.lines.filter((l) => l.questionId !== bankCase).every((l) => l.marks === 0), true);

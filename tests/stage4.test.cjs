@@ -10,7 +10,7 @@ test("Stage 1 has no discount or fee calculation", () => {
   for (const removed of ["academicDiscount", "academicDiscountBands", "baseCourseFee"]) assert.equal(removed in shared, false);
 });
 
-test("One Stage 4 bank has fixed personality order and stable options across randomisation", () => {
+test("One Stage 4 bank keeps the same questions and options across randomisation; order is shuffled per student", () => {
   const demo = stage4Bank(false);
   assert.equal(demo.version, "synthetic-demo");
   assert.equal(demo.internal, false);
@@ -19,7 +19,15 @@ test("One Stage 4 bank has fixed personality order and stable options across ran
   assert.deepEqual(bank.map(q => q.length), [60, 8, 15, 10]);
   assert.equal(stage4Sections.reduce((total, s) => total + s.minutes, 0), 35);
   assert.equal(stage4Sections.reduce((total, s) => total + s.questions, 0), 93);
-  assert.deepEqual(bank[0], next[0]);
+  // Every section's question order differs between students; multiple-choice options (C, D) are shuffled too,
+  // while the rating scale (A, B) keeps its natural order.
+  const loads = Array.from({ length: 8 }, () => stage4Bank(false).sections);
+  for (const section of [0, 1, 2, 3])
+    assert.ok(new Set(loads.map(s => s[section].map(q => q.id).join())).size > 1, "questions are shuffled in section " + section);
+  for (const section of [2, 3])
+    assert.ok(new Set(loads.flatMap(s => s[section].map(q => q.options.map(o => o.id).join()))).size > 1, "options are shuffled in section " + section);
+  for (const section of [0, 1])
+    assert.ok(loads.every(s => s[section].every(q => q.options.map(o => o.id).join() === "1,2,3,4,5")), "the rating scale stays in order");
   for (const [section, questions] of bank.entries()) {
     const byId = qs => qs.map(q => ({ ...q, options: [...q.options].sort((a, b) => a.id.localeCompare(b.id)) }))
       .sort((a, b) => a.id.localeCompare(b.id));
@@ -57,7 +65,7 @@ test("Stage 4 descriptive reports handle complete, reverse-scored and missing re
   assert.equal(report.answered, 91);
   assert.equal(report.redFlags, 1);
   assert.equal(report.judgement.score, 42);
-  assert.equal(report.personality.find(s => s.name === bank[0][0].measure).score, 4.6);
+  assert.equal(report.personality.find(s => s.name === bank[0].find(q => q.id === "A01").measure).score, 4.6);
   assert.equal(stage4Report(bank, {}, []).answered, 0);
 });
 
