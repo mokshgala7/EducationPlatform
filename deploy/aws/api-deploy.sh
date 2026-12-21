@@ -26,7 +26,15 @@ fi
 # The build runs as an unprivileged user that owns the checkout; let root keep updating it.
 export HOME="${HOME:-/root}" # Systems Manager runs commands without HOME
 git config --global --get-all safe.directory | grep -qx "$APP" || git config --global --add safe.directory "$APP"
+# A private repository is read with a read-only deploy key kept on this server (public half added under the
+# repository's Settings -> Deploy keys). Without the key the repository must be public.
+if [ -f "$ETC/github-deploy-key" ]; then
+  REPO=git@github.com:mokshgala7/EducationPlatform.git
+  echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" > "$ETC/github-known-hosts"
+  export GIT_SSH_COMMAND="ssh -i $ETC/github-deploy-key -o IdentitiesOnly=yes -o UserKnownHostsFile=$ETC/github-known-hosts -o StrictHostKeyChecking=yes"
+fi
 [ -d "$APP/.git" ] || git clone --quiet "$REPO" "$APP"
+git -C "$APP" remote set-url origin "$REPO"
 git -C "$APP" fetch --quiet origin main
 git -C "$APP" reset --hard --quiet origin/main
 echo "Deploying $(git -C "$APP" log --oneline -1)"
