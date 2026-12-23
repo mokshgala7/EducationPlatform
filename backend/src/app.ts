@@ -14,6 +14,7 @@ import express, { type ErrorRequestHandler } from "express";
 import cors from "cors";
 import helmet from "helmet";
 import { studentLimit } from "./limits";
+import { blockAgents } from "./agentBlock";
 import mongoose from "mongoose";
 import { createHash } from "node:crypto";
 import { ageOn, submission, college, convertGraduation, graduationConversion, mobileDigits, normaliseEmail } from "@bfsi/validation";
@@ -32,7 +33,7 @@ export function createApp(
     throw new Error("Duplicate graduation conversion university.");
   const app = express();
   app.set("trust proxy", proxyHops);
-  app.use(helmet(), cors({ origin: origins }));
+  app.use(helmet(), cors({ origin: origins }), blockAgents);
   app.use("/api/v1/stage3", express.json({limit:"128kb"}), stage3Routes(directStageAccess));
   // Indexes for administrator accounts, the activity log and retry requests are created once per process.
   let portalIndexes: Promise<unknown> | undefined;
