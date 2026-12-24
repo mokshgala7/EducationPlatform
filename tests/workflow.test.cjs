@@ -192,7 +192,7 @@ test("Registration, access codes, testing aids, student results and pilot export
     response: { answer: q0.options[0]?.id ?? "1", marked: false, eliminated: [] },
   });
   assert.equal(keep.http, 200, "an expired code does not stop an attempt already started");
-  assert.equal(keep.attempt.expiresAt - keep.attempt.startedAt, 35 * 60 * 1000, "normal 35-minute duration");
+  assert.equal(keep.attempt.expiresAt - keep.attempt.startedAt, 30 * 60 * 1000, "normal 30-minute duration");
   assert.equal((await admin("/codes")).find((c) => c.code === code.code).status, "expired");
 
   // Revocation.

@@ -1,6 +1,6 @@
 import type { ScoreValue } from "./competency";
 import type { SetId } from "./assessment";
-export const STAGE_2_DURATION_SECONDS = 35 * 60;
+export const STAGE_2_DURATION_SECONDS = 30 * 60;
 export const STAGE_3_DURATION_SECONDS = 20 * 60;
 export const minimumWords = 75;
 export function countWords(text: string) {

@@ -22,7 +22,7 @@ export function Home() {
 const stage4Minutes = stage4Sections.reduce((total, s) => total + s.minutes, 0);
 const stages = [
   ["Stage 1", "Registration", "Your personal, contact and education details.", "Untimed"],
-  ["Stage 2", "Aptitude and Competency Assessment", "50 questions on reasoning, business and financial acumen, and workplace behaviour. Includes two short memory items.", "35 minutes"],
+  ["Stage 2", "Aptitude and Competency Assessment", "50 questions on reasoning, business and financial acumen, and workplace behaviour. Includes two short memory items.", "30 minutes"],
   ["Stage 3", "Applied Learning Assessment", "3 written case studies. Read short financial concepts and apply them to practical situations.", "20 minutes"],
   ["Stage 4", "Personality and Professional Assessment", `93 questions in four timed parts: ${stage4Sections.map(s => `${s.name} (${s.minutes} min)`).join(", ")}.`, `${stage4Minutes} minutes`],
 ] as const;

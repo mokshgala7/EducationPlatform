@@ -11,7 +11,7 @@
 
 All routes work when opened directly or refreshed (`frontend/vercel.json` rewrites to the app).
 
-Stage 1 collects student details and records a server-issued screening decision. Use fictional data in this unauthenticated prototype. The supplied college crest is in `frontend/public/assets`. Stage 2 provides a 35-minute assessment and server-scored report. Stage 3 gives students a 20-minute applied financial learning assessment with written case responses. Students open the assessment entry page, start Stage 1 (registration) and then continue to Stage 2. Stages open in sequence on submission outside direct prototype mode. After all four stages and the Stage 3 evaluation, students see a 20-parameter radar chart at `/results`; category scores, the combined score and the classification stay in the admin portal.
+Stage 1 collects student details and records a server-issued screening decision. Use fictional data in this unauthenticated prototype. The supplied college crest is in `frontend/public/assets`. Stage 2 provides a 30-minute assessment and server-scored report. Stage 3 gives students a 20-minute applied financial learning assessment with written case responses. Students open the assessment entry page, start Stage 1 (registration) and then continue to Stage 2. Stages open in sequence on submission outside direct prototype mode. After all four stages and the Stage 3 evaluation, students see a 20-parameter radar chart at `/results`; category scores, the combined score and the classification stay in the admin portal.
 
 ## Run locally
 
@@ -146,7 +146,7 @@ npm run seed:assessment -w backend
 
 The seed validates all three sets and leaves existing questions, attempts and reservations intact. Public Git contains the importer and scalable diagrams. It excludes the evaluator PDF, generated bank, database exports, local environment files and credentials. Keep the seed input private.
 
-Answers are shown only to testers (see Temporary testing aids); `SHOW_PROTOTYPE_ANSWERS` is no longer used. The timer is 35 minutes. Students may also submit early from Check Your Work. A 15-second reconciliation sweep and on-access checking finalise expired work. If the API restarts, expiration remains authoritative and finalisation resumes when it is back.
+Answers are shown only to testers (see Temporary testing aids); `SHOW_PROTOTYPE_ANSWERS` is no longer used. The timer is 30 minutes. Students may also submit early from Check Your Work. A 15-second reconciliation sweep and on-access checking finalise expired work. If the API restarts, expiration remains authoritative and finalisation resumes when it is back.
 
 Stage 2 has no separate score out of 1,500, qualification threshold, ranking or elimination. Every submitted student continues to Stage 3. Difficulty marks (20/40/60) are kept only as internal weights in the competency framework. The legacy `QUALIFICATION_MODE` and `TOP_N_LIMIT` settings are ignored. Use a fresh `ASSESSMENT_COHORT` for each campaign. `npm run close:cohort -w backend` closes the cohort to new attempts. Independent banks of 100 numbers and 100 words are allocated without replacement, so **one cohort admits at most 100 Stage 2 attempts** with the default setting. Exhaustion blocks new starts; expand the pool with additional unique available records before admitting more students. Explicitly setting `MEMORY_POOL_EXHAUSTION=new_cycle` permits reuse after all active entries of a type have been allocated. The original value and cycle stay on each attempt.
 
@@ -169,7 +169,7 @@ Evaluators use the admin portal (**Stage 3 Evaluation**); the signed-in administ
 
 An authorised operator can also load a privately stored evaluation using `npm run evaluate:stage3 -w backend -- /path/to/evaluation.json`. The file contains `attemptId`, `method` and `lines`. Each line has `questionId`, `approachIndex` and `levels` (five levels from 0 to 4, in rubric order) and may include `feedback`. Top-level `evaluator`, `feedback`, `strengths` and `improvements` are optional. Typed numeric marks are no longer accepted. There is no public score-editing endpoint.
 
-New Stage 2 attempts last 35 minutes. Existing deadlines and historical option IDs are preserved. New attempts store stable option IDs independently of displayed letters. The private question bank and URI are excluded from Git.
+New Stage 2 attempts last 30 minutes. Existing deadlines and historical option IDs are preserved. New attempts store stable option IDs independently of displayed letters. The private question bank and URI are excluded from Git.
 
 ## Stage 4 bank
 

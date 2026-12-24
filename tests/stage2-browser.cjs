@@ -81,7 +81,7 @@ async function main() {
     await page.getByRole("heading", { name: "Educational Assessment" }).waitFor();
     for (const heading of ["Assessment overview", "Instructions and rules", "Optional-answer policy", "Camera and activity monitoring", "Privacy and consent"])
       await page.getByRole("heading", { name: heading }).waitFor();
-    await page.getByRole("cell", { name: "35 minutes" }).first().waitFor();
+    await page.getByRole("cell", { name: "30 minutes" }).first().waitFor();
     await page.getByRole("link", { name: "Start Stage 1" }).click();
     await page.waitForURL(url + "/stage-1");
     await page.getByRole("heading", { name: "Student Registration" }).waitFor();

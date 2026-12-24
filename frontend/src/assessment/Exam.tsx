@@ -87,7 +87,7 @@ function Rules() {
     <ul className="rules">
       <li>You will answer 50 questions.</li>
       <li>
-        The server randomises your questions. You have 35 minutes, including two
+        The server randomises your questions. You have 30 minutes, including two
         three-second memory displays. The timer cannot be paused or restarted.
       </li>
       <li>
@@ -169,7 +169,7 @@ function Intro({
             }}
           >
             <p>
-              Your assessment code determines your questions. The 35-minute
+              Your assessment code determines your questions. The 30-minute
               assessment timer will begin. The timer cannot be paused or
               restarted.
             </p>

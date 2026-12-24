@@ -230,7 +230,7 @@ test(
     ]);
     assert.equal(one.attempt.id, dup.attempt.id);
     assert.equal(one.attempt.setId, dup.attempt.setId);
-    assert.equal(one.attempt.expiresAt - one.attempt.startedAt, 2100000);
+    assert.equal(one.attempt.expiresAt - one.attempt.startedAt, 1800000);
     const legacyExpiry = one.attempt.startedAt + 25 * 60 * 1000;
     await store
       .attempts()
