@@ -27,6 +27,8 @@ export interface Stage4Attempt {
   dwell: Record<string, number | null>;
   submittedAt?: number;
   report?: ReturnType<typeof stage4Report>;
+  /** Hash of the device token of the browser that started the attempt; other devices are refused while it runs. */
+  deviceHash?: string;
 }
 export const stage4Attempts = () => mongoose.connection.db!.collection<Stage4Attempt>("stage4Attempts");
 export async function initStage4() {
@@ -50,13 +52,13 @@ async function saveStage4Submission(
   return studentId;
 }
 
-export async function startStage4(id: string, internal: boolean, studentId: string) {
+export async function startStage4(id: string, internal: boolean, studentId: string, deviceHash?: string) {
   const existing = await stage4Attempts().findOne({ _id: id });
   if (existing) return existing;
   const bank = stage4Bank(internal);
   const now = Date.now();
   const record: Stage4Attempt = { _id: id, studentId, internal: bank.internal, bankVersion: bank.version, bank: bank.sections, section: 0, index: 0, revision: 0,
-    startedAt: now, visitedAt: now, expiresAt: now + duration(0), timing: [], answers: {}, dwell: {} };
+    startedAt: now, visitedAt: now, expiresAt: now + duration(0), timing: [], answers: {}, dwell: {}, ...(deviceHash ? { deviceHash } : {}) };
   try {
     await stage4Attempts().insertOne(record);
     return record;

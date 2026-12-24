@@ -11,7 +11,7 @@ import { Student } from "../student";
 import { ExamError } from "../assessment/store";
 import { shuffle } from "../assessment/domain";
 import { bankVersion, cases } from "./bank";
-import { checkCode, claimCode, type AccessCode } from "../access/codes";
+import { checkCode, claimCode, deviceHashOf, type AccessCode } from "../access/codes";
 export interface WrittenAttempt {
   _id: string;
   studentId: string;
@@ -28,6 +28,8 @@ export interface WrittenAttempt {
   /** True when the attempt was started in authorised testing mode. */
   showAnswers: boolean;
   accessCode?: string;
+  /** Hash of the device token of the browser that started the attempt; other devices are refused while it runs. */
+  deviceHash?: string;
   responses: Record<string, WrittenResponse>;
   evaluation?: WrittenEvaluation;
 }
@@ -85,6 +87,7 @@ export async function startWritten(
           responses: {},
           showAnswers: options.tester === true,
           ...(options.code ? { accessCode: options.code._id } : {}),
+          ...(deviceHashOf(options.deviceToken) ? { deviceHash: deviceHashOf(options.deviceToken) } : {}),
         },
         { session },
       );

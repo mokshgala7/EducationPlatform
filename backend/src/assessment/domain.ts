@@ -59,6 +59,8 @@ export interface Attempt {
   /** True when the attempt was started in authorised testing mode (answers could be shown). */
   showAnswers: boolean;
   accessCode?: string;
+  /** Hash of the device token of the browser that started the attempt; other devices are refused while it runs. */
+  deviceHash?: string;
   order: string[];
   options: Record<string, string[]>;
   responses: Record<string, ResponseState>;

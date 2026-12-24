@@ -3,11 +3,12 @@
  * asks for another attempt; an administrator approves or rejects it. Nothing is approved automatically.
  *
  * On approval the original attempt is copied to `archivedAttempts` for audit, removed from the active collection, and
- * the student's final reports are invalidated. The replacement attempt reuses the original attempt ID and question set,
- * so attempts of later stages stay linked, and the report is regenerated once the replacement is complete.
+ * the student's final reports are invalidated. The replacement attempt reuses the original attempt ID, so attempts of
+ * later stages stay linked, and the report is regenerated once the replacement is complete. In Stages 2 and 3 the
+ * replacement uses a different question set from the one the student has already seen (chosen at approval).
  * Only one open (pending or approved-unused) request per student and stage can exist.
  */
-import { randomUUID } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 import { Router, type RequestHandler } from "express";
 import { rateLimit } from "express-rate-limit";
 import mongoose from "mongoose";
@@ -42,7 +43,14 @@ interface StoredRetry {
   decidedBy?: string;
   decisionNote?: string;
   usedAt?: number;
+  /** Stages 2 and 3: the question set of the replacement attempt, always different from the interrupted one. */
+  retrySetId?: SetId;
 }
+const otherSet = (seen: SetId | null): SetId | null => {
+  if (!seen) return null;
+  const others = (["A", "B", "C"] as SetId[]).filter(set => set !== seen);
+  return others[randomInt(others.length)];
+};
 export const retryRequests = () => mongoose.connection.db!.collection<StoredRetry>("retryRequests");
 export const archivedAttempts = () => mongoose.connection.db!.collection<{
   _id: string; stage: RetryStage; studentId: string; attemptId: string; retryId: string; archivedAt: number; attempt: unknown;
@@ -140,7 +148,8 @@ export function studentRetryRoutes() {
 export async function retryGrant(studentId: string, stage: RetryStage) {
   const grant = await retryRequests().findOne({ studentId, stage, status: "approved", open: true });
   if (!grant) return null;
-  return { id: grant._id, setId: grant.previousAttempt.setId, attemptId: grant.previousAttempt.attemptId };
+  // Requests approved before this rule have no retrySetId and keep the original set.
+  return { id: grant._id, setId: grant.retrySetId ?? grant.previousAttempt.setId, attemptId: grant.previousAttempt.attemptId };
 }
 export async function useRetryGrant(id: string) {
   await retryRequests().updateOne({ _id: id, status: "approved" }, { $set: { status: "used", usedAt: Date.now() }, $unset: { open: "" } });
@@ -188,8 +197,12 @@ export async function decideRetry(id: string, approve: boolean, actor: AdminActo
     }
     await finalReports().deleteMany({ studentId }, { session });
     await Student.updateOne({ _id: studentId }, { $set: { [`screening.stage${stage}.status`]: "retry_approved" } }, { session });
+    // A different set from the one already seen, so the retry is not a second look at the same questions.
+    const seen = stage === 4 ? null : (original as { setId?: SetId } | null)?.setId ?? fresh.previousAttempt.setId;
+    const retrySetId = otherSet(seen);
     await retryRequests().updateOne({ _id: id }, {
       $set: { status: "approved", decidedAt: now, decidedBy: actor.email, decisionNote: note,
+        ...(retrySetId ? { retrySetId } : {}),
         ...(original ? { "previousAttempt.attemptId": original._id } : {}) },
     }, { session });
   });

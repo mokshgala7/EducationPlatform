@@ -21,7 +21,7 @@ import { z } from "zod";
 import { countWords, type CodeCheck, type WrittenView } from "@bfsi/validation";
 import { isTester } from "../testing";
 import { retryGrant, useRetryGrant } from "../retries";
-import { checkCode } from "../access/codes";
+import { checkCode, otherDevice, otherDeviceMessage } from "../access/codes";
 import { Student } from "../student";
 import { attempts, cohortId, ExamError } from "../assessment/store";
 import { cases, visibleCase } from "./bank";
@@ -92,6 +92,12 @@ export function stage3Routes(directStageAccess = false) {
       res.locals.studentId = String(student._id);
       res.locals.tester = await isTester(req);
       res.locals.stage2 = prototypeDirect ? `prototype:${cohortId()}:${student._id}` : stage2!._id;
+      // One attempt per device: a running attempt can only be opened from the browser that started it.
+      const running = await written().findOne(
+        { stage2AttemptId: res.locals.stage2, submittedAt: { $exists: false }, expiresAt: { $gt: Date.now() } },
+        { projection: { deviceHash: 1 } },
+      );
+      if (otherDevice(running?.deviceHash, req.get("Device-Token"))) throw new ExamError(409, otherDeviceMessage);
       res.locals.context = {
         student: {
           fullName: student.fullName,
@@ -165,7 +171,7 @@ export function stage3Routes(directStageAccess = false) {
     if (!parsed.success) throw new ExamError(422, "Enter your assessment code.");
     const tester = res.locals.tester as boolean;
     const resumed = await written().findOne({ stage2AttemptId: res.locals.stage2 });
-    // An administrator-approved retry restarts the same set without a code.
+    // An administrator-approved retry restarts with a different set, without a code.
     const grant = resumed ? null : await retryGrant(res.locals.studentId, 3);
     const retry = grant?.setId ? { setId: grant.setId, attemptId: grant.attemptId } : undefined;
     if (!resumed && !retry && parsed.data.setId && !tester) throw new ExamError(403, "Enter your assessment code.");

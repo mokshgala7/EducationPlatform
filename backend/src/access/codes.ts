@@ -53,6 +53,19 @@ export const codeInput = z.string().trim().min(4).max(20).transform(normaliseCod
 export const deviceInput = z.string().uuid();
 export const hashDevice = (token: string) => createHash("sha256").update("device:" + token).digest("hex");
 
+/**
+ * One attempt per device: an attempt remembers the browser that started it (the hash of its device token) and, while
+ * it is in progress, can only be opened from that browser. A second device holding a copy of the student's key is
+ * refused. Refreshing keeps the same token, so the student continues with the same attempt and the same timer.
+ * If the device is lost mid-stage, the student asks for a retry (administrator approval), which starts afresh.
+ */
+export const deviceHashOf = (token: string | undefined) =>
+  token && deviceInput.safeParse(token).success ? hashDevice(token) : undefined;
+export const otherDeviceMessage =
+  "This assessment is already open on another device. Continue on the device and browser where you started it.";
+/** True when an attempt bound to one device is requested from a different one (or without a device token). */
+export const otherDevice = (bound: string | undefined, token: string | undefined) => !!bound && bound !== deviceHashOf(token);
+
 export function codeStatus(code: Pick<AccessCode, "expiresAt" | "revokedAt">, now = Date.now()) {
   return code.revokedAt ? "revoked" as const : code.expiresAt <= now ? "expired" as const : "active" as const;
 }

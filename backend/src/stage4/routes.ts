@@ -11,6 +11,7 @@ import { advanceStage4, stage4Attempts, stage4View, startStage4 } from "./store"
 import { stage4BankAvailable, type BankQuestion } from "./bank";
 import { isTester } from "../testing";
 import { retryGrant, useRetryGrant } from "../retries";
+import { deviceHashOf, otherDevice, otherDeviceMessage } from "../access/codes";
 
 /**
  * Testing aid. "sample" gives valid mid-range Likert responses (personality items have no correct answers) and
@@ -71,6 +72,9 @@ export function stage4Routes(directStageAccess = false) {
         id = stage3._id;
       }
       const record = await stage4Attempts().findOne({ _id: id });
+      // One attempt per device: a running attempt can only be opened from the browser that started it.
+      if (record && !record.submittedAt && otherDevice(record.deviceHash, req.get("Device-Token")))
+        throw new ExamError(409, otherDeviceMessage);
       const internal = record?.internal ?? stage4BankAvailable();
       // The IPIP items are public domain; the optional access key still restricts who can open the private bank.
       if (internal && process.env.STAGE4_INTERNAL_ACCESS_KEY &&
@@ -92,7 +96,7 @@ export function stage4Routes(directStageAccess = false) {
     if (req.body?.consent !== true) throw new ExamError(422, "Privacy consent is required.");
     const { id, candidate, internal, record } = res.locals;
     const grant = record ? null : await retryGrant(res.locals.studentId, 4);
-    const started = await startStage4(id, internal, res.locals.studentId);
+    const started = await startStage4(id, internal, res.locals.studentId, deviceHashOf(req.get("Device-Token")));
     if (grant) await useRetryGrant(grant.id);
     res.json(stage4View(candidate, await advanceStage4(started), internal));
   });

@@ -20,7 +20,7 @@ import {
 import { autofillResponses, locked, publicItem, schedule, types, type Attempt } from "./domain";
 import { isTester, randomFillEnabled } from "../testing";
 import { retryGrant, useRetryGrant } from "../retries";
-import { checkCode } from "../access/codes";
+import { checkCode, otherDevice, otherDeviceMessage } from "../access/codes";
 import mongoose from "mongoose";
 
 const action = z.discriminatedUnion("action", [
@@ -67,6 +67,8 @@ export const diagramRoute: RequestHandler = async (req, res) => {
   if (!z.string().uuid().safeParse(attemptId).success) throw new ExamError(404, "Diagram unavailable.");
   const a = await attempts().findOne({ _id: attemptId! });
   const id = a && questionFromAlias(a, alias ?? "");
+  // While the attempt runs, only the diagram of the question the student is on can be fetched.
+  if (a && a.status === "in_progress" && id !== a.order[a.index]) throw new ExamError(404, "Diagram unavailable.");
   const q = a && id ? (await bankFor(a.bankVersion, a.setId)).find((x) => x.id === id) : undefined;
   if (!q?.visual) throw new ExamError(404, "Diagram unavailable.");
   if (option !== undefined && (!/^opt_[a-d]$/.test(option) || !/-(002|007)$/.test(q.visual))) throw new ExamError(404, "Diagram unavailable.");
@@ -109,8 +111,12 @@ async function present(
       revision: a.revision,
       // Correct answers are sent only to authorised testers (server-controlled testing mode).
       showAnswers: tester,
+      // Only the question the student is on is sent. The others are bare placeholders (number and status come from
+      // the responses), so the whole paper can never be read or copied from one network response.
+      // Authorised testers (testing mode, never on for students) still receive every question with its answer.
       questions: active
-        ? a.order.map((id) => {
+        ? a.order.map((id, position) => {
+            if (position !== a!.index && !tester) return { id: alias(id), stem: "", kind: "", visual: null, memory: null, options: [] };
             const item = publicItem(qs.find((q) => q.id === id)!, a!, tester);
             return {
               ...item,
@@ -156,6 +162,12 @@ export function examRoutes(directStageAccess = false) {
           "Complete Stage 1 to enter this assessment.",
         );
       res.locals.studentId = String(student._id);
+      // One attempt per device: a running attempt can only be opened from the browser that started it.
+      const running = await attempts().findOne(
+        { studentId: res.locals.studentId, cohort: cohortId(), status: "in_progress", expiresAt: { $gt: Date.now() } },
+        { projection: { deviceHash: 1 } },
+      );
+      if (otherDevice(running?.deviceHash, req.get("Device-Token"))) throw new ExamError(409, otherDeviceMessage);
       res.locals.tester = await isTester(req);
       res.locals.prototypeDirect = directStageAccess && student.prototypeSession === true;
       res.locals.student = {
@@ -211,7 +223,7 @@ export function examRoutes(directStageAccess = false) {
     if (!parsed.success) throw new ExamError(422, "Enter your assessment code.");
     const resumed = await attempts().findOne({ studentId: res.locals.studentId, cohort: cohortId() });
     const tester = res.locals.tester as boolean;
-    // An administrator-approved retry restarts the same set, under the same attempt ID, without a code.
+    // An administrator-approved retry restarts with a different set, under the same attempt ID, without a code.
     const grant = resumed ? null : await retryGrant(res.locals.studentId, 2);
     const retry = grant?.setId ? { setId: grant.setId, attemptId: grant.attemptId } : undefined;
     if (!resumed && !retry && parsed.data.setId && !tester) throw new ExamError(403, "Enter your assessment code.");

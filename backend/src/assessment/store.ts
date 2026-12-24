@@ -2,7 +2,7 @@ import mongoose from "mongoose";
 import { randomUUID, createHash } from "node:crypto";
 import { type SetId, type Memory } from "@bfsi/validation";
 import { Student } from "../student";
-import { checkCode, claimCode, type AccessCode } from "../access/codes";
+import { checkCode, claimCode, type AccessCode, deviceHashOf } from "../access/codes";
 import { existsSync, readFileSync } from "node:fs";
 import { scoringConfig } from "../scoring/config";
 import { resolve } from "node:path";
@@ -179,7 +179,7 @@ export interface StartOptions {
   deviceToken?: string;
   /** Testers (server-controlled testing mode) see answers and may choose a set without a code. */
   tester?: boolean;
-  /** An administrator-approved retry: the same set, and the same attempt ID so later stages stay linked. */
+  /** An administrator-approved retry: a different set, and the same attempt ID so later stages stay linked. */
   retry?: { setId: SetId; attemptId: string };
 }
 export async function startAttempt(studentId: string, chosen: SetId | undefined, options: StartOptions = {}) {
@@ -226,6 +226,7 @@ export async function startAttempt(studentId: string, chosen: SetId | undefined,
         expiresAt: startedAt + duration,
         showAnswers: options.tester === true,
         ...(options.code ? { accessCode: options.code._id } : {}),
+        ...(deviceHashOf(options.deviceToken) ? { deviceHash: deviceHashOf(options.deviceToken) } : {}),
         status: "in_progress",
         order: sequence(qs),
         options: Object.fromEntries(

@@ -233,7 +233,7 @@ test("Admin portal: sign-in, roles, candidates, retries, deletion and audit", { 
   assert.equal(restarted.http, 200, "an approved retry starts without a code");
   assert.equal(restarted.attempt.id, firstAttempt, "same attempt ID keeps later stages linked");
   assert.equal("setId" in restarted.attempt, false, "the set stays hidden from the student");
-  assert.equal((await store.attempts().findOne({ _id: firstAttempt })).setId, "C", "same question set");
+  assert.ok(["A", "B"].includes((await store.attempts().findOne({ _id: firstAttempt })).setId), "a retry uses a different question set");
   assert.equal((await send(two.key, "/retry")).find((r) => r.stage === 2).status, "used");
   assert.equal((await send(two.key, "/stage2/exam/start", "POST", {})).attempt.id, firstAttempt, "resumes, no second retry");
   // A rejected request leaves the stage closed.

@@ -845,7 +845,7 @@ function RetriesPage({ ctx }: { ctx: Ctx }) {
           <button type="button" className="bs-chip" aria-pressed={status === "all"} onClick={() => setStatus("all")}>All requests</button>
         </div>
       </PageHead>
-      <p className="bs-hint">Candidates request another attempt from a stage's page after an interruption. Nothing is approved automatically. Approving keeps the earlier attempt for audit, lets the candidate restart only that stage with the same question set, and withdraws the final report until it is recalculated.</p>
+      <p className="bs-hint">Candidates request another attempt from a stage's page after an interruption. Nothing is approved automatically. Approving keeps the earlier attempt for audit, lets the candidate restart only that stage with a different question set (Stages 2 and 3), and withdraws the final report until it is recalculated.</p>
       {message && <p role="status">{message}</p>}
       {!data ? <Loading error={error} /> : data.length ? <RetryTable rows={data} decide={ctx.can("retries") ? decide : undefined} />
         : <p className="bs-empty">{status === "pending" ? "No pending retry requests." : "No retry requests yet."}</p>}

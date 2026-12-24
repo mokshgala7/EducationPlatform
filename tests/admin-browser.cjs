@@ -144,7 +144,10 @@ async function main() {
     await page.getByLabel("Reason for changing the marks (required)").fill("Moderation check");
     await saveChanged.click();
     await page.getByRole("status").filter({ hasText: /emailed again saying their marks have changed/ }).waitFor();
-    await page.getByText("Marks 277.50 of 300", { exact: false }).waitFor(); // 300 − 90 + 90 × 3/4
+    // Cases are shown in the student's own (shuffled) order. Level 3 of 4 on the 30% criterion leaves 92.5% of the
+    // marks of whichever case is first, for example 300 − 90 + 90 × 3/4 = 277.50.
+    const firstMarks = (await require("../backend/dist/stage3/bank").cases().findOne({ id: stored.order[0] })).marks;
+    await page.getByText(`Marks ${(firstMarks * 0.925).toFixed(2)} of ${firstMarks}`, { exact: false }).waitFor();
     await page.getByRole("cell", { name: "Moderation check" }).waitFor();
     assert.equal((await s3.written().findOne({})).evaluation.evaluator, "Portal Owner (owner@example.test)");
 
