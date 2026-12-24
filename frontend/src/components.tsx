@@ -232,26 +232,44 @@ export function StageGuard({ stage, children }: { stage: 1 | 2 | 3 | 4 | "done" 
   // re-run the check, or a just-submitted stage would jump straight to the next one.
   const go = useRef(navigate);
   go.current = navigate;
-  const [ready, setReady] = useState(false);
+  // The stage the server has confirmed. A page is shown only once its own stage is confirmed, so arriving from
+  // another stage (the Back button, a typed address) never shows it first.
+  const [ready, setReady] = useState<typeof stage | null>(null);
+  const [waiting, setWaiting] = useState(false);
   useEffect(() => {
-    let live = true;
+    let live = true, timer = 0;
     const navigate = go.current;
-    void (async () => {
+    setWaiting(false);
+    const check = async () => {
       const key = await assessmentKey().catch(() => null);
       const response = await fetch(apiUrl("/progress"), {
         headers: key ? { "Idempotency-Key": key } : {}, signal: AbortSignal.timeout(15_000),
       });
-      const allowed: Allowed = response.ok ? (await response.json()).stage : "any";
+      if (!response.ok) throw new Error("The progress check is unavailable.");
+      const allowed: Allowed = (await response.json()).stage;
       if (!live) return;
-      if (allowed === "any" || allowed === stage) return setReady(true);
+      if (allowed === "any" || allowed === stage) return setReady(stage);
       if (stage === "landing") {
         // Home and the entry page stay open to anyone who has not started (or has finished).
-        if (allowed === 1 || allowed === "done") return setReady(true);
+        if (allowed === 1 || allowed === "done") return setReady(stage);
         return navigate(stagePaths[allowed], { replace: true });
       }
       navigate(allowed === 1 ? entryPath : stagePaths[allowed], { replace: true });
-    })().catch(() => { if (live) setReady(true); }); // the server still enforces the order if this check fails
-    return () => { live = false; };
+    };
+    const run = () => void check().catch(() => {
+      if (!live) return;
+      // Home, the entry page and registration stay usable when the check fails. Stages 2 to 4 and the results
+      // never open until the server has confirmed the student is up to them: the check is tried again instead.
+      if (stage === "landing" || stage === 1) return setReady(stage);
+      setWaiting(true);
+      timer = window.setTimeout(run, 3000);
+    });
+    run();
+    return () => { live = false; window.clearTimeout(timer); };
   }, [stage]);
-  return ready ? <>{children}</> : <p className="loading" role="status">Loading…</p>;
+  return ready === stage ? <>{children}</> : (
+    <p className="loading" role="status">
+      {waiting ? "Checking your progress… Please check your internet connection." : "Loading…"}
+    </p>
+  );
 }
