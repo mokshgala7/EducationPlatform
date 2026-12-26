@@ -115,6 +115,7 @@ export function adminRoutes() {
       classification: z.enum(["all", "PLUS_PLUS", "PLUS_MINUS", "MINUS_PLUS", "MINUS_MINUS", "INSUFFICIENT", "BOUNDARY"]).optional(),
       from: z.string().max(10).optional(), to: z.string().max(10).optional(),
       page: z.number().int().min(1).max(10_000).optional(), pageSize: z.number().int().min(5).max(100).optional(),
+      sort: z.enum(["score_asc", "score_desc"]).optional(),
     }).strict().safeParse(req.body ?? {});
     if (!query.success) throw new ExamError(422, "Invalid candidate filter.");
     res.json(await candidatePage(query.data as CandidateQuery));

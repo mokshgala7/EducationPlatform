@@ -188,6 +188,12 @@ test("Admin portal: sign-in, roles, candidates, retries, deletion and audit", { 
   assert.match(row.displayId, /^BS-[0-9A-F]{8}$/);
   assert.ok(row.combined && row.stages.stage3 === "evaluated");
   assert.equal(row.tabSwitches, 0);
+  // Final-score sort is accepted in both directions; anything else is refused.
+  for (const sort of ["score_asc", "score_desc"]) {
+    const sorted = await call("/admin/candidates", { sort }, owner);
+    assert.deepEqual(sorted.rows.map(r => r.studentId), [one.studentId]);
+  }
+  assert.equal((await call("/admin/candidates", { sort: "name" }, owner)).http, 422);
   assert.equal(row.fullscreenExits, 0);
   assert.equal((await call("/admin/candidates", { q: row.displayId.toLowerCase() }, owner)).total, 1, "search by student ID");
   assert.equal((await call("/admin/candidates", { q: "nobody-matches" }, owner)).total, 0);

@@ -81,6 +81,8 @@ export interface CandidateQuery {
   to?: string;
   page?: number;
   pageSize?: number;
+  /** Order by final score; without it the list stays newest registration first. */
+  sort?: "score_asc" | "score_desc";
 }
 export interface CandidatePage {
   rows: CandidateRow[];

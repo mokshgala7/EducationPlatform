@@ -156,6 +156,11 @@
 .bs-table tbody tr:hover { background: #fcfcfc; }
 .bs-table tr.selected { background: var(--bs-green-soft); }
 .bs-table .num { text-align: center; font-variant-numeric: tabular-nums; font-weight: 700; }
+.bs-candidates th { white-space: nowrap; }
+.bs-sort { font: inherit; font-weight: 700; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; white-space: nowrap; }
+.bs-sort:hover, .bs-sort:focus-visible { color: var(--bs-green); }
+.bs-candidates .bs-sort { font-size: inherit; line-height: inherit; }
+.bs-sort span { font-size: 11px; margin-left: 3px; }
 .bs-table.compact td, .bs-table.compact th { padding: 7px 9px; }
 .bs-table td small { max-width: 230px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 2px; }
 .bs-name { border: 0; background: none; text-decoration: underline; text-underline-offset: 3px; font-weight: 700; color: var(--bs-black); padding: 0; text-align: left; font-size: 15px; }
@@ -325,3 +330,19 @@
 .bs-badge.bs-test { --q-bd: #ddc9f8; --q-bg: #f4edff; --q-fg: #63339e; font-size: 11px; vertical-align: middle; }
 .bs-test-filter { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: 14px; }
 .bs-test-filter input { width: 16px; height: 16px; accent-color: var(--bs-green); }
+
+/* Candidates table: one-line headers still fit on laptop screens */
+@media (max-width: 1500px) {
+  .bs-candidates th, .bs-candidates td { padding-left: 6px; padding-right: 6px; }
+  .bs-candidates th { font-size: 13px; }
+  .bs-candidates td small { max-width: 150px; }
+  .bs-candidates .bs-badge { white-space: normal; }
+}
+@media (max-width: 1340px) {
+  .bs-candidates th, .bs-candidates td { padding-left: 4px; padding-right: 4px; }
+  .bs-candidates th:first-child, .bs-candidates td:first-child { padding-left: 8px; }
+  .bs-candidates th { font-size: 12px; }
+  .bs-candidates td { font-size: 14px; }
+  .bs-candidates td small { max-width: 112px; }
+  .bs-candidates td:nth-child(7) { min-width: 118px; }
+}

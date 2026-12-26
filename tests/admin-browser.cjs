@@ -195,7 +195,7 @@ async function main() {
     await page.getByRole("heading", { name: "Candidates" }).waitFor();
     await page.getByRole("cell", { name: "Fictional Admin Student" }).waitFor();
     assert.deepEqual(await page.locator(".bs-table thead th").allInnerTexts(), ["Student ID", "Candidate Name", "Stage Progress",
-      "Assessment Status", "Final Score /50", "Classification", "Quadrant", "Tab Switches", "Full-Screen Exits", "View"]);
+      "Assessment Status", "Final Score /50 ↕", "Classification", "Quadrant", "Tab Switches", "Full-Screen Exits", "View"]);
     await page.getByRole("cell", { name: "Fictional Admin Student" }).waitFor();
     await page.getByLabel("Search candidates").fill("nobody by this name");
     await page.getByText("No candidates match.").waitFor();

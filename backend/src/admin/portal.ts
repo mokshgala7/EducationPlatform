@@ -113,6 +113,16 @@ function matches(row: CandidateRow, query: CandidateQuery) {
 export async function candidatePage(query: CandidateQuery): Promise<CandidatePage> {
   const { rows } = await loadRows(query.includeTests);
   const filtered = rows.filter(row => matches(row, query));
+  if (query.sort === "score_asc" || query.sort === "score_desc") {
+    // Candidates without a final score stay at the end in both directions.
+    const direction = query.sort === "score_asc" ? 1 : -1;
+    const score = (row: CandidateRow) => row.combined === null ? null : Number(row.combined);
+    filtered.sort((a, b) => {
+      const x = score(a), y = score(b);
+      if (x === null || y === null) return x === y ? 0 : x === null ? 1 : -1;
+      return (x - y) * direction;
+    });
+  }
   const pageSize = Math.min(Math.max(query.pageSize ?? 25, 5), 100);
   const page = Math.max(1, Math.min(query.page ?? 1, Math.max(1, Math.ceil(filtered.length / pageSize))));
   return { rows: filtered.slice((page - 1) * pageSize, page * pageSize), total: filtered.length, page, pageSize };

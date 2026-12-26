@@ -258,14 +258,33 @@ function TestFilter({ ctx }: { ctx: Ctx }) {
   </label>;
 }
 
-function CandidateTable({ rows, ctx, tab, empty = "No candidates match." }: { rows: CandidateRow[]; ctx: Ctx; tab?: string; empty?: string }) {
-  if (!rows.length) return <p className="bs-empty">{empty}</p>;
+type ScoreSort = "" | "score_asc" | "score_desc";
+const nextScoreSort = (sort: ScoreSort): ScoreSort => sort === "" ? "score_asc" : sort === "score_asc" ? "score_desc" : "";
+function CandidateTable({ rows: given, ctx, tab, empty = "No candidates match.", sort: serverSort, onSort }: {
+  rows: CandidateRow[]; ctx: Ctx; tab?: string; empty?: string; sort?: ScoreSort; onSort?: (sort: ScoreSort) => void;
+}) {
+  // The Candidates page sorts on the server (it has pages); the shorter lists sort here.
+  const [localSort, setLocalSort] = useState<ScoreSort>("");
+  const sort = onSort ? serverSort ?? "" : localSort;
+  if (!given.length) return <p className="bs-empty">{empty}</p>;
+  const rows = onSort || !sort ? given : [...given].sort((a, b) => {
+    const x = a.combined === null ? null : Number(a.combined), y = b.combined === null ? null : Number(b.combined);
+    if (x === null || y === null) return x === y ? 0 : x === null ? 1 : -1;
+    return sort === "score_asc" ? x - y : y - x;
+  });
+  const sortLabel = sort === "score_asc" ? "lowest first" : sort === "score_desc" ? "highest first" : "not sorted";
   return (
     <div className="bs-table-wrap">
-      <table className="bs-table">
+      <table className="bs-table bs-candidates">
         <thead><tr>
           <th>Student ID</th><th>Candidate Name</th><th>Stage Progress</th><th>Assessment Status</th>
-          <th className="num">Final Score /50</th><th>Classification</th><th>Quadrant</th><th className="num">Tab Switches</th>
+          <th className="num" aria-sort={sort === "score_asc" ? "ascending" : sort === "score_desc" ? "descending" : "none"}>
+            <button type="button" className="bs-sort" title={`Sort by final score (${sortLabel})`}
+              onClick={() => (onSort ?? setLocalSort)(nextScoreSort(sort))}>
+              Final Score /50 <span aria-hidden="true">{sort === "score_asc" ? "▲" : sort === "score_desc" ? "▼" : "↕"}</span>
+            </button>
+          </th>
+          <th>Classification</th><th>Quadrant</th><th className="num">Tab Switches</th>
           <th className="num">Full-Screen Exits</th><th>View</th>
         </tr></thead>
         <tbody>{rows.map(r => (
@@ -373,9 +392,12 @@ function CandidatesPage({ ctx }: { ctx: Ctx }) {
   const classification = params.get("class") ?? "all";
   const from = params.get("from") ?? "", to = params.get("to") ?? "";
   const page = Number(params.get("page") ?? 1);
+  const sortParam = params.get("sort");
+  const sort: ScoreSort = sortParam === "score_asc" || sortParam === "score_desc" ? sortParam : "";
   const set = (key: string, value: string) => setParams(p => { if (value && value !== "all") p.set(key, value); else p.delete(key); if (key !== "page") p.delete("page"); return p; });
   const { data, error } = useCandidates(ctx, {
     includeTests: ctx.includeTests, q: params.get("q") ?? "", status, classification, ...(from ? { from } : {}), ...(to ? { to } : {}), page, pageSize: 25,
+    ...(sort ? { sort } : {}),
   });
   useEffect(() => {
     const t = setTimeout(() => { if ((params.get("q") ?? "") !== q) set("q", q); }, 300);
@@ -406,7 +428,7 @@ function CandidatesPage({ ctx }: { ctx: Ctx }) {
       </div>
       {!data ? <Loading error={error} /> : <>
         <p className="bs-muted">{data.total} candidate{data.total === 1 ? "" : "s"}</p>
-        <CandidateTable rows={data.rows} ctx={ctx} />
+        <CandidateTable rows={data.rows} ctx={ctx} sort={sort} onSort={next => set("sort", next)} />
         {pages > 1 && (
           <div className="bs-pager">
             <button type="button" className="bs-btn small" disabled={page <= 1} onClick={() => set("page", String(page - 1))}>Previous</button>
